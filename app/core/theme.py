@@ -106,7 +106,7 @@ _SEPIA_PALETTE = {
     "danger": "#a3372b",
 }
 
-_UT_AUSTIN_PALETTE = {
+_BURNT_ORANGE_PALETTE = {
     "background": "#ffffff",
     "panel": "#f7f5f1",
     "text": "#333f48",
@@ -125,7 +125,7 @@ _UT_AUSTIN_PALETTE = {
     "danger": "#b3261e",
 }
 
-_UT_AUSTIN_DARK_PALETTE = {
+_BURNT_ORANGE_DARK_PALETTE = {
     "background": "#13171a",
     "panel": "#20272c",
     "text": "#f7f5f0",
@@ -144,7 +144,7 @@ _UT_AUSTIN_DARK_PALETTE = {
     "danger": "#dc2626",
 }
 
-THEME_PRESET_ORDER = ("dark", "light", "high_contrast", "solarized", "sepia", "ut_austin", "ut_austin_dark")
+THEME_PRESET_ORDER = ("dark", "light", "high_contrast", "solarized", "sepia", "burnt_orange", "burnt_orange_dark")
 
 THEME_PRESET_LABELS = {
     "dark": "Dark",
@@ -152,8 +152,8 @@ THEME_PRESET_LABELS = {
     "high_contrast": "High Contrast",
     "solarized": "Solarized",
     "sepia": "Sepia",
-    "ut_austin": "UT Austin",
-    "ut_austin_dark": "UT Austin Dark",
+    "burnt_orange": "Burnt Orange",
+    "burnt_orange_dark": "Burnt Orange Dark",
 }
 
 _THEME_PRESETS = {
@@ -162,10 +162,8 @@ _THEME_PRESETS = {
     "high_contrast": _HIGH_CONTRAST_PALETTE,
     "solarized": _SOLARIZED_PALETTE,
     "sepia": _SEPIA_PALETTE,
-    "ut_austin": _UT_AUSTIN_PALETTE,
-    "ut": _UT_AUSTIN_PALETTE,
-    "ut_austin_dark": _UT_AUSTIN_DARK_PALETTE,
-    "ut_dark": _UT_AUSTIN_DARK_PALETTE,
+    "burnt_orange": _BURNT_ORANGE_PALETTE,
+    "burnt_orange_dark": _BURNT_ORANGE_DARK_PALETTE,
 }
 
 _theme_listeners: list[Callable[[], None]] = []
@@ -184,12 +182,12 @@ def notify_theme_changed() -> None:
 
 
 def default_palette(theme_name: str) -> dict[str, str]:
-    return dict(_THEME_PRESETS.get(theme_name, _UT_AUSTIN_DARK_PALETTE))
+    return dict(_THEME_PRESETS.get(theme_name, _DARK_PALETTE))
 
 
 def current_theme_name(settings: Any = None) -> str:
-    theme_name = str(get_setting("app/theme", "ut_austin_dark"))
-    return theme_name if theme_name in _THEME_PRESETS else "ut_austin_dark"
+    theme_name = str(get_setting("app/theme", "dark"))
+    return theme_name if theme_name in _THEME_PRESETS else "dark"
 
 
 def load_ui_palette(settings: Any = None) -> dict[str, str]:

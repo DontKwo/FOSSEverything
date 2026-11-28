@@ -1,4 +1,4 @@
-"""Unit tests for Playlist Porter (Spotify <-> YouTube)."""
+"""Unit tests for Playlist Converter (offline conversion + Spotify/YouTube sync)."""
 import os
 import tempfile
 import unittest

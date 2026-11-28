@@ -59,10 +59,21 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['PyQt6', 'PyQt6.QtCore', 'PyQt6.QtGui', 'PyQt6.QtWidgets', 'PyQt5', 'PySide6', 'PySide2', 'tkinter', 'wx'],
+    excludes=['PyQt6', 'PyQt6.QtCore', 'PyQt6.QtGui', 'PyQt6.QtWidgets', 'PyQt5', 'PySide6', 'PySide2', 'tkinter', 'wx', 'pytest', 'playwright'],
     noarchive=False,
     optimize=0,
 )
+
+
+def _keep_bundle_data(entry: tuple[str, str, str]) -> bool:
+    # Drop unused Google Discovery schemas while retaining YouTube v3 schema.
+    norm = str(entry[0]).replace('\\', '/')
+    if 'googleapiclient/discovery_cache/documents/' in norm:
+        return norm.endswith('/youtube.v3.json')
+    return True
+
+
+a.datas = [entry for entry in a.datas if _keep_bundle_data(entry)]
 pyz = PYZ(a.pure)
 
 # UPX shrinks the distributable but decompresses every native DLL/pyd at load

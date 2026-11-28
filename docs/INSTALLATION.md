@@ -37,6 +37,13 @@ Install and launch `FOSSEverything` on your computer without Python or terminal 
 
 ---
 
+## Installer Size & Optional AI Downloads
+
+- **Installer & Bundle Footprint**: Installers are approximately 150-220 MB compressed depending on platform and exclude heavy optional neural network weights and unused UI toolkits.
+- **On-Demand AI Weights (`~/.u2net`)**: Local background-removal ONNX models (roughly 4.6 MB to 1 GB each depending on model) are **not** bundled in the installer. They download only when explicitly requested in Image Studio or **Settings -> Optional Models & Tools** and are stored in `~/.u2net`.
+
+---
+
 ## Safety & Authenticity Warning
 
 - **Official `main` Releases Only**: Download `FOSSEverything` exclusively from [DontKwo/FOSSEverything Releases](https://github.com/DontKwo/FOSSEverything/releases/latest).

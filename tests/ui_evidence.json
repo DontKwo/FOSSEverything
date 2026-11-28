@@ -512,6 +512,186 @@
       "sequence_number": 51,
       "screen_state_id": "model3d",
       "source_hash": "3f12a56323414638"
+    },
+    {
+      "control_id": "topbar-settings-btn",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 52,
+      "screen_state_id": "home",
+      "source_hash": "78f55cbbdf09b4c6"
+    },
+    {
+      "control_id": "settings-nav-models",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 53,
+      "screen_state_id": "settings",
+      "source_hash": "6112e07e903bbcea"
+    },
+    {
+      "control_id": "settings-models-refresh-btn",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 54,
+      "screen_state_id": "settings-models",
+      "source_hash": "c4f751603894b82c"
+    },
+    {
+      "control_id": "pdf-try-sample-btn",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 55,
+      "screen_state_id": "pdf-merge",
+      "source_hash": "3253d0177d1a8a6b"
+    },
+    {
+      "control_id": "pdf-tab-split",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 56,
+      "screen_state_id": "pdf-merge",
+      "source_hash": "897056333fe56a34"
+    },
+    {
+      "control_id": "pdf-split-try-sample-btn",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 57,
+      "screen_state_id": "pdf-split",
+      "source_hash": "14bd130d1e16535e"
+    },
+    {
+      "control_id": "images-tab-background",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 58,
+      "screen_state_id": "images-background",
+      "source_hash": "e7f13ba043367a94"
+    },
+    {
+      "control_id": "images-bg-try-sample-btn",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 59,
+      "screen_state_id": "images-background",
+      "source_hash": "bfd2a45c57422d00"
+    },
+    {
+      "control_id": "images-tab-transform",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 60,
+      "screen_state_id": "images-background",
+      "source_hash": "e92ffb51d494b0a0"
+    },
+    {
+      "control_id": "images-tf-try-sample-btn",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 61,
+      "screen_state_id": "images-transform",
+      "source_hash": "bff01bcc40836780"
+    },
+    {
+      "control_id": "images-tab-creative",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 62,
+      "screen_state_id": "images-transform",
+      "source_hash": "321e7d0bbba8adc6"
+    },
+    {
+      "control_id": "images-cr-try-sample-btn",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 63,
+      "screen_state_id": "images-creative",
+      "source_hash": "fc87c20187a1d2e7"
+    },
+    {
+      "control_id": "model3d-try-sample-btn",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 64,
+      "screen_state_id": "model3d",
+      "source_hash": "639a3e0119ece9b7"
+    },
+    {
+      "control_id": "nav-data",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 65,
+      "screen_state_id": "model3d",
+      "source_hash": "3b7bdc9870b16b36"
+    },
+    {
+      "control_id": "data-tab-editor",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 66,
+      "screen_state_id": "data-editor",
+      "source_hash": "b62a8da89b7aaf55"
+    },
+    {
+      "control_id": "data-try-sample-btn",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 67,
+      "screen_state_id": "data-editor",
+      "source_hash": "1552298846560720"
+    },
+    {
+      "control_id": "data-tab-structure",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 68,
+      "screen_state_id": "data-editor",
+      "source_hash": "5e4d912df8d73667"
+    },
+    {
+      "control_id": "data-structure-try-sample-btn",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "playwright_productization_verify",
+      "sequence_number": 69,
+      "screen_state_id": "data-structure",
+      "source_hash": "289510591f89ff0f"
     }
   ]
 }

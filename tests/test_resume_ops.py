@@ -30,7 +30,7 @@ class TestResumeOps(unittest.TestCase):
             resume_ops.save_resume_file(self.resume, path)
             self.assertTrue(os.path.exists(path))
             loaded = resume_ops.load_resume_file(path)
-            self.assertEqual(loaded.contact.email, "alex.morgan@utexas.edu")
+            self.assertEqual(loaded.contact.email, "alex.morgan@example.com")
 
     def test_tailoring_profiles_and_bullet_toggles(self) -> None:
         # Disable first bullet in first entry
@@ -60,7 +60,7 @@ class TestResumeOps(unittest.TestCase):
         md = resume_ops.export_markdown(self.resume)
         self.assertIn("# Alex Morgan", md)
         self.assertIn("## WORK EXPERIENCE", md)
-        self.assertIn("SpaceX", md)
+        self.assertIn("Northstar Systems", md)
 
     def test_export_html(self) -> None:
         html = resume_ops.export_html(self.resume, font_scale=1.25)

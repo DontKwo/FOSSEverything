@@ -3,11 +3,13 @@
 Kept free of Qt imports so it can be reused headlessly (CLI, batch script,
 tests) without needing a GUI event loop.
 """
+import importlib.util
 import io
 import os
 import shutil
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
@@ -53,10 +55,10 @@ ASPECT_RATIO_PRESETS = {
 
 # Local models for offline background removal.
 BACKGROUND_REMOVAL_MODELS = {
-    "bria-rmbg": ("Default", "Official rembg model; reliable default for local cutouts."),
-    "u2net": ("Balanced", "General-purpose default; good quality and speed."),
+    "bria-rmbg": ("BRIA RMBG 2.0", "Ultra-detailed 1 GB studio model; optional large download."),
+    "u2net": ("Standard (Default)", "General-purpose default; balanced quality and speed."),
     "u2netp": ("Fast", "Lightweight general model; fastest choice."),
-    "isnet-general-use": ("Detailed", "Better general cutouts; slower than Balanced."),
+    "isnet-general-use": ("Detailed", "Sharp-edge general cutouts; slower than Standard."),
     "birefnet-general": ("Best quality", "High-quality general cutouts; slowest option."),
     "birefnet-portrait": ("Portrait", "Best for people and portrait photos."),
 }
@@ -78,14 +80,14 @@ REMBG_MODEL_CATALOG: list[dict[str, Any]] = [
     },
     {
         "id": "u2net",
-        "label": "U2Net (Standard General)",
+        "label": "U2Net (Standard General - Default)",
         "filenames": ["u2net.onnx"],
         "size_mb": 176.0,
         "expected_bytes": 175997641,
     },
     {
         "id": "isnet-general-use",
-        "label": "IS-Net General (Sharp Edges - Default)",
+        "label": "IS-Net General (Sharp Edges)",
         "filenames": ["isnet-general-use.onnx"],
         "size_mb": 178.6,
         "expected_bytes": 178648008,
@@ -177,6 +179,73 @@ REMBG_MODEL_CATALOG: list[dict[str, Any]] = [
 ]
 
 _SESSION_CACHE: dict[str, Any] = {}
+_POOCH_HOOK_LOCK = threading.Lock()
+
+
+class ModelDownloadCancelledError(RuntimeError):
+    """Raised when an in-progress AI model download is cancelled."""
+
+
+def rembg_runtime_available() -> bool:
+    # Probe rembg and onnxruntime import specs lazily without heavy session loading.
+    return (
+        importlib.util.find_spec("rembg") is not None
+        and importlib.util.find_spec("onnxruntime") is not None
+    )
+
+
+class _JobProgressTqdm:
+    # Tqdm-compatible progress adapter forwarding download bytes and cancellation checks.
+
+    def __init__(
+        self,
+        label: str,
+        progress_cb: Optional[Callable[[float, str], None]],
+        cancel_check: Optional[Callable[[], bool]],
+    ) -> None:
+        self.label = label
+        self.progress_cb = progress_cb
+        self.cancel_check = cancel_check
+        self.total: int = 0
+        self.downloaded: int = 0
+
+    def reset(self, total: Optional[int] = None) -> None:
+        if total is not None:
+            self.total = int(total)
+        self.downloaded = 0
+
+    def update(self, n: int = 1) -> None:
+        if self.cancel_check and self.cancel_check():
+            raise ModelDownloadCancelledError(f"Cancelled download of {self.label}")
+        self.downloaded += int(n)
+        if self.progress_cb:
+            if self.total > 0:
+                frac = min(0.99, max(0.0, self.downloaded / float(self.total)))
+                mb_done = self.downloaded / (1024.0 * 1024.0)
+                mb_tot = self.total / (1024.0 * 1024.0)
+                self.progress_cb(frac, f"Downloading {self.label} ({mb_done:.1f} / {mb_tot:.1f} MB)...")
+            else:
+                mb_done = self.downloaded / (1024.0 * 1024.0)
+                self.progress_cb(0.1, f"Downloading {self.label} ({mb_done:.1f} MB)...")
+
+    def close(self) -> None:
+        if self.progress_cb and self.total > 0:
+            self.progress_cb(1.0, f"Downloaded {self.label}.")
+
+
+def _cleanup_partial_model_temps(unified_dir: str) -> None:
+    # Remove partial .tmp download artifacts created in the model cache directory.
+    try:
+        for name in os.listdir(unified_dir):
+            if name.endswith(".tmp") or name.startswith("tmp"):
+                candidate = os.path.join(unified_dir, name)
+                if os.path.isfile(candidate) and not name.endswith(".onnx"):
+                    try:
+                        os.remove(candidate)
+                    except OSError:
+                        continue
+    except OSError:
+        return
 
 
 def get_rembg_models_dir() -> str:
@@ -223,8 +292,60 @@ def list_rembg_models_status() -> dict[str, Any]:
     return {
         "models_dir": unified_dir,
         "total_downloaded_bytes": total_bytes,
+        "total_downloaded_mb": round(total_bytes / (1024.0 * 1024.0), 1),
+        "runtime_available": rembg_runtime_available(),
         "models": models_status,
     }
+
+
+def download_rembg_model_with_progress(
+    model_name: str,
+    progress_cb: Optional[Callable[[float, str], None]] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> dict[str, Any]:
+    # Download rembg model into ~/.u2net with progress updates and cancel cleanup.
+    import pooch  # noqa: 13
+    import pooch.downloaders as pooch_dl  # noqa: 13
+    from rembg import new_session  # noqa: 13
+
+    unified_dir = get_rembg_models_dir()
+    norm_name = _normalize_model_name(model_name)
+    adapter = _JobProgressTqdm(norm_name, progress_cb, cancel_check)
+    orig_downloader = pooch.HTTPDownloader
+    orig_dl_downloader = getattr(pooch_dl, "HTTPDownloader", None)
+
+    class _HookedHttpDownloader(orig_downloader):  # type: ignore[misc, valid-type]
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            kwargs["progressbar"] = adapter
+            super().__init__(*args, **kwargs)
+
+    if cancel_check and cancel_check():
+        _cleanup_partial_model_temps(unified_dir)
+        raise ModelDownloadCancelledError(f"Cancelled download of {norm_name}")
+    if progress_cb:
+        progress_cb(0.02, f"Preparing download for {norm_name}...")
+
+    with _POOCH_HOOK_LOCK:
+        pooch.HTTPDownloader = _HookedHttpDownloader
+        if orig_dl_downloader is not None:
+            pooch_dl.HTTPDownloader = _HookedHttpDownloader
+        try:
+            try:
+                session = new_session(norm_name, providers=["CPUExecutionProvider"])
+            except TypeError:
+                session = new_session(norm_name)
+            _SESSION_CACHE[norm_name] = session
+        except ModelDownloadCancelledError:
+            _cleanup_partial_model_temps(unified_dir)
+            raise
+        finally:
+            pooch.HTTPDownloader = orig_downloader
+            if orig_dl_downloader is not None:
+                pooch_dl.HTTPDownloader = orig_dl_downloader
+
+    if progress_cb:
+        progress_cb(1.0, f"Model {norm_name} ready.")
+    return list_rembg_models_status()
 
 
 def download_rembg_model(model_name: str) -> dict[str, Any]:

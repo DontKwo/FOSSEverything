@@ -466,13 +466,14 @@ class DataApiMixin:
         require(params, "text")
         text = str(params["text"])
         advanced = bool(params.get("advanced", False))
-        if advanced and languagetool_backend_available():
+        lt_ready = languagetool_backend_available()
+        if advanced and lt_ready:
             matches = grammar_check_text_advanced(
                 text, language=str(params.get("language", "en-US"))
             )
         else:
             matches = grammar_check_text(text)
-        return ok(matches=matches, lt_available=languagetool_backend_available())
+        return ok(matches=matches, lt_available=lt_ready)
 
     @api_method
     def data_generate_citation(self, params: dict[str, Any]) -> dict[str, Any]:

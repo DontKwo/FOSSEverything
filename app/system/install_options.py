@@ -6,7 +6,7 @@ import math
 from app.system.settings import set_setting
 
 INSTALL_THEMES: tuple[str, ...] = (
-    "ut_austin_dark", "dark", "light", "solarized", "monokai", "cyberpunk", "ut_austin",
+    "dark", "light", "solarized", "monokai", "cyberpunk", "burnt_orange", "burnt_orange_dark",
 )
 INSTALL_SIDEBAR_MODES: tuple[str, ...] = ("expanded", "collapsed")
 INSTALL_STARTUP_VIEWS: tuple[str, ...] = (

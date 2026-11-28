@@ -10,7 +10,7 @@ window.FOSS = window.FOSS || {};
     { id: "images", name: "Image Tools", category: "Visuals", description: "Convert formats, crop, resize, rotate, flip, remove background, and compress images.", artwork_url: ASSET_ROOT + "/images.png" },
     { id: "ocr", name: "OCR Studio", category: "Documents", description: "Extract text from scans and images; create searchable PDFs completely offline.", artwork_url: ASSET_ROOT + "/ocr.png" },
     { id: "resume", name: "Resume Builder", category: "Documents", description: "Build a master resume and check bullets and reorder sections to tailor per job.", artwork_url: ASSET_ROOT + "/resume.png" },
-    { id: "playlist", name: "Playlist Porter", category: "Media", description: "Convert playlists between Spotify, YouTube, and YouTube Music with M3U8/CSV export.", artwork_url: ASSET_ROOT + "/playlist.png" },
+    { id: "playlist", name: "Playlist Converter", category: "Media", description: "100% offline M3U8/CSV/JSON playlist conversion with optional Spotify and YouTube sync.", artwork_url: ASSET_ROOT + "/playlist.png" },
     { id: "converter", name: "File Converter", category: "Files & Storage", description: "Universal file converter: convert any document, image, media, 3D, or data file format into any other.", artwork_url: ASSET_ROOT + "/converter.jpg" },
     { id: "compressor", name: "File Compressor", category: "Files & Storage", description: "Centralized compression for PDF documents, images, video, audio, and archives.", artwork_url: ASSET_ROOT + "/compressor.jpg" },
     { id: "metadata", name: "Metadata Tools", category: "Security & Network", description: "Inspect, edit, or remove image/PDF/office/audio/video metadata before sharing.", artwork_url: ASSET_ROOT + "/metadata.png" },
@@ -25,9 +25,9 @@ window.FOSS = window.FOSS || {};
     { id: "text_tools", name: "Text Tools", category: "Data & Text", description: "Case conversion, word counter, readability analytics, grammar inspection, citations, and diff.", artwork_url: ASSET_ROOT + "/text_tools.png" },
     { id: "encoding", name: "Encoding / Decoding", category: "Data & Text", description: "Encode and decode text and files between Base64, URL, HTML entities, hex, and binary.", artwork_url: ASSET_ROOT + "/encoding.png" },
     { id: "network_monitor", name: "Network Monitor", category: "Security & Network", description: "Watch live outbound connections by process, flag unknown destinations, and query history.", artwork_url: ASSET_ROOT + "/network_monitor.svg" },
-    { id: "sherlock", name: "Sherlock Username Search", category: "Security & Network", description: "Find social media and online accounts by username across hundreds of networks.", artwork_url: ASSET_ROOT + "/sherlock.png" },
+    { id: "sherlock", name: "Sherlock Username Search", category: "Security & Network", description: "Check username availability across public websites (online utility).", artwork_url: ASSET_ROOT + "/sherlock.png" },
     { id: "archive", name: "Archive Studio", category: "Files & Storage", description: "Create, list, and extract ZIP, TAR, and TAR.GZ archives offline.", artwork_url: ASSET_ROOT + "/archive.svg" },
-    { id: "media", name: "Audio & Video", category: "Media", description: "Trim clips, extract MP3 audio, generate Whisper subtitles, adjust speed, reverse, and create GIFs.", artwork_url: ASSET_ROOT + "/media.png" },
+    { id: "media", name: "Audio & Video", category: "Media", description: "Trim clips, extract MP3 audio, generate optional local Whisper subtitles, adjust speed, reverse, and create GIFs.", artwork_url: ASSET_ROOT + "/media.png" },
   ];
   var allApps = DEFAULT_APPS.slice();
 

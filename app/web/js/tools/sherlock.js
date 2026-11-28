@@ -1,4 +1,4 @@
-// Sherlock: Find usernames across social networks and online platforms.
+// Sherlock: Check username availability across public websites.
 // Powered by Sherlock Project (MIT License, https://github.com/sherlock-project/sherlock).
 window.FOSS = window.FOSS || {};
 
@@ -39,10 +39,22 @@ window.FOSS = window.FOSS || {};
     var defaultNsfw = Boolean(defaults.get("sherlock", "include_nsfw", false));
 
     var header = window.FOSS.dom.el("div", { className: "stack-sm mb-3" }, [
-      window.FOSS.dom.el("h2", { className: "card-title", text: "Search Accounts by Username" }),
+      window.FOSS.dom.el("div", { className: "row gap-2 items-center flex-wrap" }, [
+        window.FOSS.dom.el("h2", { className: "card-title", text: "Check Username Availability" }),
+        window.FOSS.dom.el("span", {
+          className: "badge info text-xs",
+          "data-testid": "sherlock-online-badge",
+          text: "Online Utility"
+        })
+      ]),
       window.FOSS.dom.el("p", {
         className: "text-muted text-sm",
-        text: "Hunt down user accounts across 400+ online platforms and social networks."
+        text: "Check username availability across public websites."
+      }),
+      window.FOSS.dom.el("div", {
+        className: "card card-compact text-xs text-muted",
+        "data-testid": "sherlock-network-notice",
+        text: "Network notice: unlike offline tools, checking usernames or updating the site list sends HTTP requests directly from your computer to public third-party websites."
       })
     ]);
 
@@ -52,7 +64,7 @@ window.FOSS = window.FOSS || {};
       "data-testid": "sherlock-username-input",
       "aria-label": "Target username",
       title: "Target username",
-      placeholder: "Enter username (e.g. joshsmith, developer42)"
+      placeholder: "Enter username (e.g. alex_dev, developer42)"
     });
 
     var modeSelect = window.FOSS.dom.el("select", {
@@ -484,7 +496,7 @@ window.FOSS = window.FOSS || {};
       onclick: function () {
         updateDbBtn.disabled = true;
         statusBar.textContent = "Downloading latest manifest from Sherlock project...";
-        window.FOSS.api("sherlock_update_database", {}).then(function (res) {
+        window.FOSS.api("sherlock_update_database", { confirm: true }).then(function (res) {
           updateDbBtn.disabled = false;
           if (res && res.ok && res.success) {
             window.FOSS.toast.show(res.message || "Database updated successfully.", "success");
@@ -621,7 +633,7 @@ window.FOSS = window.FOSS || {};
     id: "sherlock",
     title: "Sherlock Username Search",
     navName: "Sherlock",
-    category: "Utilities",
+    category: "Security & Network",
     icon: "sherlock",
     defaults: [
       {

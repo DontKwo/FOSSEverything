@@ -32,6 +32,7 @@ window.FOSS = window.FOSS || {};
       { id: "sidebar", label: "Sidebar & Apps" },
       { id: "defaults", label: "Per-App Defaults" },
       { id: "home", label: "Home & Workspaces" },
+      { id: "models", label: "Optional Models & Tools" },
       { id: "keybindings", label: "Keybindings" },
       { id: "shell", label: "File Associations & Shell" },
       { id: "privacy", label: "Privacy & Data" },
@@ -88,6 +89,8 @@ window.FOSS = window.FOSS || {};
       renderToolDefaults(panel);
     } else if (secId === "home") {
       renderHomeSettings(panel);
+    } else if (secId === "models") {
+      renderModelsAndTools(panel);
     } else if (secId === "keybindings") {
       renderKeybindings(panel);
     } else if (secId === "shell") {
@@ -205,7 +208,7 @@ window.FOSS = window.FOSS || {};
     panel.appendChild(window.FOSS.dom.el("h2", { className: "card-title", text: "Appearance & Themes" }));
 
     // Theme selector
-    var currentTheme = window.FOSS.store.get("theme", "ut_austin_dark");
+    var currentTheme = window.FOSS.store.get("theme", "dark");
     var themeSelect = window.FOSS.dom.el("select", {
       "data-testid": "settings-theme-select",
       "aria-label": "Select theme",
@@ -213,13 +216,13 @@ window.FOSS = window.FOSS || {};
         window.FOSS.theme.setTheme(e.target.value);
       }
     }, [
-      window.FOSS.dom.el("option", { value: "ut_austin_dark", text: "UT Austin Dark (Default)", selected: currentTheme === "ut_austin_dark" || currentTheme === "ut_dark" }),
-      window.FOSS.dom.el("option", { value: "dark", text: "Dark", selected: currentTheme === "dark" }),
+      window.FOSS.dom.el("option", { value: "dark", text: "Dark (Default)", selected: currentTheme === "dark" }),
       window.FOSS.dom.el("option", { value: "light", text: "Light", selected: currentTheme === "light" }),
       window.FOSS.dom.el("option", { value: "solarized", text: "Solarized", selected: currentTheme === "solarized" }),
       window.FOSS.dom.el("option", { value: "monokai", text: "Monokai", selected: currentTheme === "monokai" }),
       window.FOSS.dom.el("option", { value: "cyberpunk", text: "Cyberpunk", selected: currentTheme === "cyberpunk" }),
-      window.FOSS.dom.el("option", { value: "ut_austin", text: "UT Austin", selected: currentTheme === "ut_austin" || currentTheme === "ut" })
+      window.FOSS.dom.el("option", { value: "burnt_orange", text: "Burnt Orange", selected: currentTheme === "burnt_orange" }),
+      window.FOSS.dom.el("option", { value: "burnt_orange_dark", text: "Burnt Orange Dark", selected: currentTheme === "burnt_orange_dark" })
     ]);
     var themeField = window.FOSS.dom.el("div", { className: "field" }, [
       window.FOSS.dom.el("label", { text: "Color Theme" }),
@@ -852,9 +855,175 @@ window.FOSS = window.FOSS || {};
     panel.appendChild(window.FOSS.dom.el("div", { className: "row" }, [openDataBtn, resetDefaultsBtn]));
   }
 
+  function renderModelsAndTools(panel) {
+    var D = window.FOSS.dom;
+    var activeJob = null;
+    var currentModelsDir = "";
+
+    panel.appendChild(D.el("h2", { className: "card-title", text: "Optional Models & External Tools" }));
+    panel.appendChild(D.el("p", {
+      className: "desc",
+      text: "ONNX background removal weights download on-demand into ~/.u2net only when explicitly requested."
+    }));
+
+    var statusLine = D.el("div", {
+      className: "text-xs text-muted mb-2",
+      "data-testid": "settings-models-status",
+      text: "Loading model & tool inventory..."
+    });
+
+    var progressComp = window.FOSS.components.progress({
+      testid: "settings-models-progress",
+      message: "",
+      onCancel: function () {
+        if (activeJob && activeJob.cancel) {
+          activeJob.cancel();
+          statusLine.textContent = "Cancelling download...";
+        }
+      }
+    });
+    progressComp.el.classList.add("hidden");
+
+    var openDirBtn = D.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "settings-models-open-dir-btn",
+      text: "Open ~/.u2net Folder",
+      onClick: function () {
+        if (currentModelsDir) {
+          window.FOSS.api("open_path", { path: currentModelsDir });
+        }
+      }
+    });
+
+    var refreshBtn = D.el("button", {
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "settings-models-refresh-btn",
+      text: "Refresh Inventory",
+      onClick: function () {
+        loadModelsAndDiagnostics();
+      }
+    });
+
+    panel.appendChild(D.el("div", { className: "row gap-2 items-center flex-wrap mb-2" }, [refreshBtn, openDirBtn]));
+    panel.appendChild(statusLine);
+    panel.appendChild(progressComp.el);
+
+    var modelsHost = D.el("div", { className: "card card-compact flex-col gap-2 mt-2", "data-testid": "settings-models-list" });
+    var toolsHost = D.el("div", { className: "card card-compact flex-col gap-2 mt-3", "data-testid": "settings-tools-list" });
+    panel.appendChild(modelsHost);
+    panel.appendChild(toolsHost);
+
+    function loadModelsAndDiagnostics() {
+      window.FOSS.api("images_models_status", {}, { silent: true }).then(function (res) {
+        modelsHost.innerHTML = "";
+        modelsHost.appendChild(D.el("h3", { className: "card-title text-sm", text: "Background Removal ONNX Models (~/.u2net)" }));
+        if (!res || !res.models) {
+          modelsHost.appendChild(D.el("p", { className: "text-xs text-muted", text: "Unable to load model catalog." }));
+          return;
+        }
+        currentModelsDir = res.models_dir || "";
+        var totalMb = res.total_downloaded_mb !== undefined ? res.total_downloaded_mb : 0;
+        var rtBadge = D.el("span", {
+          className: "badge text-xs " + (res.runtime_available ? "success" : "warning"),
+          text: res.runtime_available ? "Runtime Ready (rembg + onnxruntime)" : "Runtime Missing"
+        });
+        modelsHost.appendChild(D.el("div", { className: "row gap-2 items-center flex-wrap mb-1" }, [
+          rtBadge,
+          D.el("span", { className: "text-xs text-muted", text: "Cache size: " + totalMb + " MB in " + (currentModelsDir || "~/.u2net") })
+        ]));
+        statusLine.textContent = "Cached AI weights: " + totalMb + " MB";
+
+        res.models.forEach(function (m) {
+          var row = D.el("div", { className: "row items-center justify-between gap-2 settings-row-line" });
+          var info = D.el("div", { className: "flex-col" }, [
+            D.el("span", { className: "text-sm font-semibold", text: m.label }),
+            D.el("span", { className: "text-xs text-muted", text: m.download_size + (m.downloaded ? " (installed)" : " (not downloaded)") })
+          ]);
+          var actions = D.el("div", { className: "row gap-2 items-center" });
+          if (m.downloaded) {
+            actions.appendChild(D.el("span", { className: "badge success text-xs", text: "Installed" }));
+            actions.appendChild(D.el("button", {
+              className: "btn btn-ghost btn-sm",
+              type: "button",
+              "data-testid": "settings-model-del-" + m.id,
+              text: "Delete",
+              onClick: function () {
+                statusLine.textContent = "Deleting " + m.id + "...";
+                window.FOSS.api("images_delete_model", { model: m.id }).then(function () {
+                  statusLine.textContent = "Deleted " + m.id + ".";
+                  loadModelsAndDiagnostics();
+                });
+              }
+            }));
+          } else {
+            actions.appendChild(D.el("span", { className: "badge warning text-xs", text: "Pending" }));
+            actions.appendChild(D.el("button", {
+              className: "btn btn-secondary btn-sm",
+              type: "button",
+              "data-testid": "settings-model-dl-" + m.id,
+              text: "Download",
+              onClick: function () {
+                progressComp.el.classList.remove("hidden");
+                progressComp.update(2, "Starting download for " + m.label + "...");
+                statusLine.textContent = "Downloading " + m.label + "...";
+                window.FOSS.job("images_download_model", { model: m.id }, {
+                  onStart: function (h) { activeJob = h; },
+                  onProgress: function (pct, msg) {
+                    progressComp.update(pct, msg || ("Downloading " + m.label + "..."));
+                  }
+                }).then(function (jRes) {
+                  activeJob = null;
+                  progressComp.el.classList.add("hidden");
+                  if (jRes && jRes.ok === false) {
+                    statusLine.textContent = jRes.error || "Download stopped.";
+                  } else {
+                    statusLine.textContent = "Downloaded " + m.label + ".";
+                  }
+                  loadModelsAndDiagnostics();
+                });
+              }
+            }));
+          }
+          row.appendChild(info);
+          row.appendChild(actions);
+          modelsHost.appendChild(row);
+        });
+      });
+
+      window.FOSS.api("diagnostics_report", {}, { silent: true }).then(function (rep) {
+        toolsHost.innerHTML = "";
+        toolsHost.appendChild(D.el("h3", { className: "card-title text-sm", text: "Local External Tools & Optional Runtimes" }));
+        var deps = (rep && rep.dependencies) || {};
+        var keys = Object.keys(deps);
+        if (!keys.length) {
+          toolsHost.appendChild(D.el("p", { className: "text-xs text-muted", text: "No external dependency probes returned." }));
+          return;
+        }
+        keys.forEach(function (depKey) {
+          var dep = deps[depKey] || {};
+          var row = D.el("div", { className: "row items-center justify-between gap-2 settings-row-line" }, [
+            D.el("div", { className: "flex-col" }, [
+              D.el("span", { className: "text-sm font-semibold", text: depKey }),
+              D.el("span", { className: "text-xs text-muted", text: dep.path || dep.version || (dep.available ? "Detected locally" : "Not detected on PATH") })
+            ]),
+            D.el("span", {
+              className: "badge text-xs " + (dep.available ? "success" : "badge-neutral"),
+              text: dep.available ? "Available" : "Optional / Missing"
+            })
+          ]);
+          toolsHost.appendChild(row);
+        });
+      });
+    }
+
+    loadModelsAndDiagnostics();
+  }
+
   function renderAbout(panel) {
     panel.appendChild(window.FOSS.dom.el("h2", { className: "card-title", text: "About FOSSEverything" }));
-    panel.appendChild(window.FOSS.dom.el("p", { className: "desc", text: "Version 0.1.0 | AGPL-3.0-or-later" }));
+    panel.appendChild(window.FOSS.dom.el("p", { className: "desc", text: "Version 0.1.0 | MIT License" }));
   }
 
   window.FOSS.settings = {

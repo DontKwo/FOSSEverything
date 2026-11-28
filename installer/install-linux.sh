@@ -22,8 +22,8 @@ Usage: ./install.sh [options]
   --prefix DIR        Copy the app to DIR (default: ~/.local/opt/FOSSEverything)
   --in-place          Do not copy; register the launcher for the current folder
   --no-cli-link       Skip the ~/.local/bin/fosseverything command
-  --theme ID          First-run theme: ut_austin_dark, dark, light, solarized,
-                      monokai, cyberpunk, ut_austin
+  --theme ID          First-run theme: dark, light, solarized, monokai,
+                      cyberpunk, burnt_orange, burnt_orange_dark
   --ui-scale N        First-run interface scale, 0.5 to 2.5 (for example 1.25)
   --sidebar MODE      First-run sidebar layout: expanded or collapsed
   --startup-view ID   First-run view: home, pdf, images, media, converter,
@@ -82,7 +82,7 @@ if [ "${ARGS_GIVEN}" -eq 0 ] && [ "${ASSUME_YES}" -eq 0 ] && [ -t 0 ]; then
     if [ "$(ask 'Add a fosseverything command to ~/.local/bin? (y/n)' 'y')" != "y" ]; then
         LINK_CLI=0
     fi
-    THEME="$(ask 'Theme (ut_austin_dark, dark, light, solarized, monokai, cyberpunk, ut_austin)' 'ut_austin_dark')"
+    THEME="$(ask 'Theme (dark, light, solarized, monokai, cyberpunk, burnt_orange, burnt_orange_dark)' 'dark')"
     UI_SCALE="$(ask 'Interface scale (0.5 to 2.5)' '1.0')"
     SIDEBAR="$(ask 'Sidebar layout (expanded or collapsed)' 'expanded')"
     STARTUP_VIEW="$(ask 'Startup workspace (home, pdf, images, media, converter, data, model3d, network_monitor)' 'home')"

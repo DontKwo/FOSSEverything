@@ -43,6 +43,7 @@ window.FOSS = window.FOSS || {};
       { view: "palette", state: "open" },
       { view: "settings", state: "appearance" },
       { view: "settings", state: "home" },
+      { view: "settings", state: "models" },
       { view: "settings", state: "keybindings" },
       { view: "settings", state: "shell" },
       { view: "settings", state: "privacy" },

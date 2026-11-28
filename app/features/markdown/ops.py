@@ -157,16 +157,16 @@ def build_styled_markdown_document(
     # Render complete HTML document with GitHub typography styles for preview or export.
     body_html = render_markdown_to_html(text, flavor=flavor)
     mode = theme_mode.lower()
-    is_dark = mode not in ("light", "sepia", "solarized", "ut_austin") and not for_pdf
-    is_ut_dark = mode in ("ut_austin_dark", "ut_dark")
+    is_dark = mode not in ("light", "sepia", "solarized", "burnt_orange") and not for_pdf
+    is_burnt_dark = mode == "burnt_orange_dark"
 
     if is_dark:
-        bg_color = "#13171a" if is_ut_dark else "#0d1322"
-        text_color = "#f0f2f5" if is_ut_dark else "#e6edf3"
-        border_color = "#363d44" if is_ut_dark else "#30363d"
-        code_bg = "#1c2127" if is_ut_dark else "#161b22"
-        table_alt = "#1c2127" if is_ut_dark else "#161b22"
-        link_color = "#bf5700" if is_ut_dark else "#58a6ff"
+        bg_color = "#13171a" if is_burnt_dark else "#0d1322"
+        text_color = "#f0f2f5" if is_burnt_dark else "#e6edf3"
+        border_color = "#363d44" if is_burnt_dark else "#30363d"
+        code_bg = "#1c2127" if is_burnt_dark else "#161b22"
+        table_alt = "#1c2127" if is_burnt_dark else "#161b22"
+        link_color = "#bf5700" if is_burnt_dark else "#58a6ff"
     else:
         bg_color = "#ffffff"
         text_color = "#1f2328"

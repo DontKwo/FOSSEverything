@@ -255,7 +255,7 @@ def build_youtube_playlist_from_tracks(
         unmatched = list(state["unmatched"])
     else:
         playlist_id = create_youtube_playlist(
-            youtube, playlist_title, description="Created by FOSSEverything Playlist Porter"
+            youtube, playlist_title, description="Created by FOSSEverything Playlist Converter"
         )
         start_index = 0
         matched = 0

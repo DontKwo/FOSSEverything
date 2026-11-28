@@ -7,7 +7,7 @@ from app.features.sherlock.engine import (
     search_username,
     update_site_data,
 )
-from app.web.api.result import api_method, ok, require
+from app.web.api.result import api_method, fail, ok, require
 
 
 class SherlockApiMixin:
@@ -75,7 +75,9 @@ class SherlockApiMixin:
 
     @api_method
     def sherlock_update_database(self, params: dict[str, Any]) -> dict[str, Any]:
-        # Download and update the latest sites definition database.
+        # Download and update the latest sites definition database when confirmed.
+        if not params.get("confirm"):
+            return fail("missing: confirm", code="ParamError")
         url_param = str(params.get("url") or "").strip()
         success, count, message_text = update_site_data(url_param) if url_param else update_site_data()
         return ok(success=success, site_count=count, message=message_text)

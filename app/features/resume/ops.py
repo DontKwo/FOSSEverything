@@ -69,16 +69,16 @@ class MasterResume:
 
 
 def create_sample_master_resume() -> MasterResume:
-    # Create sample master resume matching SpaceX GNC format.
+    # Create sample master resume matching Classic Engineering one-page format.
     contact = ContactInfo(
         name="Alex Morgan",
         title="Guidance, Navigation, and Control Engineer",
-        email="alex.morgan@utexas.edu",
+        email="alex.morgan@example.com",
         phone="(000) 555-0199",
-        location="Austin, TX",
-        linkedin="linkedin.com/in/alexmorgan-aero",
+        location="Seattle, WA",
+        linkedin="linkedin.com/in/alexmorgan",
         github="github.com/alexmorgan",
-        website="alexmorgan.space",
+        website="alexmorgan.example.com",
     )
     summary = ""
 
@@ -89,7 +89,7 @@ def create_sample_master_resume() -> MasterResume:
     ed1 = ResumeEntry(
         id="edu_1",
         title="Bachelor of Science, Aerospace Engineering Honors",
-        subtitle="The University of Texas at Austin",
+        subtitle="State University",
         date_range="December 2026",
         gpa="3.94 / 4.00",
         coursework="Orbital Mechanics, Spacecraft Dynamics & Control, Flight Mechanics, Numerical Methods, Feedback Control Systems, Aerodynamics",
@@ -104,7 +104,7 @@ def create_sample_master_resume() -> MasterResume:
     e1 = ResumeEntry(
         id="exp_1",
         title="Guidance, Navigation, and Control Intern",
-        subtitle="Space Exploration Technologies (SpaceX)",
+        subtitle="Northstar Systems",
         date_range="May 2025 - August 2025",
         enabled=True,
         bullets=[
@@ -128,18 +128,18 @@ def create_sample_master_resume() -> MasterResume:
     e2 = ResumeEntry(
         id="exp_2",
         title="Flight Software Engineering Intern",
-        subtitle="Relativity Space",
+        subtitle="Summit Cloud Labs",
         date_range="June 2024 - August 2024",
         enabled=True,
         bullets=[
             BulletPoint(
                 id="b4",
-                text="Developed deterministic telemetry packet parsers and real-time state logging daemon deployed on rocket stage avionics bus.",
+                text="Developed deterministic telemetry packet parsers and real-time state logging daemon deployed on avionics bus.",
                 enabled=True,
             ),
             BulletPoint(
                 id="b5",
-                text="Automated regression verification suites for stage separation dynamics, catching 4 critical timing anomalies prior to static fire.",
+                text="Automated regression verification suites for stage separation dynamics, catching 4 critical timing anomalies prior to test run.",
                 enabled=True,
             ),
         ],
@@ -152,7 +152,7 @@ def create_sample_master_resume() -> MasterResume:
     )
     p1 = ResumeEntry(
         id="proj_1",
-        title="Texas Rocket Engineering Lab (TREL)",
+        title="University Rocketry Team",
         subtitle="Avionics & Simulation Lead",
         date_range="2023 - Present",
         enabled=True,
@@ -181,7 +181,7 @@ def create_sample_master_resume() -> MasterResume:
     o1 = ResumeEntry(
         id="org_1",
         title="Lead Simulation Mentor",
-        subtitle="AIAA Student Branch",
+        subtitle="Aerospace Student Branch",
         date_range="2024 - Present",
         enabled=True,
         bullets=[
@@ -227,12 +227,12 @@ def create_sample_master_resume() -> MasterResume:
         bullets=[
             BulletPoint(
                 id="b9",
-                text="1st Place, National AIAA Undergraduate Spacecraft Design Competition (Team Lead).",
+                text="1st Place, National Undergraduate Spacecraft Design Competition (Team Lead).",
                 enabled=True,
             ),
             BulletPoint(
                 id="b10",
-                text="University of Texas Engineering Honors Scholar (Top 5% of Engineering Class).",
+                text="State University Engineering Honors Scholar (Top 5% of Engineering Class).",
                 enabled=True,
             ),
         ],
@@ -550,7 +550,7 @@ def split_into_lines(
 
 
 def render_resume_pdf_bytes(resume: MasterResume, font_pt: float = 11.0) -> bytes:
-    # Render resume to PDF bytes using exact SpaceX GNC geometry and typography.
+    # Render resume to PDF bytes using Classic Engineering geometry and typography.
     doc = pymupdf.open()
     font_res = resolve_calibri_fonts()
     fonts = font_res["instances"]
@@ -1238,7 +1238,7 @@ def write_docx_file(resume: MasterResume, output_path: str, body_pt: float) -> s
 
 
 def export_docx(resume: MasterResume, output_path: str, theme: str = "gnc") -> str:
-    # Export resume to a one-page Word DOCX matching SpaceX GNC formatting.
+    # Export resume to a one-page Word DOCX matching Classic Engineering formatting.
     return write_docx_file(resume, output_path, fit_docx_font_pt(resume))
 
 
@@ -1384,7 +1384,7 @@ def export_html(
     palette: str = "standard",
     font_scale: float = 1.0,
 ) -> str:
-    # Export resume to styled HTML document matching Calibri SpaceX GNC layout.
+    # Export resume to styled HTML document matching Classic Engineering one-page layout.
     c1 = " | ".join(
         [
             p

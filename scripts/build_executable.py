@@ -2,12 +2,43 @@
 import os
 import sys
 import subprocess
+from pathlib import Path
 
 import imageio_ffmpeg
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENTRY_POINT = os.path.join(ROOT_DIR, "main.py")
 DIST_DIR = os.path.join(ROOT_DIR, "dist")
+HOOKS_DIR = os.path.join(ROOT_DIR, "scripts", "pyinstaller_hooks")
+GUI_AND_TEST_EXCLUDES = [
+    "PyQt6",
+    "PyQt6.QtCore",
+    "PyQt6.QtGui",
+    "PyQt6.QtWidgets",
+    "PyQt5",
+    "PySide6",
+    "PySide2",
+    "tkinter",
+    "wx",
+    "pytest",
+    "playwright",
+]
+
+
+def _prune_discovery_cache_documents(bundle_root: str) -> int:
+    # Remove unused Google API discovery schemas while preserving youtube.v3.json.
+    root_path = Path(bundle_root)
+    if not root_path.is_dir():
+        return 0
+    removed = 0
+    for docs_dir in root_path.rglob("googleapiclient/discovery_cache/documents"):
+        if not docs_dir.is_dir():
+            continue
+        for item in docs_dir.iterdir():
+            if item.is_file() and item.name != "youtube.v3.json":
+                item.unlink(missing_ok=True)
+                removed += 1
+    return removed
 
 
 def build(onefile: bool = False, skip_tests: bool = False) -> None:
@@ -102,8 +133,11 @@ def build(onefile: bool = False, skip_tests: bool = False) -> None:
     for imp in hidden_imports:
         cmd.extend(["--hidden-import", imp])
 
-    for exc in ["PyQt6", "PySide6", "tkinter"]:
+    for exc in GUI_AND_TEST_EXCLUDES:
         cmd.extend(["--exclude-module", exc])
+
+    if os.path.isdir(HOOKS_DIR):
+        cmd.extend(["--additional-hooks-dir", HOOKS_DIR])
 
     cmd.extend(["--collect-all", "language_tool_python"])
     cmd.extend(["--collect-all", "pint"])
@@ -137,6 +171,10 @@ def build(onefile: bool = False, skip_tests: bool = False) -> None:
         else:
             binary_name = "FOSSEverything"
         out_location = os.path.join(DIST_DIR, binary_name)
+        if not onefile:
+            pruned = _prune_discovery_cache_documents(out_location)
+            if pruned:
+                print(f"Pruned {pruned} unused Google Discovery cache document(s).")  # noqa: 25 (CLI status output, not debug)
         print(f"Standalone executable output located at:\n  {out_location}")  # noqa: 25 (CLI status output, not debug)
         print("=" * 60)  # noqa: 25 (CLI status output, not debug)
     else:

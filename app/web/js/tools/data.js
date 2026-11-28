@@ -207,7 +207,7 @@ window.FOSS = window.FOSS || {};
         statusBar.textContent = "Validating syntax...";
         window.FOSS.api("data_validate_syntax", {
           content: content,
-          language: langSelect.value
+          format: langSelect.value
         }).then(function (res) {
           if (res.valid) {
             statusBar.textContent = "Valid " + langSelect.value.toUpperCase() + " syntax!";
@@ -305,6 +305,24 @@ window.FOSS = window.FOSS || {};
       }
     }, [window.FOSS.icons.el("download", 14), window.FOSS.dom.el("span", { text: "Save File" })]);
 
+    var trySampleBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "data-try-sample-btn",
+      "aria-label": "Try Sample JSON",
+      title: "Load a sample JSON document",
+      onClick: function () {
+        clearError();
+        window.FOSS.api("get_sample_file", { studio: "data" }).then(function (res) {
+          if (res && res.content) {
+            langSelect.value = "json";
+            inputEditor.setValue(res.content);
+            statusBar.textContent = "Loaded sample JSON: " + (res.filename || "sample_config.json");
+          }
+        });
+      }
+    }, [window.FOSS.icons.el("file-text", 14), window.FOSS.dom.el("span", { text: "Try Sample" })]);
+
     var topBar = window.FOSS.dom.el("div", { className: "wb-toolbar" }, [
       langSelect,
       indentSelect,
@@ -315,7 +333,8 @@ window.FOSS = window.FOSS || {};
       convertBtn,
       convertYamlBtn,
       saveBtn,
-      copyOutBtn
+      copyOutBtn,
+      trySampleBtn
     ]);
 
     var inputEditor = window.FOSS.components.codeEditor({
@@ -1111,10 +1130,28 @@ window.FOSS = window.FOSS || {};
     textEditorDrawer.appendChild(codeEditor.el);
     textEditorDrawer.appendChild(inspectTextBtn);
 
+    var sampleH5Btn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "data-structure-try-sample-btn",
+      "aria-label": "Try Sample HDF5",
+      title: "Generate and inspect a sample HDF5 file",
+      onClick: function () {
+        window.FOSS.api("get_sample_file", { studio: "hdf5" }).then(function (res) {
+          if (res && res.path) {
+            filePicker.setPath(res.path);
+            showGenericTree(false);
+            statusBar.textContent = "Opening sample HDF5 file...";
+            hdf5Explorer.open(res.path);
+          }
+        });
+      }
+    }, [window.FOSS.icons.el("file-text", 14), window.FOSS.dom.el("span", { text: "Try Sample HDF5" })]);
+
     var topToolbar = window.FOSS.dom.el("div", { className: "card card-compact flex-col gap-2 mb-2" }, [
       window.FOSS.dom.el("div", { className: "row items-center justify-between gap-3 flex-wrap" }, [
         window.FOSS.dom.el("div", { className: "grow min-w-0" }, [filePicker.el]),
-        window.FOSS.dom.el("div", { className: "row gap-2 items-center flex-shrink-0" }, [toggleTextBtn])
+        window.FOSS.dom.el("div", { className: "row gap-2 items-center flex-shrink-0" }, [sampleH5Btn, toggleTextBtn])
       ]),
       textEditorDrawer
     ]);

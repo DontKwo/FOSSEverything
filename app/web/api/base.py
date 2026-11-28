@@ -510,6 +510,20 @@ class BaseApi:
         return ok(**report)
 
     @api_method
+    def get_sample_file(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Generate or return cached sample file metadata for supported studios.
+        from app.system.samples import SUPPORTED_SAMPLE_STUDIOS, get_or_create_sample_file
+        require(params, "studio")
+        studio_key = str(params["studio"]).strip().lower()
+        if studio_key not in SUPPORTED_SAMPLE_STUDIOS:
+            return fail(
+                f"Unknown sample studio '{studio_key}'. Supported: {', '.join(sorted(SUPPORTED_SAMPLE_STUDIOS))}",
+                code="ParamError",
+            )
+        info = get_or_create_sample_file(studio_key)
+        return ok(**info)
+
+    @api_method
     def tool_inventory_list(self, params: dict[str, Any]) -> dict[str, Any]:
         # Return canonical tool inventory entries.
         from app.core.tool_inventory import get_tool_inventory

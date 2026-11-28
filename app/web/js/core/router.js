@@ -144,9 +144,9 @@ window.FOSS = window.FOSS || {};
       category: "Documents",
       icon: "resume",
       workbench: true,
-      description: "Engineering resume builder with exact UT Austin Engineering Theme formatting and live PDF preview.",
+      description: "Engineering resume builder with Classic Engineering (One-Page) formatting and live PDF preview.",
       defaults: [
-        { key: "theme", label: "Default theme", type: "select", options: [{ value: "gnc", label: "UT Austin Engineering Theme" }], default: "gnc" },
+        { key: "theme", label: "Default theme", type: "select", options: [{ value: "gnc", label: "Classic Engineering (One-Page)" }], default: "gnc" },
         { key: "date_format", label: "Default date format", type: "select", options: ["MM/YYYY", "Month YYYY"], default: "Month YYYY" },
         { key: "font_scale", label: "Default font scale", type: "select", options: [{ value: "11.0", label: "11.0 pt (Standard)" }, { value: "10.5", label: "10.5 pt (Compact)" }, { value: "10.0", label: "10.0 pt (Dense)" }], default: "11.0" },
         { key: "include_summary", label: "Include professional summary by default", type: "toggle", default: true }
@@ -233,7 +233,7 @@ window.FOSS = window.FOSS || {};
       category: "Media",
       icon: "media",
       workbench: true,
-      description: "Trim, extract audio, generate Whisper subtitles, adjust speed, and convert video to GIF.",
+      description: "Trim, extract audio, generate optional local Whisper subtitles, adjust speed, and convert video to GIF.",
       defaults: [
         { key: "audio_format", label: "Default audio export format", type: "select", options: ["mp3", "wav", "flac", "aac"], default: "mp3" },
         { key: "transcribe_model", label: "Whisper model size", type: "select", options: ["tiny", "base", "small"], default: "base" }
@@ -247,12 +247,12 @@ window.FOSS = window.FOSS || {};
     },
     {
       id: "playlist",
-      title: "Playlist Porter",
-      navName: "Playlist Porter",
+      title: "Playlist Converter",
+      navName: "Playlist Converter",
       category: "Media",
       icon: "playlist",
       workbench: false,
-      description: "Convert playlists between Spotify, YouTube, and YouTube Music with M3U8/CSV export.",
+      description: "100% offline M3U8, CSV, and JSON playlist conversion with optional Spotify and YouTube sync.",
       defaults: [
         { key: "export_format", label: "Default export format", type: "select", options: [{ value: "m3u8", label: "M3U8" }, { value: "csv", label: "CSV" }, { value: "json", label: "JSON" }], default: "m3u8" }
       ],
@@ -387,7 +387,7 @@ window.FOSS = window.FOSS || {};
       category: "Security & Network",
       icon: "sherlock",
       workbench: false,
-      description: "Find social media and online accounts by username across hundreds of networks.",
+      description: "Check username availability across public websites (online utility).",
       defaults: [
         { key: "default_mode", label: "Default scan mode", type: "select", default: "popular", options: [{ value: "popular", label: "Popular Sites" }, { value: "all", label: "All Sites" }] },
         { key: "timeout", label: "Per-request timeout (seconds)", type: "number", default: 10, min: 2, max: 60, step: 1 },
@@ -770,8 +770,8 @@ window.FOSS = window.FOSS || {};
     var favBar = window.FOSS.dom.el("div", { className: "row favorites-bar" }, favBtns);
 
     // Theme selector button
-    var themesList = ["ut_austin_dark", "dark", "light", "solarized", "monokai", "cyberpunk", "ut_austin"];
-    var currentTheme = window.FOSS.store.get("theme", "ut_austin_dark");
+    var themesList = ["dark", "light", "solarized", "monokai", "cyberpunk", "burnt_orange", "burnt_orange_dark"];
+    var currentTheme = window.FOSS.store.get("theme", "dark");
     var themeBtn = window.FOSS.dom.el("button", {
       className: "btn btn-icon btn-ghost btn-sm",
       "data-testid": "topbar-theme-toggle",

@@ -37,10 +37,8 @@ THEME_BG_MAP = {
     "solarized": "#00212b",
     "monokai": "#1c1d1a",
     "cyberpunk": "#090117",
-    "ut_austin": "#ffffff",
-    "ut": "#ffffff",
-    "ut_austin_dark": "#13171a",
-    "ut_dark": "#13171a",
+    "burnt_orange": "#ffffff",
+    "burnt_orange_dark": "#13171a",
     "high_contrast": "#000000",
     "sepia": "#f4ecd8",
 }

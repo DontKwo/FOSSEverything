@@ -14,7 +14,7 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("h2", { className: "card-title", text: "AI Background Removal" }),
       window.FOSS.dom.el("p", {
         className: "text-muted text-sm",
-        text: "Local segmentation models. Models download once into your unified settings directory."
+        text: "Local segmentation models. Weights download on-demand into ~/.u2net only when requested."
       })
     ]);
 
@@ -42,6 +42,19 @@ window.FOSS = window.FOSS || {};
     function clearError() {
       errorBanner.classList.add("hidden");
     }
+
+    var activeModelJob = null;
+    var modelProgressComp = window.FOSS.components.progress({
+      testid: "images-model-progress",
+      message: "",
+      onCancel: function () {
+        if (activeModelJob && activeModelJob.cancel) {
+          activeModelJob.cancel();
+          statusBar.textContent = "Cancelling download...";
+        }
+      }
+    });
+    modelProgressComp.el.classList.add("hidden");
 
     var resultHost = window.FOSS.dom.el("div", {
       className: "hidden",
@@ -188,14 +201,30 @@ window.FOSS = window.FOSS || {};
             var badge = window.FOSS.dom.el("span", { className: "badge warning text-xs", text: "Pending" });
             var dlBtn = window.FOSS.dom.el("button", {
               className: "btn btn-sm btn-secondary",
+              type: "button",
               "data-testid": "images-model-dl-" + mId,
               text: "Download",
               onClick: function () {
+                modelProgressComp.el.classList.remove("hidden");
+                modelProgressComp.update(2, "Downloading " + mLabel + "...");
                 statusBar.textContent = "Downloading " + mLabel + "...";
-                window.FOSS.api("images_download_model", { model: mId }).then(function () {
-                  statusBar.textContent = "Downloaded " + mLabel + " successfully.";
+                window.FOSS.job("images_download_model", { model: mId }, {
+                  onStart: function (h) { activeModelJob = h; },
+                  onProgress: function (pct, msg) {
+                    modelProgressComp.update(pct, msg || ("Downloading " + mLabel + "..."));
+                  }
+                }).then(function (jRes) {
+                  activeModelJob = null;
+                  modelProgressComp.el.classList.add("hidden");
+                  if (jRes && jRes.ok === false) {
+                    showError(jRes.error || "Model download stopped.");
+                  } else {
+                    statusBar.textContent = "Downloaded " + mLabel + " successfully.";
+                  }
                   refreshModelsList();
                 }).catch(function (err) {
+                  activeModelJob = null;
+                  modelProgressComp.el.classList.add("hidden");
                   showError(err && err.message ? err.message : String(err));
                 });
               }
@@ -286,29 +315,46 @@ window.FOSS = window.FOSS || {};
       }
     }
 
+    function loadBgFile(val) {
+      currentFile = val;
+      clearError();
+      statusBar.textContent = "Selected: " + (val ? val.split(/[/\\]/).pop() : "");
+      currentCutoutDataUrl = "";
+      window.FOSS.api("images_load_data", { file_path: currentFile }).then(function (res) {
+        if (res && res.data_url) {
+          currentOriginalDataUrl = res.data_url;
+          previewOriginal.src = currentOriginalDataUrl;
+          updateStageView();
+        }
+      });
+    }
+
     // File Picker
     var filePicker = window.FOSS.components.filePicker({
       testid: "images-bg-picker",
       title: "Select Image for Background Removal",
       fileTypes: ["png", "jpg", "jpeg", "webp"],
-      onSelect: function (val) {
-        currentFile = val;
-        clearError();
-        statusBar.textContent = "Selected: " + (val ? val.split(/[/\\]/).pop() : "");
-        currentCutoutDataUrl = "";
-        window.FOSS.api("images_load_data", { file_path: currentFile }).then(function (res) {
-          if (res && res.data_url) {
-            currentOriginalDataUrl = res.data_url;
-            previewOriginal.src = currentOriginalDataUrl;
-            updateStageView();
-          }
-        });
-      },
+      onSelect: loadBgFile,
       onClear: function () {
         currentFile = "";
         currentOriginalDataUrl = "";
         currentCutoutDataUrl = "";
         updateStageView();
+      }
+    });
+
+    var bgTrySampleBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "images-bg-try-sample-btn",
+      text: "Try Sample File",
+      onClick: function () {
+        window.FOSS.api("get_sample_file", { studio: "images" }).then(function (res) {
+          if (res && res.path) {
+            filePicker.setPath(res.path);
+            loadBgFile(res.path);
+          }
+        });
       }
     });
 
@@ -381,40 +427,50 @@ window.FOSS = window.FOSS || {};
     // Primary action button
     var removeBtn = window.FOSS.dom.el("button", {
       className: "btn btn-primary",
+      type: "button",
       "data-testid": "images-remove-bg-btn",
       "aria-label": "Remove Background",
       title: "Remove Background",
       onClick: function () {
         if (!currentFile) return showError("Select an image first.");
         clearError();
-        promptCutoutPath().then(function (chosenPath) {
-          if (!chosenPath) return;
-          statusBar.textContent = "Removing background with " + modelSelect.value + "...";
-          removeBtn.disabled = true;
+        var selectedInfo = modelsCatalog.find(function (m) { return m.id === modelSelect.value; });
+        var confirmDownload = (selectedInfo && !selectedInfo.downloaded)
+          ? window.FOSS.dialogs.confirm(
+              "Model '" + modelSelect.value + "' (" + selectedInfo.download_size + ") is not downloaded yet and will be downloaded into ~/.u2net. Continue?"
+            )
+          : Promise.resolve(true);
+        confirmDownload.then(function (confirmed) {
+          if (!confirmed) return;
+          promptCutoutPath().then(function (chosenPath) {
+            if (!chosenPath) return;
+            statusBar.textContent = "Removing background with " + modelSelect.value + "...";
+            removeBtn.disabled = true;
 
-          window.FOSS.api("images_remove_background", {
-            file_path: currentFile,
-            model: modelSelect.value,
-            backdrop: backdropSelect.value,
-            color: colorPicker.value,
-            blur_radius: parseInt(blurSlider.value, 10) || 25,
-            quality: window.FOSS.toolDefaults.get("images", "jpeg_quality", 85),
-            output_path: chosenPath
-          }).then(function (res) {
-            removeBtn.disabled = false;
-            if (res && res.data_url) {
-              currentCutoutDataUrl = res.data_url;
-              viewMode = "cutout";
-              viewModeToggle.setValue("cutout");
-              updateStageView();
-              statusBar.textContent = "Background removed and saved to " + chosenPath;
-              saveCutoutBtn.classList.remove("hidden");
-              showResult(chosenPath, "Cutout Saved Successfully");
-              refreshModelsList();
-            }
-          }).catch(function (err) {
-            removeBtn.disabled = false;
-            showError(err && err.message ? err.message : String(err));
+            window.FOSS.api("images_remove_background", {
+              file_path: currentFile,
+              model: modelSelect.value,
+              backdrop: backdropSelect.value,
+              color: colorPicker.value,
+              blur_radius: parseInt(blurSlider.value, 10) || 25,
+              quality: window.FOSS.toolDefaults.get("images", "jpeg_quality", 85),
+              output_path: chosenPath
+            }).then(function (res) {
+              removeBtn.disabled = false;
+              if (res && res.data_url) {
+                currentCutoutDataUrl = res.data_url;
+                viewMode = "cutout";
+                viewModeToggle.setValue("cutout");
+                updateStageView();
+                statusBar.textContent = "Background removed and saved to " + chosenPath;
+                saveCutoutBtn.classList.remove("hidden");
+                showResult(chosenPath, "Cutout Saved Successfully");
+                refreshModelsList();
+              }
+            }).catch(function (err) {
+              removeBtn.disabled = false;
+              showError(err && err.message ? err.message : String(err));
+            });
           });
         });
       }
@@ -495,6 +551,7 @@ window.FOSS = window.FOSS || {};
     ]);
 
     sidebar.appendChild(filePicker.el);
+    sidebar.appendChild(bgTrySampleBtn);
     sidebar.appendChild(actionsCard);
     sidebar.appendChild(modelManagerCard);
 
@@ -516,6 +573,7 @@ window.FOSS = window.FOSS || {};
     panel.appendChild(header);
     panel.appendChild(statusBar);
     panel.appendChild(errorBanner);
+    panel.appendChild(modelProgressComp.el);
     panel.appendChild(resultHost);
     panel.appendChild(split);
   }
@@ -593,27 +651,44 @@ window.FOSS = window.FOSS || {};
       }
     }
 
+    function loadTransformFile(val) {
+      currentFile = val;
+      clearError();
+      statusBar.textContent = "Selected: " + (val ? val.split(/[/\\]/).pop() : "");
+      window.FOSS.api("images_load_data", { file_path: currentFile }).then(function (res) {
+        if (res && res.data_url) {
+          updatePreview(res.data_url);
+          if (widthInput && res.width) widthInput.value = res.width;
+          if (heightInput && res.height) heightInput.value = res.height;
+        }
+      });
+    }
+
     var filePicker = window.FOSS.components.filePicker({
       testid: "images-tf-picker",
       title: "Select Image",
       fileTypes: ["png", "jpg", "jpeg", "webp"],
-      onSelect: function (val) {
-        currentFile = val;
-        clearError();
-        statusBar.textContent = "Selected: " + (val ? val.split(/[/\\]/).pop() : "");
-        window.FOSS.api("images_load_data", { file_path: currentFile }).then(function (res) {
-          if (res && res.data_url) {
-            updatePreview(res.data_url);
-            if (widthInput && res.width) widthInput.value = res.width;
-            if (heightInput && res.height) heightInput.value = res.height;
-          }
-        });
-      },
+      onSelect: loadTransformFile,
       onClear: function () {
         currentFile = "";
         previewDataUrl = "";
         previewImg.classList.add("hidden");
         emptyPlaceholder.classList.remove("hidden");
+      }
+    });
+
+    var tfTrySampleBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "images-tf-try-sample-btn",
+      text: "Try Sample File",
+      onClick: function () {
+        window.FOSS.api("get_sample_file", { studio: "images" }).then(function (res) {
+          if (res && res.path) {
+            filePicker.setPath(res.path);
+            loadTransformFile(res.path);
+          }
+        });
       }
     });
 
@@ -884,6 +959,7 @@ window.FOSS = window.FOSS || {};
     ]));
 
     sidebar.appendChild(filePicker.el);
+    sidebar.appendChild(tfTrySampleBtn);
     sidebar.appendChild(transformsCard);
 
     stage.appendChild(stageWrapper);
@@ -1069,23 +1145,41 @@ window.FOSS = window.FOSS || {};
       ])
     ]);
 
+    function loadCreativeFile(val) {
+      currentFile = val;
+      statusBar.textContent = "Selected: " + (val ? val.split(/[/\\]/).pop() : "");
+    }
+
     var filePicker = window.FOSS.components.filePicker({
       testid: "images-cr-picker",
       title: "Select Image for ASCII Art",
       fileTypes: ["png", "jpg", "jpeg", "webp"],
-      onSelect: function (val) {
-        currentFile = val;
-        statusBar.textContent = "Selected: " + (val ? val.split(/[/\\]/).pop() : "");
-      },
+      onSelect: loadCreativeFile,
       onClear: function () {
         currentFile = "";
         asciiPre.textContent = "";
       }
     });
 
+    var crTrySampleBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "images-cr-try-sample-btn",
+      text: "Try Sample File",
+      onClick: function () {
+        window.FOSS.api("get_sample_file", { studio: "images" }).then(function (res) {
+          if (res && res.path) {
+            filePicker.setPath(res.path);
+            loadCreativeFile(res.path);
+          }
+        });
+      }
+    });
+
     panel.appendChild(header);
     panel.appendChild(statusBar);
     panel.appendChild(filePicker.el);
+    panel.appendChild(crTrySampleBtn);
     panel.appendChild(asciiCard);
     panel.appendChild(gifCard);
   }

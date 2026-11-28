@@ -38,7 +38,7 @@ def test_resume_export_pdf_gnc_geometry(tmp_path: Path) -> None:
         # Check section titles and entries
         assert "EDUCATION" in text
         assert "WORK EXPERIENCE" in text
-        assert "Space Exploration Technologies (SpaceX)" in text
+        assert "Northstar Systems" in text
         assert "December 2026" in text
         assert "3.94 / 4.00" in text
 
@@ -82,7 +82,7 @@ def test_resume_export_docx_formatting(tmp_path: Path) -> None:
     assert "ALEX MORGAN" in full_text
     assert "EDUCATION" in full_text
     assert "WORK EXPERIENCE" in full_text
-    assert "Space Exploration Technologies (SpaceX)" in full_text
+    assert "Northstar Systems" in full_text
     assert "3.94 / 4.00" in full_text
     assert "Simulation & Analysis" in full_text
 

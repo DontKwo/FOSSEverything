@@ -409,11 +409,36 @@ window.FOSS = window.FOSS || {};
       "data-overlay": "true"
     }, [scaleBadge, bboxBadge]);
 
+    var emptySampleOverlay = window.FOSS.dom.el("div", {
+      className: "model3d-empty-overlay" + (modelMeshBuffer ? " hidden" : ""),
+      "data-overlay": "true",
+      "data-testid": "model3d-empty-overlay"
+    }, [
+      window.FOSS.dom.el("div", { className: "model3d-empty-overlay-box" }, [
+        window.FOSS.dom.el("p", { className: "text-sm font-semibold", text: "No 3D Model Loaded" }),
+        window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Open an STL, OBJ, PLY, or STEP file or inspect a sample bracket." }),
+        window.FOSS.dom.el("button", {
+          className: "btn btn-primary btn-sm",
+          type: "button",
+          "data-testid": "model3d-try-sample-btn",
+          text: "Try Sample File",
+          onClick: function () {
+            window.FOSS.api("get_sample_file", { studio: "model3d" }).then(function (res) {
+              if (res && res.path) {
+                loadModelGeometry(res.path);
+              }
+            });
+          }
+        })
+      ])
+    ]);
+
     container.appendChild(toolbar);
     container.appendChild(canvas);
     container.appendChild(tripodCanvas);
     container.appendChild(overlayStack);
     container.appendChild(emptyHint);
+    container.appendChild(emptySampleOverlay);
 
     var gl = null;
     var shaderProg = null;
@@ -845,6 +870,8 @@ window.FOSS = window.FOSS || {};
     return sharedViewportInstance;
   }
 
+  var activeToolbarSync = null;
+
   // Model Loading helper
   function loadModelGeometry(path, onLoaded) {
     currentModelPath = path;
@@ -857,11 +884,14 @@ window.FOSS = window.FOSS || {};
             currentFaces = base64ToUint32Array(res.faces);
             modelMeshBuffer = buildMeshBuffers(currentVertices, currentFaces);
             var vp = getSharedViewport();
+            var ov = document.querySelector("[data-testid='model3d-empty-overlay']");
+            if (ov) ov.classList.add("hidden");
             vp.render();
           } catch (err) {
             // Ignore buffer errors
           }
         }
+        if (activeToolbarSync) activeToolbarSync();
         if (onLoaded) onLoaded(res);
       }
     }).catch(function (err) {
@@ -905,6 +935,10 @@ window.FOSS = window.FOSS || {};
     }
 
     updateChips();
+    activeToolbarSync = function () {
+      updateChips();
+      if (onModelChange) onModelChange();
+    };
 
     var openBtn = window.FOSS.dom.el("button", {
       className: "btn btn-primary btn-sm",
@@ -918,6 +952,10 @@ window.FOSS = window.FOSS || {};
           if (res && res.paths && res.paths.length > 0) {
             loadModelGeometry(res.paths[0], function () {
               updateChips();
+    activeToolbarSync = function () {
+      updateChips();
+      if (onModelChange) onModelChange();
+    };
               if (onModelChange) onModelChange();
             });
           }
@@ -938,6 +976,10 @@ window.FOSS = window.FOSS || {};
               window.FOSS.toast.show({ message: "Centered mesh saved to " + res.output_path, type: "success" });
               loadModelGeometry(res.output_path, function () {
                 updateChips();
+    activeToolbarSync = function () {
+      updateChips();
+      if (onModelChange) onModelChange();
+    };
                 if (onModelChange) onModelChange();
               });
             }

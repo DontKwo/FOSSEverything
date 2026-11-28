@@ -18,9 +18,11 @@ def calc_clear_overlays(page: Page) -> None:
 
 
 def scenario_fetch(page: Page, fixtures: dict[str, str], api: Any) -> None:
-    # Open fetch tab and verify URL input and credentials groups.
+    # Open fetch tab, expand optional sync drawer, and verify URL input and credentials groups.
     page.evaluate("window.FOSS.router.open('playlist', 'fetch')")
     page.wait_for_timeout(200)
+    page.click("[data-testid='playlist-online-sync-summary']")
+    page.wait_for_timeout(100)
 
     expect(page.locator("[data-testid='playlist-url-input']")).to_be_visible()
     expect(page.locator("[data-testid='playlist-fetch-btn']")).to_be_visible()

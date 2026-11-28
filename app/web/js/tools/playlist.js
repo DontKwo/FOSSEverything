@@ -1,4 +1,4 @@
-// Playlist Porter: convert playlists between Spotify, YouTube, and YouTube Music.
+// Playlist Converter: 100% offline M3U8, CSV, and JSON playlist conversion with optional sync.
 window.FOSS = window.FOSS || {};
 
 (function () {
@@ -130,7 +130,7 @@ window.FOSS = window.FOSS || {};
     var statusBar = D.el("div", {
       className: "text-xs text-muted mb-sm",
       "data-testid": "playlist-status",
-      text: "Enter a playlist URL or configure API access below."
+      text: "Import an M3U8, CSV, or JSON playlist file for 100% offline conversion, or expand Optional Online Sync below."
     });
     var banner = createBanner("playlist-error-banner");
 
@@ -210,10 +210,22 @@ window.FOSS = window.FOSS || {};
       toastSuccess(result.label + " playlist exported.");
     });
 
+    var pasteQuickBtn = D.el("button", {
+      className: "btn btn-secondary btn-sm",
+      "data-testid": "playlist-goto-paste-btn",
+      type: "button",
+      onClick: function () {
+        window.FOSS.router.open(TOOL_ID, "paste");
+      }
+    }, [window.FOSS.icons.el("file-text", 14), D.el("span", { text: "Paste Tracklist Text..." })]);
+
     var fileCard = D.el("div", { className: "card card-compact" }, [
-      D.el("div", { className: "card-title text-sm font-semibold", text: "Import Local Playlist File" }),
-      D.el("div", { className: "text-xs text-muted mb-2", text: "Open existing M3U, M3U8, CSV, or JSON playlist files." }),
-      D.el("div", { className: "row gap-2 flex-wrap" }, [chooseFileBtn, exportDefaultBtn])
+      D.el("div", { className: "row gap-2 items-center flex-wrap mb-1" }, [
+        D.el("div", { className: "card-title text-sm font-semibold", text: "Import Local Playlist (100% Offline)" }),
+        D.el("span", { className: "badge success text-xs", text: "Offline Ready" })
+      ]),
+      D.el("div", { className: "text-xs text-muted mb-2", text: "Open M3U, M3U8, CSV, or JSON playlists locally and convert between formats without any network access or API keys." }),
+      D.el("div", { className: "row gap-2 flex-wrap" }, [chooseFileBtn, pasteQuickBtn, exportDefaultBtn])
     ]);
 
     var fetchCard = D.el("div", { className: "card card-compact" }, [
@@ -328,9 +340,70 @@ window.FOSS = window.FOSS || {};
       text: "Privacy & Offline Note: FOSSEverything is completely offline by default. Connecting accounts or fetching remote playlists is strictly optional and only initiates requests when you click Fetch or Log In."
     });
 
+    var ytdlpBadge = D.el("span", { className: "badge badge-neutral text-xs", "data-testid": "playlist-ytdlp-badge", text: "yt-dlp: Checking..." });
+    var spotifyBadge = D.el("span", { className: "badge badge-neutral text-xs", "data-testid": "playlist-spotify-badge", text: "Spotify: Checking..." });
+    var youtubeBadge = D.el("span", { className: "badge badge-neutral text-xs", "data-testid": "playlist-youtube-badge", text: "YouTube: Checking..." });
+    var syncStatusRow = D.el("div", { className: "row gap-2 flex-wrap items-center mb-2", "data-testid": "playlist-sync-status-row" }, [
+      ytdlpBadge, spotifyBadge, youtubeBadge
+    ]);
+
+    window.FOSS.api("diagnostics_report", {}, { silent: true }).then(function (rep) {
+      var deps = (rep && rep.dependencies) || {};
+      var ytInfo = deps["yt-dlp"] || {};
+      if (ytInfo.available) {
+        ytdlpBadge.className = "badge success text-xs";
+        ytdlpBadge.textContent = "yt-dlp: Installed";
+      } else {
+        ytdlpBadge.className = "badge warning text-xs";
+        ytdlpBadge.textContent = "yt-dlp: Not Installed";
+      }
+    }).catch(function () {
+      ytdlpBadge.textContent = "yt-dlp: Unavailable";
+    });
+    window.FOSS.api("playlist_spotify_auth", { action: "status" }, { silent: true }).then(function (sp) {
+      if (sp && sp.has_token) {
+        spotifyBadge.className = "badge success text-xs";
+        spotifyBadge.textContent = "Spotify: Connected";
+      } else if (sp && sp.client_id) {
+        spotifyBadge.className = "badge info text-xs";
+        spotifyBadge.textContent = "Spotify: Client ID Set";
+      } else {
+        spotifyBadge.className = "badge badge-neutral text-xs";
+        spotifyBadge.textContent = "Spotify: Not Configured";
+      }
+    }).catch(function () {
+      spotifyBadge.textContent = "Spotify: Not Configured";
+    });
+    window.FOSS.api("playlist_youtube_auth", { action: "status" }, { silent: true }).then(function (yt) {
+      if (yt && yt.has_login) {
+        youtubeBadge.className = "badge success text-xs";
+        youtubeBadge.textContent = "YouTube: Connected";
+      } else if (yt && yt.client_id) {
+        youtubeBadge.className = "badge info text-xs";
+        youtubeBadge.textContent = "YouTube: Client ID Set";
+      } else {
+        youtubeBadge.className = "badge badge-neutral text-xs";
+        youtubeBadge.textContent = "YouTube: Not Configured";
+      }
+    }).catch(function () {
+      youtubeBadge.textContent = "YouTube: Not Configured";
+    });
+
+    var onlineSyncSection = D.el("details", {
+      className: "card card-compact",
+      "data-testid": "playlist-online-sync-details"
+    }, [
+      D.el("summary", {
+        className: "card-title text-sm font-semibold cursor-pointer",
+        "data-testid": "playlist-online-sync-summary",
+        text: "Optional Online Sync (Requires Own API Keys)"
+      }),
+      D.el("div", { className: "flex-col gap-3 mt-3" }, [syncStatusRow, privacyNotice, fetchCard, spotifyCard, ytCard])
+    ]);
+
     D.append(panel, statusBar);
     D.append(panel, banner.el);
-    D.append(panel, D.el("div", { className: "flex-col gap-3" }, [fileCard, fetchCard, privacyNotice, spotifyCard, ytCard]));
+    D.append(panel, D.el("div", { className: "flex-col gap-3" }, [fileCard, onlineSyncSection]));
   }
 
   function renderPaste(panel) {
@@ -568,8 +641,8 @@ window.FOSS = window.FOSS || {};
 
   window.FOSS.router.register({
     id: TOOL_ID,
-    title: "Playlist Porter",
-    navName: "Playlist Porter",
+    title: "Playlist Converter",
+    navName: "Playlist Converter",
     category: "Media",
     icon: "playlist",
     defaults: [

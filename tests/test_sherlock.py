@@ -141,3 +141,8 @@ def test_sherlock_api_endpoints() -> None:
     export_res = api.sherlock_export({"username": "tester", "results": [], "format": "json"})
     assert export_res["ok"] is True
     assert Path(export_res["file_path"]).is_file()
+
+    # Empty {} payload must fail safely without network download.
+    empty_update = api.sherlock_update_database({})
+    assert empty_update["ok"] is False
+    assert empty_update["code"] == "ParamError"

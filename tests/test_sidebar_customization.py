@@ -81,8 +81,8 @@ class TestSidebarCustomization(unittest.TestCase):
     def test_theme_background_and_zoom_bounds(self) -> None:
         # Verify theme backgrounds include all presets and JS files exist.
         self.assertIn("cyberpunk", THEME_BG_MAP)
-        self.assertIn("ut_austin", THEME_BG_MAP)
-        self.assertIn("ut", THEME_BG_MAP)
+        self.assertIn("burnt_orange", THEME_BG_MAP)
+        self.assertIn("burnt_orange_dark", THEME_BG_MAP)
 
         router_path = os.path.join("app", "web", "js", "core", "router.js")
         with open(router_path, "r", encoding="utf-8") as f:

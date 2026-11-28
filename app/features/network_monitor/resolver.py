@@ -93,7 +93,7 @@ SAFE_DOMAIN_SUFFIXES: tuple[str, ...] = (
     "cloudflare.com", "cloudflare.net", "cloudfront.net", "amazonaws.com", "awsglobalaccelerator.com",
     "akamaitechnologies.com", "akamaiedge.net", "akamaihd.net", "deploy.static.akamaitechnologies.com",
     "apple.com", "icloud.com", "ubuntu.com", "debian.org", "mozilla.org",
-    "utexas.edu", "tailscale.com", "tailscale.io", "anthropic.com", "openai.com",
+    "tailscale.com", "tailscale.io", "anthropic.com", "openai.com",
     "pypi.org", "pythonhosted.org", "npmjs.org", "npmjs.com", "crates.io",
     "bunnyinfra.net", "b-cdn.net", "fastly.net",
 )
@@ -106,7 +106,6 @@ SAFE_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = (
     ipaddress.ip_network("169.254.0.0/16"),
     ipaddress.ip_network("::1/128"),
     ipaddress.ip_network("100.64.0.0/10"),  # noqa: 91
-    ipaddress.ip_network("146.6.0.0/16"),
     ipaddress.ip_network("4.0.0.0/8"),
     ipaddress.ip_network("13.0.0.0/8"),
     ipaddress.ip_network("20.0.0.0/8"),
@@ -186,7 +185,7 @@ def classify_connection_trust(process_name: str, remote_ip: str, remote_domain: 
     dev_procs = (
         "python.exe", "python3.exe", "python3.13.exe", "node.exe", "git.exe", "code.exe",
         "uv.exe", "cargo.exe", "rustc.exe", "docker.exe", "bash", "zsh", "python3", "node",
-        "agy.exe", "claude.exe", "gh.exe", "ssh.exe", "tailscaled.exe", "tailscale.exe"
+        "claude.exe", "gh.exe", "ssh.exe", "tailscaled.exe", "tailscale.exe"
     )
     if proc_lower in dev_procs:
         return "Developer Tool", "Local Dev"

@@ -10,12 +10,14 @@ import os
 import random
 import re
 import secrets
+import shutil
 import string
 import uuid
 import xml.dom.minidom
 import xml.etree.ElementTree as ET
 import configparser
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 import tomllib
@@ -829,35 +831,40 @@ _LANGUAGETOOL_INSTANCE: Any = None
 _LANGUAGETOOL_UNAVAILABLE = False
 
 
-def languagetool_backend_available() -> bool:
-    """Return whether a local LanguageTool server backend can be started.
+def _find_cached_languagetool_dir() -> Path | None:
+    # Probe local LanguageTool cache directory without triggering downloads.
+    path_str = os.environ.get("LTP_PATH") or str(Path.home() / ".cache" / "language_tool_python")
+    download_dir = Path(path_str)
+    if not download_dir.is_dir():
+        return None
+    for candidate in download_dir.glob("LanguageTool*"):
+        if candidate.is_dir() and any(candidate.glob("*.jar")):
+            return candidate
+    return None
 
-    LanguageTool runs as a local Java subprocess (never a cloud call); it is
-    treated like the app's other optional local backends (Calibre, Ghostscript,
-    Tesseract) and simply reports unavailable if Java or the jar can't start.
-    """
-    global _LANGUAGETOOL_INSTANCE, _LANGUAGETOOL_UNAVAILABLE
+
+def languagetool_backend_available() -> bool:
+    """Return whether Java and a locally cached LanguageTool installation exist."""
     if _LANGUAGETOOL_INSTANCE is not None:
         return True
     if _LANGUAGETOOL_UNAVAILABLE:
         return False
-    try:
-        _LANGUAGETOOL_INSTANCE = language_tool_python.LanguageTool("en-US")
-        return True
-    except Exception:
-        _LANGUAGETOOL_UNAVAILABLE = True
+    if shutil.which("java") is None:
         return False
+    return _find_cached_languagetool_dir() is not None
 
 
 def grammar_check_text_advanced(text: str, language: str = "en-US") -> dict:
-    """Run a full sentence structure and style check via a local LanguageTool server.
-
-    Returns the same shape as grammar_check_text (valid/issues/score/summary)
-    plus "available": True, or {"available": False, "reason": ...} if the
-    local LanguageTool backend cannot start; callers fall back to grammar_check_text.
-    """
+    # Run sentence structure check using a locally installed LanguageTool backend.
+    global _LANGUAGETOOL_INSTANCE, _LANGUAGETOOL_UNAVAILABLE
     if not languagetool_backend_available():
         return {"available": False, "reason": "Local LanguageTool backend (requires Java) is not available."}
+    if _LANGUAGETOOL_INSTANCE is None:
+        try:
+            _LANGUAGETOOL_INSTANCE = language_tool_python.LanguageTool(language)
+        except Exception:
+            _LANGUAGETOOL_UNAVAILABLE = True
+            return {"available": False, "reason": "Local LanguageTool backend could not start."}
 
     if text is None:
         text = ""

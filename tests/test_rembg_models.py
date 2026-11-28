@@ -1,15 +1,21 @@
 import os
 from pathlib import Path
+import threading
 
 import pytest
 from PIL import Image
 
 from app.features.image.ops import (
+    BACKGROUND_REMOVAL_MODELS,
     REMBG_MODEL_CATALOG,
+    ModelDownloadCancelledError,
     delete_rembg_model,
+    download_rembg_model_with_progress,
     get_rembg_models_dir,
     list_rembg_models_status,
+    rembg_runtime_available,
 )
+from app.system.jobs import JobContext
 from app.web.api.tool_images import ImagesApiMixin
 
 
@@ -117,6 +123,84 @@ def test_images_save_preview_follows_extension(tmp_path: Path) -> None:
         with Image.open(out_path) as saved:
             assert saved.format == expected
             assert saved.size == (12, 8)
+
+
+def test_rembg_runtime_and_non_conflicting_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Verify lazy runtime probe, consistent default labels, and summary status fields.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+
+    status = list_rembg_models_status()
+    assert isinstance(status["runtime_available"], bool)
+    assert status["total_downloaded_mb"] == 0.0
+    assert "Default" in BACKGROUND_REMOVAL_MODELS["u2net"][0]
+    assert "Default" not in BACKGROUND_REMOVAL_MODELS["bria-rmbg"][0]
+    assert "Default" not in BACKGROUND_REMOVAL_MODELS["isnet-general-use"][0]
+    u2net_entry = next(item for item in REMBG_MODEL_CATALOG if item["id"] == "u2net")
+    isnet_entry = next(item for item in REMBG_MODEL_CATALOG if item["id"] == "isnet-general-use")
+    assert "Default" in u2net_entry["label"]
+    assert "Default" not in isnet_entry["label"]
+
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: None)
+    assert rembg_runtime_available() is False
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: object())
+    assert rembg_runtime_available() is True
+
+
+def test_download_rembg_model_with_progress_and_cancel(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Verify offline mocked chunked progress updates, cancellation, and ParamError handling.
+    import pooch
+    import rembg
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    models_dir = Path(get_rembg_models_dir())
+
+    def fake_new_session(model_name: str, **kwargs: object) -> object:
+        dl = pooch.HTTPDownloader(timeout=10)
+        dl.progressbar.reset(100)
+        dl.progressbar.update(50)
+        dl.progressbar.update(50)
+        dl.progressbar.close()
+        (models_dir / f"{model_name}.onnx").write_bytes(b"FAKE_ONNX")
+        return {"session": model_name}
+
+    monkeypatch.setattr(rembg, "new_session", fake_new_session)
+    updates: list[tuple[float, str]] = []
+    status = download_rembg_model_with_progress("u2netp", progress_cb=lambda f, m: updates.append((f, m)))
+    assert any(item["id"] == "u2netp" and item["downloaded"] for item in status["models"])
+    assert len(updates) >= 3
+    assert updates[-1][0] == 1.0
+
+    # Verify cancellation cleans up .tmp artifacts and raises ModelDownloadCancelledError.
+    leftover_tmp = models_dir / "partial.onnx.tmp"
+    leftover_tmp.write_bytes(b"PARTIAL")
+
+    def fake_cancelled_session(model_name: str, **kwargs: object) -> object:
+        dl = pooch.HTTPDownloader(timeout=10)
+        dl.progressbar.reset(100)
+        dl.progressbar.update(25)
+        return {}
+
+    monkeypatch.setattr(rembg, "new_session", fake_cancelled_session)
+    with pytest.raises(ModelDownloadCancelledError):
+        download_rembg_model_with_progress("silueta", cancel_check=lambda: True)
+    assert not leftover_tmp.exists()
+
+    # Verify API contract on empty params and cancel response via JobContext.
+    api = MockApiServer()
+    bad_res = api.images_download_model({})
+    assert bad_res["ok"] is False
+    assert bad_res["code"] == "ParamError"
+
+    cancel_flag = threading.Event()
+    cancel_flag.set()
+    job_ctx = JobContext("job-test", cancel_flag)
+    monkeypatch.setattr("app.system.jobs.get_current_job_ctx", lambda: job_ctx)
+    cancelled_res = api.images_download_model({"model": "silueta"})
+    assert cancelled_res["ok"] is False
+    assert cancelled_res["code"] == "Cancelled"
+
 
 
 def test_images_models_status_reports_badges(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -81,12 +81,22 @@ class ImagesApiMixin:
     @api_method
     def images_download_model(self, params: dict[str, Any]) -> dict[str, Any]:
         from app.features.image.ops import (
-            download_rembg_model,
+            ModelDownloadCancelledError,
+            download_rembg_model_with_progress,
         )
-        # Download specified background removal model to unified models directory.
+        from app.system.jobs import get_current_job_ctx
+        # Download specified background removal model into ~/.u2net with job progress.
         require(params, "model")
         target_model = str(params["model"])
-        status_info = download_rembg_model(target_model)
+        ctx = get_current_job_ctx()
+        progress_cb = ctx.update if ctx else None
+        cancel_check = ctx.is_cancelled if ctx else None
+        try:
+            status_info = download_rembg_model_with_progress(
+                target_model, progress_cb=progress_cb, cancel_check=cancel_check
+            )
+        except ModelDownloadCancelledError:
+            return fail("Model download cancelled.", code="Cancelled")
         return ok(**status_info)
 
     @api_method

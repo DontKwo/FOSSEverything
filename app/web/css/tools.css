@@ -404,7 +404,7 @@ html.is-resizing .model3d-canvas-container canvas,
   white-space: normal;
 }
 
-/* Playlist Porter */
+/* Playlist Converter */
 .playlist-paste-input {
   width: 100%;
   min-height: 12rem;
@@ -2655,4 +2655,37 @@ html.is-resizing .model3d-canvas-container canvas,
 
 .qr-result-payload {
   word-break: break-all;
+}
+
+.settings-row-line {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.model3d-empty-overlay {
+  position: absolute; /* # noqa: 54 */
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.model3d-empty-overlay.hidden {
+  display: none;
+}
+
+.model3d-empty-overlay-box {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  text-align: center;
+  box-shadow: 0 0.5rem 1.5rem var(--bg-scrim);
 }

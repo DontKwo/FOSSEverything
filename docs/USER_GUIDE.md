@@ -16,7 +16,7 @@ Download the single package for your computer from [Latest Releases](https://git
 FOSSEverything-Windows.exe /VERYSILENT /CURRENTUSER /DIR="<install folder>" /TYPE=compact /COMPONENTS="ctx,assoc\pdf" /TASKS=desktopicon /Theme=dark /Scale=1.25
 ```
 
-Themes: `ut_austin_dark`, `dark`, `light`, `solarized`, `monokai`, `cyberpunk`, `ut_austin`. Scales: `0.9`, `1.0`, `1.1`, `1.25`, `1.5`, `2.0`.
+Themes: `dark`, `light`, `solarized`, `monokai`, `cyberpunk`, `burnt_orange`, `burnt_orange_dark`. Scales: `0.9`, `1.0`, `1.1`, `1.25`, `1.5`, `2.0`.
 
 ### Silent Linux Installer Options
 

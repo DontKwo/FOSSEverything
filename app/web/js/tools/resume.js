@@ -1,4 +1,4 @@
-// Resume Studio: local-first master resume management, SpaceX GNC format, live preview, and exporters.
+// Resume Studio: local-first master resume management, Classic Engineering format, live preview, and exporters.
 window.FOSS = window.FOSS || {};
 
 (function () {
@@ -6,12 +6,12 @@ window.FOSS = window.FOSS || {};
     contact: {
       name: "Alex Morgan",
       title: "Quantitative Finance & Systems Engineering",
-      email: "alex.morgan@utexas.edu",
+      email: "alex.morgan@example.com",
       phone: "(000) 555-0199",
-      location: "Austin, TX",
-      linkedin: "linkedin.com/in/alexmorgan-finance",
+      location: "Seattle, WA",
+      linkedin: "linkedin.com/in/alexmorgan",
       github: "github.com/alexmorgan",
-      website: "alexmorgan.space"
+      website: "alexmorgan.example.com"
     },
     summary: "",
     summary_enabled: false,
@@ -25,7 +25,7 @@ window.FOSS = window.FOSS || {};
           {
             id: "edu_1",
             title: "Bachelor of Science, Computational Engineering & Finance Honors",
-            subtitle: "The University of Texas at Austin",
+            subtitle: "State University",
             date_range: "December 2026",
             gpa: "3.94 / 4.00",
             coursework: "Stochastic Calculus, Quantitative Risk, Numerical Analysis, Derivative Pricing, Financial Modeling, Algorithms",
@@ -43,7 +43,7 @@ window.FOSS = window.FOSS || {};
           {
             id: "exp_1",
             title: "Quantitative Trading & Risk Intern",
-            subtitle: "Apex Capital & Trading",
+            subtitle: "Northstar Systems",
             date_range: "May 2025 - August 2025",
             enabled: true,
             bullets: [
@@ -54,7 +54,7 @@ window.FOSS = window.FOSS || {};
           {
             id: "exp_2",
             title: "Financial Systems Software Intern",
-            subtitle: "Texas Investment Management",
+            subtitle: "Summit Cloud Labs",
             date_range: "June 2024 - August 2024",
             enabled: true,
             bullets: [
@@ -72,7 +72,7 @@ window.FOSS = window.FOSS || {};
         entries: [
           {
             id: "proj_1",
-            title: "Longhorn Algorithmic Trading Group",
+            title: "Algorithmic Trading Club",
             subtitle: "Head of Quantitative Strategies",
             date_range: "2023 - Present",
             enabled: true,
@@ -309,7 +309,7 @@ window.FOSS = window.FOSS || {};
                   masterResume = res.resume;
                   renderLeftPane();
                   schedulePreviewUpdate();
-                  window.FOSS.dialogs.toast("UT Austin Engineering sample loaded.");
+                  window.FOSS.dialogs.toast("Sample resume loaded.");
                 }
               });
           }
@@ -578,7 +578,7 @@ window.FOSS = window.FOSS || {};
         title: "Professional Summary",
         rows: 3,
         disabled: !masterResume.summary_enabled,
-        placeholder: "Optional summary (disabled by default in SpaceX GNC standard)...",
+        placeholder: "Optional summary (disabled by default in Classic Engineering standard)...",
         value: masterResume.summary || "",
         oninput: function (e) {
           masterResume.summary = e.target.value;
@@ -770,7 +770,7 @@ window.FOSS = window.FOSS || {};
             "data-truncate-ok": "true",
             "aria-label": "Institution",
             title: "Institution",
-            placeholder: "Institution (e.g. University of Texas at Austin)",
+            placeholder: "Institution (e.g. State University)",
             value: entry.subtitle || "",
             oninput: function (e) { entry.subtitle = e.target.value; schedulePreviewUpdate(); }
           }),
@@ -980,7 +980,7 @@ window.FOSS = window.FOSS || {};
           currentTheme = e.target.value;
           schedulePreviewUpdate();
         }
-      }, [window.FOSS.dom.el("option", { value: "gnc", text: "UT Austin Engineering Theme", selected: currentTheme === "gnc" })]);
+      }, [window.FOSS.dom.el("option", { value: "gnc", text: "Classic Engineering (One-Page)", selected: currentTheme === "gnc" })]);
       var dateSelect = window.FOSS.dom.el("select", {
         className: "select",
         "data-testid": "resume-date-format-select",
@@ -1051,7 +1051,7 @@ window.FOSS = window.FOSS || {};
     icon: "resume",
     workbench: true,
     defaults: [
-      { key: "theme", label: "Default theme", type: "select", options: [{ value: "gnc", label: "UT Austin Engineering Theme" }], default: "gnc" },
+      { key: "theme", label: "Default theme", type: "select", options: [{ value: "gnc", label: "Classic Engineering (One-Page)" }], default: "gnc" },
       { key: "date_format", label: "Default date format", type: "select", options: ["MM/YYYY", "Month YYYY"], default: "Month YYYY" },
       {
         key: "font_scale",
@@ -1062,7 +1062,7 @@ window.FOSS = window.FOSS || {};
       },
       { key: "include_summary", label: "Include professional summary by default", type: "toggle", default: true }
     ],
-    description: "UT Austin Engineering Theme resume builder with live document preview and multi-format export.",
+    description: "Classic Engineering (One-Page) resume builder with live document preview and multi-format export.",
     tabs: [
       { id: "personal", label: "Contact & Bio", render: function (p) { renderResumeWorkbench(p, "personal"); } },
       { id: "sections", label: "Sections", render: function (p) { renderResumeWorkbench(p, "sections"); } },

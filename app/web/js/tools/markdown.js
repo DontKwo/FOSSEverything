@@ -7,8 +7,8 @@ window.FOSS = window.FOSS || {};
   }
 
   function calcPreviewDoc(bodyHtml) {
-    var theme = document.documentElement.getAttribute("data-theme") || "ut_austin_dark";
-    var lightThemes = ["light", "sepia", "solarized", "ut_austin"];
+    var theme = document.documentElement.getAttribute("data-theme") || "dark";
+    var lightThemes = ["light", "sepia", "solarized", "burnt_orange"];
     var isDark = lightThemes.indexOf(theme) === -1;
     var cs = window.getComputedStyle(document.documentElement);
     var bg = cs.getPropertyValue("--bg-base").trim() || (isDark ? "#13171a" : "#ffffff");

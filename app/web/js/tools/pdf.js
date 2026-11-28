@@ -536,7 +536,19 @@ window.FOSS = window.FOSS || {};
         }, [
           window.FOSS.icons.el("file-text", 40),
           window.FOSS.dom.el("p", { className: "text-base font-semibold", text: "No PDF files loaded" }),
-          window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Click 'Add PDFs' or drop PDF files here to combine and organize." })
+          window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Click 'Add PDFs' or drop PDF files here to combine and organize." }),
+          window.FOSS.dom.el("button", {
+            className: "btn btn-secondary btn-sm",
+            type: "button",
+            "data-testid": "pdf-try-sample-btn",
+            text: "Try Sample File",
+            onclick: function (e) {
+              if (e && e.stopPropagation) e.stopPropagation();
+              window.FOSS.api("get_sample_file", { studio: "pdf" }).then(function (res) {
+                if (res && res.path) addSourcePdfs([res.path]);
+              });
+            }
+          })
         ]);
         workspaceArea.appendChild(empty);
         return;
@@ -1182,22 +1194,39 @@ window.FOSS = window.FOSS || {};
     var currentPdf = "";
     var totalPages = 0;
 
+    function openSplitPdf(filePath) {
+      currentPdf = filePath;
+      if (filePath) {
+        window.FOSS.api("pdf_open_doc", { file_path: filePath })
+          .then(function (res) {
+            totalPages = res.page_count;
+            statusMsg.textContent = "Loaded: " + totalPages + " pages.";
+            loadThumbnails(filePath);
+          }).catch(function (err) {
+            statusMsg.textContent = "Failed to inspect PDF: " + (err.message || err);
+          });
+      }
+    }
+
     var picker = window.FOSS.components.filePicker({
       testid: "pdf-split-picker",
       title: "Select PDF Document",
       fileTypes: ["pdf"],
-      onChange: function (filePath) {
-        currentPdf = filePath;
-        if (filePath) {
-          window.FOSS.api("pdf_open_doc", { file_path: filePath })
-            .then(function (res) {
-              totalPages = res.page_count;
-              statusMsg.textContent = "Loaded: " + totalPages + " pages.";
-              loadThumbnails(filePath);
-            }).catch(function (err) {
-              statusMsg.textContent = "Failed to inspect PDF: " + (err.message || err);
-            });
-        }
+      onChange: openSplitPdf
+    });
+
+    var splitTrySampleBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "pdf-split-try-sample-btn",
+      text: "Try Sample File",
+      onclick: function () {
+        window.FOSS.api("get_sample_file", { studio: "pdf" }).then(function (res) {
+          if (res && res.path) {
+            picker.setPath(res.path);
+            openSplitPdf(res.path);
+          }
+        });
       }
     });
 
@@ -1337,6 +1366,7 @@ window.FOSS = window.FOSS || {};
     ]);
 
     panel.appendChild(picker.el);
+    panel.appendChild(splitTrySampleBtn);
     panel.appendChild(statusMsg);
     panel.appendChild(stripContainer);
     panel.appendChild(modeSegmented.el);

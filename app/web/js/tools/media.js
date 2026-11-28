@@ -711,7 +711,7 @@ window.FOSS = window.FOSS || {};
             });
           });
         }
-      }, [window.FOSS.icons.el("file-text", 16), D.el("span", { text: "Transcribe Speech (Whisper)..." })]);
+      }, [window.FOSS.icons.el("file-text", 16), D.el("span", { text: "Transcribe Speech (Optional Local Whisper)..." })]);
 
       return [
         D.el("div", { className: "card card-compact" }, [
@@ -723,7 +723,7 @@ window.FOSS = window.FOSS || {};
           D.el("div", { className: "row gap-2 flex-wrap" }, [extractAudioBtn, extractAudioBtnAlias, muteBtn])
         ]),
         D.el("div", { className: "card card-compact" }, [
-          D.el("div", { className: "card-title text-sm font-semibold", text: "Offline Speech Transcription" }),
+          D.el("div", { className: "card-title text-sm font-semibold", text: "Offline Speech Transcription (Optional Local Whisper)" }),
           D.el("div", { className: "grid grid-cols-2 gap-2" }, [
             window.FOSS.components.field("Language Code", langInput),
             window.FOSS.components.field("Transcription Output", subFormatSelect)

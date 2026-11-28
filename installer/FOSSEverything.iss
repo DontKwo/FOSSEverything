@@ -7,7 +7,7 @@
 ;   FOSSEverything-Setup.exe /VERYSILENT /DIR="<install folder>" /GROUP="Tools\FOSSEverything"
 ;     /TYPE=compact|standard|full  /COMPONENTS="ctx,assoc\pdf,assoc\images"
 ;     /TASKS="desktopicon,sendtomenu,addtopath,autostart"
-;     /Theme=dark|light|solarized|monokai|cyberpunk|ut_austin|ut_austin_dark
+;     /Theme=dark|light|solarized|monokai|cyberpunk|burnt_orange|burnt_orange_dark
 ;     /Scale=1.25  /Sidebar=expanded|collapsed
 ;     /StartupView=home|pdf|images|media|converter|data|model3d|network_monitor
 ;     /CURRENTUSER|/ALLUSERS
@@ -193,15 +193,15 @@ end;
 function ThemeIdAt(Index: Integer): String;
 begin
   case Index of
-    0: Result := 'ut_austin_dark';
-    1: Result := 'dark';
-    2: Result := 'light';
-    3: Result := 'solarized';
-    4: Result := 'monokai';
-    5: Result := 'cyberpunk';
-    6: Result := 'ut_austin';
+    0: Result := 'dark';
+    1: Result := 'light';
+    2: Result := 'solarized';
+    3: Result := 'monokai';
+    4: Result := 'cyberpunk';
+    5: Result := 'burnt_orange';
+    6: Result := 'burnt_orange_dark';
   else
-    Result := 'ut_austin_dark';
+    Result := 'dark';
   end;
 end;
 
@@ -465,14 +465,14 @@ begin
   ThemeCombo.Left := 0;
   ThemeCombo.Top := ThemeLabel.Top + ThemeLabel.Height + ScaleY(4);
   ThemeCombo.Width := ColWidth;
-  ThemeCombo.Items.Add('UT Austin Dark (default)');
-  ThemeCombo.Items.Add('Dark');
+  ThemeCombo.Items.Add('Dark (default)');
   ThemeCombo.Items.Add('Light');
   ThemeCombo.Items.Add('Solarized');
   ThemeCombo.Items.Add('Monokai');
   ThemeCombo.Items.Add('Cyberpunk');
-  ThemeCombo.Items.Add('UT Austin');
-  ThemeCombo.ItemIndex := ThemeIndexFor(ExpandConstant('{param:Theme|ut_austin_dark}'));
+  ThemeCombo.Items.Add('Burnt Orange');
+  ThemeCombo.Items.Add('Burnt Orange Dark');
+  ThemeCombo.ItemIndex := ThemeIndexFor(ExpandConstant('{param:Theme|dark}'));
 
   ScaleLabel := TNewStaticText.Create(OptionsPage);
   ScaleLabel.Parent := OptionsPage.Surface;
