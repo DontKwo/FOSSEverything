@@ -211,6 +211,9 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
     ]
     for imp in hidden_imports:
         cmd.extend(["--hidden-import", imp])
+    if sys.platform.startswith("linux"):
+        for linux_imp in ("gi", "gi.repository.Gtk", "gi.repository.WebKit2", "gi.repository.GLib", "gi.repository.Gdk"):
+            cmd.extend(["--hidden-import", linux_imp])
 
     for exc in GUI_AND_TEST_EXCLUDES:
         cmd.extend(["--exclude-module", exc])
