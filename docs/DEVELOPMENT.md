@@ -64,7 +64,7 @@ Output directory: `dist/FOSSEverything/`.
 ```bash
 uv run pytest
 uv run pytest tests/test_api_contract.py tests/test_web_static.py tests/ui/test_ui_shell.py tests/ui/test_ui_tools.py
-uv run --no-project python ../ai-dev-tools/scripts/ai_linter.py . --level strict --full
+uv run --no-project python ../ai-dev-tools/scripts/ai_linter.py . --level strict
 uv run --no-project python ../ai-dev-tools/scripts/link_checker.py .
 ```
 

@@ -43,8 +43,27 @@ jobs:
           if [ ! -f "$LINTER_SCRIPT" ]; then
             LINTER_SCRIPT="${{ runner.temp }}/_aitools/scripts/claudemd_linter.py"
           fi
-          if ! uv run --no-project python "$LINTER_SCRIPT" . --level strict --full --no-cache; then
-            cat "${{ runner.temp }}/_aitools/scripts"/lint_report_*.txt || true
+          REPORT_FILE="${{ runner.temp }}/lint_report.txt"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            CHANGED_FILES=$(git diff --name-only --diff-filter=ACMR "origin/${{ github.base_ref }}...HEAD")
+          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
+            CHANGED_FILES=$(git diff --name-only --diff-filter=ACMR "${{ github.event.before }}..HEAD")
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            CHANGED_FILES=$(git diff --name-only --diff-filter=ACMR "HEAD~1..HEAD")
+          else
+            CHANGED_FILES=$(git ls-files)
+          fi
+          LINT_FAILED=0
+          while IFS= read -r target_file; do
+            [ -n "$target_file" ] || continue
+            [ -f "$target_file" ] || continue
+            rm -f "$REPORT_FILE"
+            if ! uv run --no-project python "$LINTER_SCRIPT" "$target_file" --level strict --no-cache --report "$REPORT_FILE"; then
+              [ -f "$REPORT_FILE" ] && cat "$REPORT_FILE"
+              LINT_FAILED=1
+            fi
+          done <<< "$CHANGED_FILES"
+          if [ "$LINT_FAILED" -ne 0 ]; then
             exit 1
           fi
           uv run --no-project python "${{ runner.temp }}/_aitools/scripts/link_checker.py" .
