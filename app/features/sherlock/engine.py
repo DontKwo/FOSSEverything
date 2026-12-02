@@ -19,6 +19,7 @@ from typing import Any
 import requests
 
 from app.system.jobs import get_current_job_ctx
+from app.system.settings import calc_app_base_dir
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0"
@@ -76,8 +77,11 @@ class QueryStatus(str, Enum):
 
 
 def get_bundled_data_path() -> Path:
-    # Resolve path to bundled site definitions JSON file.
-    return Path(__file__).parent / "data.json"
+    # Resolve path to bundled site definitions JSON file across source and frozen modes.
+    local_path = Path(__file__).parent / "data.json"
+    if local_path.is_file():
+        return local_path
+    return calc_app_base_dir() / "app" / "features" / "sherlock" / "data.json"
 
 
 def get_cached_data_path() -> Path:

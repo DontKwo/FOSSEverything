@@ -1,6 +1,6 @@
 import os
 import sys
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs, collect_submodules
 
 ROOT_DIR = SPECPATH
 
@@ -50,13 +50,20 @@ try:
 except Exception:
     pass
 
+# Collect dynamic app submodules, package data, and native binaries.
+app_hidden = collect_submodules('app') + collect_submodules('rembg')
+app_datas = collect_data_files('app.features') + collect_data_files('spellchecker') + collect_data_files('barcode')
+app_binaries = collect_dynamic_libs('onnxruntime') + collect_dynamic_libs('pillow_heif') + collect_dynamic_libs('rawpy')
+version_txt = os.path.join(ROOT_DIR, 'build', 'app_version.txt')
+version_datas = [(version_txt, '.')] if os.path.isfile(version_txt) else []
+
 a = Analysis(
     [os.path.join(ROOT_DIR, 'main.py')],
     pathex=[ROOT_DIR],
-    binaries=[] + ocp_binaries + lt_binaries + pint_binaries,
-    datas=assets_datas + web_datas + ffmpeg_datas + ocp_datas + lt_datas + webview_datas + pint_datas,
-    hiddenimports=['webview', 'pythonnet', 'clr_loader', 'bottle', 'proxy_tools', 'pymupdf', 'fitz', 'PIL', 'PIL.Image', 'imageio_ffmpeg', 'mutagen', 'tinytag', 'yaml', 'cv2', 'trimesh', 'shapely', 'mapbox_earcut', 'psutil', 'matplotlib', 'pint'] + ocp_hidden + lt_hidden + pint_hidden,
-    hookspath=[],
+    binaries=[] + app_binaries + ocp_binaries + lt_binaries + pint_binaries,
+    datas=assets_datas + web_datas + version_datas + app_datas + ffmpeg_datas + ocp_datas + lt_datas + webview_datas + pint_datas,
+    hiddenimports=['webview', 'pythonnet', 'clr_loader', 'bottle', 'proxy_tools', 'pymupdf', 'fitz', 'PIL', 'PIL.Image', 'imageio_ffmpeg', 'mutagen', 'tinytag', 'yaml', 'cv2', 'trimesh', 'shapely', 'mapbox_earcut', 'psutil', 'matplotlib', 'pint'] + app_hidden + ocp_hidden + lt_hidden + pint_hidden,
+    hookspath=[os.path.join(ROOT_DIR, 'scripts', 'pyinstaller_hooks')],
     hooksconfig={},
     runtime_hooks=[],
     excludes=['PyQt6', 'PyQt6.QtCore', 'PyQt6.QtGui', 'PyQt6.QtWidgets', 'PyQt5', 'PySide6', 'PySide2', 'tkinter', 'wx', 'pytest', 'playwright'],

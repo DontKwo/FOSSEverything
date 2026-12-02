@@ -25,16 +25,18 @@ def find_iscc() -> str | None:
     return None
 
 
-def build(version: str | None = None) -> None:
+def build(version: str | None = None, skip_exe: bool = False) -> None:
     if sys.platform != "win32":
         print("The Inno Setup installer is Windows-only; skipping on this platform.")  # noqa: 25 (CLI status output, not debug)
         print("On macOS/Linux, use the release DMG or tarball (see README).")  # noqa: 25 (CLI status output, not debug)
         return
 
-    print("Building the PyInstaller executable first...")  # noqa: 25 (CLI status output, not debug)
-    res = subprocess.run([sys.executable, BUILD_EXE_SCRIPT], cwd=ROOT_DIR)
-    if res.returncode != 0:
-        sys.exit(res.returncode)
+    if not skip_exe:
+        print("Building the PyInstaller executable first...")  # noqa: 25 (CLI status output, not debug)
+        exe_cmd = [sys.executable, BUILD_EXE_SCRIPT] + ([f"--version={version}"] if version else [])
+        res = subprocess.run(exe_cmd, cwd=ROOT_DIR)
+        if res.returncode != 0:
+            sys.exit(res.returncode)
 
     iscc = find_iscc()
     if not iscc:
@@ -50,9 +52,9 @@ def build(version: str | None = None) -> None:
     if res.returncode != 0:
         print("Installer build FAILED. Review error messages above.")  # noqa: 25 (CLI status output, not debug)
         sys.exit(res.returncode)
-    print("Installer build complete. Output is in installer\\Output\\FOSSEverything-Setup.exe")  # noqa: 25 (CLI status output, not debug)
+    print("Installer build complete. Output is in installer\\Output\\FOSSEverything-Windows-Installer.exe")  # noqa: 25 (CLI status output, not debug)
 
 
 if __name__ == "__main__":
     version_arg = next((arg.split("=", 1)[1] for arg in sys.argv[1:] if arg.startswith("--version=")), None)
-    build(version=version_arg)
+    build(version=version_arg, skip_exe="--skip-exe" in sys.argv)

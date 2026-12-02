@@ -39,7 +39,11 @@ jobs:
       - name: Run Strict Linter and Link Check
         shell: bash
         run: |
-          if ! uv run --no-project python "${{ runner.temp }}/_aitools/scripts/claudemd_linter.py" . --level strict --full --no-cache; then
+          LINTER_SCRIPT="${{ runner.temp }}/_aitools/scripts/ai_linter.py"
+          if [ ! -f "$LINTER_SCRIPT" ]; then
+            LINTER_SCRIPT="${{ runner.temp }}/_aitools/scripts/claudemd_linter.py"
+          fi
+          if ! uv run --no-project python "$LINTER_SCRIPT" . --level strict --full --no-cache; then
             cat "${{ runner.temp }}/_aitools/scripts"/lint_report_*.txt || true
             exit 1
           fi
@@ -95,17 +99,18 @@ jobs:
 
       - name: Build Executable and Windows Setup
         run: |
-          uv run python scripts/build_executable.py --skip-tests
+          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
+          .\dist\FOSSEverything\FOSSEverything.exe --verify-api
           .\dist\FOSSEverything\FOSSEverything.exe --self-test
-          uv run python scripts/build_installer.py --version=${{ needs.lint-and-test.outputs.version }}
+          uv run python scripts/build_installer.py --skip-exe --version=${{ needs.lint-and-test.outputs.version }}
           mkdir -Force release-assets | Out-Null
-          Copy-Item installer\Output\FOSSEverything-Setup.exe release-assets\FOSSEverything-Windows.exe
+          Copy-Item installer\Output\FOSSEverything-Windows-Installer.exe release-assets\FOSSEverything-Windows-Installer.exe
 
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-package
-          path: release-assets/FOSSEverything-Windows.exe
+          path: release-assets/FOSSEverything-Windows-Installer.exe
 
   build-macos:
     needs: lint-and-test
@@ -127,7 +132,8 @@ jobs:
 
       - name: Build macOS App and DMG
         run: |
-          uv run python scripts/build_executable.py --skip-tests
+          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
+          ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --verify-api
           ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --self-test
           mkdir -p release-assets
           hdiutil create -volname "FOSSEverything" -srcfolder dist/FOSSEverything.app -ov -format UDZO release-assets/FOSSEverything-macOS.dmg
@@ -163,8 +169,9 @@ jobs:
 
       - name: Build Linux Package and Self-Test
         run: |
-          uv run python scripts/build_executable.py --skip-tests
-          xvfb-run -a ./dist/FOSSEverything/FOSSEverything --self-test || ./dist/FOSSEverything/FOSSEverything --configure --theme=dark --ui-scale=1.0
+          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
+          ./dist/FOSSEverything/FOSSEverything --verify-api
+          xvfb-run -a ./dist/FOSSEverything/FOSSEverything --self-test
           mkdir -p release-assets stage/FOSSEverything
           cp -r dist/FOSSEverything/* stage/FOSSEverything/
           cp installer/install-linux.sh stage/install.sh
@@ -192,7 +199,7 @@ jobs:
       - name: Collect Release Assets
         run: |
           mkdir -p dist-release
-          cp artifacts/windows-package/FOSSEverything-Windows.exe dist-release/
+          cp artifacts/windows-package/FOSSEverything-Windows-Installer.exe dist-release/
           cp artifacts/macos-package/FOSSEverything-macOS.dmg dist-release/
           cp artifacts/linux-package/FOSSEverything-Linux.tar.gz dist-release/
 
@@ -205,7 +212,7 @@ jobs:
           make_latest: "true"
           generate_release_notes: true
           files: |
-            dist-release/FOSSEverything-Windows.exe
+            dist-release/FOSSEverything-Windows-Installer.exe
             dist-release/FOSSEverything-macOS.dmg
             dist-release/FOSSEverything-Linux.tar.gz
 

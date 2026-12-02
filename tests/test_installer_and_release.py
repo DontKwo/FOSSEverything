@@ -23,7 +23,7 @@ README_TEXT = (ROOT / "README.md").read_text(encoding="utf-8")
 
 FAMILY_COMPONENT_IDS = ("pdf", "images", "media", "office", "data", "playlists", "model3d", "markdown")
 RELEASE_ASSETS = {
-    "FOSSEverything-Windows.exe",
+    "FOSSEverything-Windows-Installer.exe",
     "FOSSEverything-macOS.dmg",
     "FOSSEverything-Linux.tar.gz",
 }
@@ -88,12 +88,38 @@ def test_installer_exposes_core_customization_and_tasks() -> None:
         "--startup-view={code:GetStartupView}",
         "CreateCustomPage",
         "DisableDirPage=no",
-        "DisableProgramGroupPage=no",
-        "AllowNoIcons=yes",
+        "DisableProgramGroupPage=yes",
+        "UsePreviousPrivileges=yes",
+        "CloseApplications=force",
+        "OutputBaseFilename=FOSSEverything-Windows-Installer",
+        "VersionInfoDescription=FOSSEverything Installer",
+        "VersionInfoProductName=FOSSEverything Installer",
+        "{autoprograms}\\{#MyAppName}",
+        'AppUserModelID: "FOSSEverything.DesktopApp"',
+        'App Paths\\{#MyAppExeName}',
+        "FriendlyAppName",
+        "DetectExistingInstall",
+        "IsUpdateMode",
+        "ShouldSkipPage",
+        "ShouldRelaunchAfterSilentUpdate",
         "#ifndef MyAppVersion",
     )
     for needle in required_markers:
         assert needle in ISS_TEXT, needle
+
+
+def test_build_executable_writes_version_artifacts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import scripts.build_executable as build_exe
+
+    monkeypatch.setattr(build_exe, "BUILD_DIR", str(tmp_path))
+    ver_file, win_file = build_exe._write_version_artifacts("1.2.3")
+    assert ver_file.is_file()
+    assert ver_file.read_text(encoding="utf-8").strip() == "1.2.3"
+    if win_file is not None:
+        assert win_file.is_file()
+        win_text = win_file.read_text(encoding="utf-8")
+        assert "ProductName', 'FOSSEverything'" in win_text
+        assert "filevers=(1, 2, 3, 0)" in win_text
 
 
 def test_linux_installer_exposes_sidebar_and_startup_view() -> None:
@@ -125,6 +151,8 @@ def test_workflow_notes_and_readme_reference_only_produced_assets() -> None:
     assert readme_assets == RELEASE_ASSETS
     for asset in RELEASE_ASSETS:
         assert asset in workflow_text, asset
+    assert "--verify-api" in workflow_text
+    assert "--self-test" in workflow_text
 
 
 def test_readme_links_latest_releases() -> None:

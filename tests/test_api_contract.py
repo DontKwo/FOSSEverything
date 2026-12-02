@@ -1,8 +1,12 @@
+import ast
 import inspect
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
+
+import main as app_main
 
 
 from app.web.api import (
@@ -197,3 +201,64 @@ def test_job_lifecycle() -> None:
     cid = start_cancel["id"]
     cancel_res = api.job_cancel({"id": cid})
     assert cancel_res.get("ok") is True
+
+
+def test_all_mixin_methods_registered_on_webapi() -> None:
+    # Assert every tool mixin method is registered on WebApi with zero orphans.
+    api_dir = Path("app/web/api")
+    init_text = (api_dir / "__init__.py").read_text(encoding="utf-8")
+    lazy_names = set(re.findall(r'setattr\(WebApi,\s*"([^"]+)",\s*LazyMethod\(', init_text))
+
+    mixin_methods: dict[str, set[str]] = {}
+    for mod_path in sorted(api_dir.glob("tool_*.py")):
+        tree = ast.parse(mod_path.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef) and node.name.endswith("ApiMixin"):
+                methods = {
+                    item.name
+                    for item in node.body
+                    if isinstance(item, ast.FunctionDef) and not item.name.startswith("_")
+                }
+                mixin_methods[node.name] = methods
+
+    all_mixin_names = {cls.__name__ for cls in ALL_MIXINS if cls is not BaseApi}
+    assert set(mixin_methods.keys()) == all_mixin_names
+
+    defined_methods = set().union(*mixin_methods.values())
+    public_lazy = {name for name in lazy_names if not name.startswith("_")}
+    assert defined_methods - public_lazy == set(), f"Unregistered mixin methods: {sorted(defined_methods - public_lazy)}"
+    assert public_lazy - defined_methods == set(), f"Orphan LazyMethod entries: {sorted(public_lazy - defined_methods)}"
+
+
+def test_every_js_api_and_job_call_exists_on_webapi() -> None:
+    # Assert every API and job target referenced in JS exists on WebApi.
+    api = WebApi()
+    available = {name for name in dir(api) if not name.startswith("_") and callable(getattr(api, name))}
+    js_targets = app_main.collect_js_api_targets(Path("app/web/js"))
+    assert len(js_targets) >= 150
+    missing = sorted(js_targets - available)
+    assert not missing, f"JS calls missing from WebApi: {missing}"
+
+
+def test_verify_api_completeness_passes() -> None:
+    # Assert verify_api_completeness resolves all lazy methods and passes probes.
+    ok_flag, report = app_main.verify_api_completeness()
+    assert ok_flag is True, f"verify_api_completeness failed: {report}"
+    assert report["import_errors"] == []
+    assert report["missing_js_targets"] == []
+    assert report["probe_failures"] == []
+    assert "metadata_inspect" in report["resolved_methods"]
+
+
+def test_pyinstaller_bundles_all_app_modules_and_data() -> None:
+    # Assert PyInstaller build script, spec, and hook collect app submodules and data.
+    build_text = Path("scripts/build_executable.py").read_text(encoding="utf-8")
+    spec_text = Path("FOSSEverything.spec").read_text(encoding="utf-8")
+    hook_text = Path("scripts/pyinstaller_hooks/hook-app.web.api.py").read_text(encoding="utf-8")
+
+    for marker in ('"--collect-submodules"', '"app"', '"--collect-data"', '"app.features"'):
+        assert marker in build_text, marker
+    assert "collect_submodules('app')" in spec_text
+    assert "collect_data_files('app.features')" in spec_text
+    assert 'collect_submodules("app.features")' in hook_text
+    assert 'collect_data_files("app.features")' in hook_text

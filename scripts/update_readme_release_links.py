@@ -7,7 +7,7 @@ from pathlib import Path
 DEFAULT_REPO: str = "DontKwo/FOSSEverything"
 
 RELEASE_ENTRIES: tuple[tuple[str, str], ...] = (
-    ("Windows", "FOSSEverything-Windows.exe"),
+    ("Windows", "FOSSEverything-Windows-Installer.exe"),
     ("macOS", "FOSSEverything-macOS.dmg"),
     ("Linux", "FOSSEverything-Linux.tar.gz"),
 )

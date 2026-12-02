@@ -2,13 +2,14 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
 
 from app.core.home_apps import HOME_APPS
 from app.core.tooltips import TOOLTIP_DICTIONARY
-from app.system.jobs import JobRunner
+from app.system.jobs import JobRunner, get_current_job_ctx
 from app.system.settings import (
     calc_app_base_dir,
     calc_settings_dir,
@@ -17,6 +18,8 @@ from app.system.settings import (
     reset_all_settings,
     set_setting,
 )
+from app.system.updater import check_for_updates, download_and_apply_update
+from app.system.version import get_app_version
 from app.system.shell_integration import (
     is_default_for_extension,
     manual_association_instructions,
@@ -116,7 +119,46 @@ class BaseApi:
     @api_method
     def get_version(self, params: dict[str, Any]) -> dict[str, Any]:
         # Return application version string.
-        return ok(version="0.1.0")
+        return ok(version=get_app_version())
+
+    @api_method
+    def updates_check(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Check the official GitHub release feed for updates when confirmed.
+        if not params.get("confirm"):
+            return fail("missing: confirm", code="ParamError")
+        info = check_for_updates()
+        return ok(**info)
+
+    @api_method
+    def updates_install(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Download the verified release asset and launch the platform updater.
+        require(params, "download_url", "asset_name")
+        if not params.get("confirm"):
+            return fail("missing: confirm", code="ParamError")
+        ctx = get_current_job_ctx()
+        progress_cb = (lambda frac, msg: ctx.update(frac, msg)) if ctx else None
+        cancel_check = ctx.is_cancelled if ctx else None
+        expected_size = int(params.get("expected_size") or 0)
+        install_dir = str(params.get("install_dir") or "").strip()
+        res = download_and_apply_update(
+            download_url=str(params["download_url"]),
+            asset_name=str(params["asset_name"]),
+            expected_size=expected_size,
+            install_dir=install_dir,
+            progress_cb=progress_cb,
+            cancel_check=cancel_check,
+        )
+        if res.get("will_restart") and params.get("auto_exit", True) and getattr(sys, "frozen", False):
+            def _exit_for_update() -> None:
+                try:
+                    if self._window:
+                        self._window.destroy()
+                except Exception:  # noqa: 10
+                    pass
+                os._exit(0)
+
+            threading.Timer(0.9, _exit_for_update).start()
+        return ok(**res)
 
     @api_method
     def get_data_dir(self, params: dict[str, Any]) -> dict[str, Any]:
