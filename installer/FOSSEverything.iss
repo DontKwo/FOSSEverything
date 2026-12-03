@@ -55,7 +55,10 @@ WizardStyle=modern
 WizardImageFile=assets\wizard-large.bmp,assets\wizard-large@2x.bmp
 WizardSmallImageFile=assets\wizard-small.bmp,assets\wizard-small@2x.bmp
 SetupIconFile=..\assets\icon.ico
-UninstallDisplayIcon={app}\{#MyAppExeName}
+Uninstallable=yes
+CreateUninstallRegKey=yes
+UninstallLogging=yes
+UninstallDisplayIcon={app}\{#MyAppExeName},0
 UninstallDisplayName={#MyAppName}
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -104,14 +107,23 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDi
 Name: "{userappdata}\Microsoft\Windows\SendTo\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: sendtomenu
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--register-shell"; StatusMsg: "Registering Explorer context menu..."; Components: ctx; Flags: runhidden runasoriginaluser
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--configure --theme={code:GetThemeId} --ui-scale={code:GetScaleValue} --sidebar={code:GetSidebarMode} --startup-view={code:GetStartupView}"; StatusMsg: "Applying your preferences..."; Check: ShouldApplyPreferences; Flags: runhidden runasoriginaluser
 Filename: "{#MyAppURL}#readme"; Description: "Open the FOSSEverything user guide"; Flags: postinstall shellexec skipifsilent unchecked
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 Filename: "{app}\{#MyAppExeName}"; Check: ShouldRelaunchAfterSilentUpdate; Flags: nowait skipifnotsilent runasoriginaluser
 
-[UninstallRun]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--unregister-shell"; RunOnceId: "UnregisterShell"; Flags: runhidden
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\_internal"
+Type: filesandordirs; Name: "{app}\__pycache__"
+Type: files; Name: "{app}\*.log"
+Type: files; Name: "{app}\*.tmp"
+Type: dirifempty; Name: "{app}"
+Type: files; Name: "{autoprograms}\{#MyAppName}.lnk"
+Type: files; Name: "{userprograms}\{#MyAppName}.lnk"
+Type: files; Name: "{autodesktop}\{#MyAppName}.lnk"
+Type: files; Name: "{userdesktop}\{#MyAppName}.lnk"
+Type: files; Name: "{userappdata}\Microsoft\Windows\SendTo\{#MyAppName}.lnk"
+Type: filesandordirs; Name: "{localappdata}\{#MyAppName}"
 
 [Registry]
 ; Windows App Paths and FriendlyAppName registration for Start Menu and Run.
@@ -120,6 +132,13 @@ Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#MyAppE
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+; Explorer right-click menu entries.
+Root: HKA; Subkey: "Software\Classes\*\shell\FOSSEverything"; ValueType: string; ValueName: ""; ValueData: "Open in {#MyAppName}"; Flags: uninsdeletekey; Components: ctx
+Root: HKA; Subkey: "Software\Classes\*\shell\FOSSEverything"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"; Components: ctx
+Root: HKA; Subkey: "Software\Classes\*\shell\FOSSEverything\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Components: ctx
+Root: HKA; Subkey: "Software\Classes\Directory\shell\FOSSEverything"; ValueType: string; ValueName: ""; ValueData: "Open in {#MyAppName}"; Flags: uninsdeletekey; Components: ctx
+Root: HKA; Subkey: "Software\Classes\Directory\shell\FOSSEverything"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"; Components: ctx
+Root: HKA; Subkey: "Software\Classes\Directory\shell\FOSSEverything\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Components: ctx
 ; Optional automatic startup at sign-in.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: autostart
 ; Shared ProgID used by every selected Open with entry.
@@ -299,9 +318,31 @@ begin
     Result := False;
 end;
 
-function SettingsDir(): String;
+function UserHomeDir(): String;
 begin
-  Result := ExpandConstant('{%USERPROFILE|}') + '\.fosseverything';
+  Result := RemoveBackslashUnlessRoot(Trim(ExpandConstant('{%USERPROFILE|}')));
+end;
+
+function SettingsDir(): String;
+var
+  Home: String;
+begin
+  Home := UserHomeDir();
+  if Home = '' then
+    Result := ''
+  else
+    Result := Home + '\.fosseverything';
+end;
+
+function ModelsDir(): String;
+var
+  Home: String;
+begin
+  Home := UserHomeDir();
+  if Home = '' then
+    Result := ''
+  else
+    Result := Home + '\.u2net';
 end;
 
 function ThemeIdAt(Index: Integer): String;
@@ -646,7 +687,7 @@ begin
   StartupViewCombo.Items.Add('Network Monitor');
   StartupViewCombo.ItemIndex := StartupViewIndexFor(ExpandConstant('{param:StartupView|home}'));
 
-  SettingsExist := FileExists(SettingsDir() + '\settings.json');
+  SettingsExist := (SettingsDir() <> '') and FileExists(SettingsDir() + '\settings.json');
   KeepExistingCheck := TNewCheckBox.Create(OptionsPage);
   KeepExistingCheck.Parent := OptionsPage.Surface;
   KeepExistingCheck.Left := 0;
@@ -681,6 +722,66 @@ begin
   end;
 end;
 
+procedure StopRunningAppForUninstall();
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(300);
+end;
+
+procedure CleanupShellAndCapabilitiesRegistry();
+var
+  Names: TArrayOfString;
+  I: Integer;
+  SubkeyName: String;
+  ExtName: String;
+begin
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\FOSSEverything');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\FOSSEverything');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\FOSSEverything');
+  RegDeleteValue(HKCU, 'Software\RegisteredApplications', 'FOSSEverything');
+  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}');
+
+  if RegGetSubkeyNames(HKCU, 'Software\Classes', Names) then
+  begin
+    for I := 0 to GetArrayLength(Names) - 1 do
+    begin
+      SubkeyName := Names[I];
+      if Copy(Uppercase(SubkeyName), 1, 15) = 'FOSSEVERYTHING.' then
+      begin
+        RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\' + SubkeyName);
+        if Uppercase(SubkeyName) <> 'FOSSEVERYTHING.FILE' then
+        begin
+          ExtName := Copy(SubkeyName, 15, Length(SubkeyName) - 14);
+          if ExtName <> '' then
+            RegDeleteValue(HKCU, 'Software\Classes\' + ExtName + '\OpenWithProgids', SubkeyName);
+        end;
+      end;
+    end;
+  end;
+end;
+
+procedure CleanupOrphanedUninstallEntry();
+var
+  UninstallKey: String;
+  UserAppDir: String;
+  CurrentAppDir: String;
+begin
+  if not IsAdminInstallMode then
+    Exit;
+  UninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{E4A1B8F2-6C3D-4F9A-8E7B-2D5C9A1F3B60}_is1';
+  if not RegKeyExists(HKCU, UninstallKey) then
+    Exit;
+  UserAppDir := '';
+  if not RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', UserAppDir) then
+    RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', UserAppDir);
+  UserAppDir := RemoveBackslashUnlessRoot(Trim(UserAppDir));
+  CurrentAppDir := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  if (UserAppDir = '') or (CompareText(UserAppDir, CurrentAppDir) = 0) or (not FileExists(UserAppDir + '\{#MyAppExeName}')) then
+    RegDeleteKeyIncludingSubkeys(HKCU, UninstallKey);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   InternalDir: String;
@@ -691,24 +792,68 @@ begin
     if DirExists(InternalDir) then
       DelTree(InternalDir, True, True, True);
   end
-  else if (CurStep = ssPostInstall) and WizardIsTaskSelected('addtopath') then
+  else if CurStep = ssPostInstall then
   begin
-    AddDirToUserPath(ExpandConstant('{app}'));
+    CleanupOrphanedUninstallEntry();
+    if WizardIsTaskSelected('addtopath') then
+      AddDirToUserPath(ExpandConstant('{app}'));
   end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  TempRoot: String;
+  UpdatesDir: String;
+  SPath: String;
+  MPath: String;
+  HasSettings: Boolean;
+  HasModels: Boolean;
+  PromptMsg: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
+    StopRunningAppForUninstall();
     RemoveDirFromUserPath(ExpandConstant('{app}'));
+    CleanupShellAndCapabilitiesRegistry();
   end
-  else if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) and DirExists(SettingsDir()) then
+  else if CurUninstallStep = usPostUninstall then
   begin
-    if MsgBox('Also delete your FOSSEverything preferences and saved data in:' + #13#10 + SettingsDir() + '?',
-      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    TempRoot := RemoveBackslashUnlessRoot(Trim(ExpandConstant('{%TEMP|}')));
+    if TempRoot <> '' then
     begin
-      DelTree(SettingsDir(), True, True, True);
+      UpdatesDir := TempRoot + '\FOSSEverything-Updates';
+      if DirExists(UpdatesDir) then
+        DelTree(UpdatesDir, True, True, True);
+    end;
+
+    SPath := SettingsDir();
+    MPath := ModelsDir();
+    HasSettings := (SPath <> '') and DirExists(SPath);
+    HasModels := (MPath <> '') and DirExists(MPath);
+
+    if HasCmdFlag('/PURGE') then
+    begin
+      if HasSettings then
+        DelTree(SPath, True, True, True);
+      if HasModels then
+        DelTree(MPath, True, True, True);
+      Exit;
+    end;
+
+    if (not UninstallSilent) and (HasSettings or HasModels) then
+    begin
+      PromptMsg := 'Also delete your FOSSEverything user data?';
+      if HasSettings then
+        PromptMsg := PromptMsg + #13#10 + 'Preferences and databases: ' + SPath;
+      if HasModels then
+        PromptMsg := PromptMsg + #13#10 + 'Downloaded AI models: ' + MPath;
+      if MsgBox(PromptMsg, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      begin
+        if HasSettings then
+          DelTree(SPath, True, True, True);
+        if HasModels then
+          DelTree(MPath, True, True, True);
+      end;
     end;
   end;
 end;

@@ -127,6 +127,31 @@ def test_linux_installer_exposes_sidebar_and_startup_view() -> None:
     assert "--startup-view" in LINUX_SH_TEXT
 
 
+def test_installer_uninstall_completeness_and_ci_gate() -> None:
+    required_iss_markers = (
+        "Uninstallable=yes",
+        "CreateUninstallRegKey=yes",
+        "UninstallLogging=yes",
+        "UninstallDisplayIcon={app}\\{#MyAppExeName},0",
+        "[UninstallDelete]",
+        'Type: filesandordirs; Name: "{app}\\_internal"',
+        'Type: dirifempty; Name: "{app}"',
+        'Software\\Classes\\*\\shell\\FOSSEverything',
+        'Software\\Classes\\Directory\\shell\\FOSSEverything',
+        "StopRunningAppForUninstall",
+        "CleanupShellAndCapabilitiesRegistry",
+        "CleanupOrphanedUninstallEntry",
+        "ModelsDir",
+    )
+    for needle in required_iss_markers:
+        assert needle in ISS_TEXT, needle
+    assert "[UninstallRun]" not in ISS_TEXT
+
+    workflow_text = WORKFLOW_PATH.read_text(encoding="utf-8")
+    assert "Verify Windows Install and Complete Uninstall" in workflow_text
+    assert "UninstallString" in workflow_text
+
+
 def load_workflow() -> dict[str, object]:
     return yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
 

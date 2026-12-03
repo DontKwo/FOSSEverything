@@ -12,10 +12,11 @@ Install and launch `FOSSEverything` on your computer without Python or terminal 
 2. Double-click `FOSSEverything-Windows-Installer.exe` to run the setup wizard (registers **FOSSEverything** in the Start Menu and lets you choose install folder, optional right-click menu entries, theme, and interface size).
 3. If an earlier installation of FOSSEverything is already on your computer, the installer prompts to update it in place while preserving your preferences, databases, and downloaded AI models.
 4. Once installed, you can also check and install new official `main` releases from **Settings -> Updates -> Search for Updates**.
-5. If **Microsoft Defender SmartScreen** displays *"Windows protected your PC"*:
+5. To uninstall, open Windows **Settings -> Apps -> Installed apps**, select **FOSSEverything**, and choose **Uninstall** (the uninstaller also asks whether to remove `~/.fosseverything` and `~/.u2net`).
+6. If **Microsoft Defender SmartScreen** displays *"Windows protected your PC"*:
    - Click **More info**.
    - Confirm the file came from `DontKwo/FOSSEverything`, then click **Run anyway** at your own discretion.
-6. Alternative unblock method: Right-click `FOSSEverything-Windows-Installer.exe` -> **Properties** -> check **Unblock** under Security -> click **Apply** and **OK** -> run installer normally.
+7. Alternative unblock method: Right-click `FOSSEverything-Windows-Installer.exe` -> **Properties** -> check **Unblock** under Security -> click **Apply** and **OK** -> run installer normally.
 
 ---
 

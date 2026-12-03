@@ -1,5 +1,7 @@
 """Unit tests for shell integration and file routing."""
 import os
+import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch, mock_open, MagicMock
 from app.system import shell_integration
@@ -63,6 +65,57 @@ class TestShellIntegration(unittest.TestCase):
             written_content = "".join(call_arg[0][0] for call_arg in write_calls)
 
             self.assertIn('exec /Applications/Dummy.app/Contents/MacOS/Dummy "$@"', written_content)
+
+    def test_unregister_windows_cleans_capabilities_and_progids(self) -> None:
+        deleted_keys: list[str] = []
+        deleted_values: list[tuple[str, str]] = []
+
+        class _FakeKey:
+            def __init__(self, sub_key: str) -> None:
+                self.sub_key = sub_key
+
+            def __enter__(self) -> "_FakeKey":
+                return self
+
+            def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
+                return None
+
+        def fake_open_key(root: object, sub_key: str, reserved: int = 0, access: int = 0) -> _FakeKey:
+            return _FakeKey(sub_key)
+
+        def fake_enum_key(key: _FakeKey, index: int) -> str:
+            raise OSError("no more children")
+
+        def fake_delete_key(root: object, sub_key: str) -> None:
+            deleted_keys.append(sub_key)
+
+        def fake_delete_value(key: _FakeKey, value_name: str) -> None:
+            deleted_values.append((key.sub_key, value_name))
+
+        fake_winreg = SimpleNamespace(
+            HKEY_CURRENT_USER="HKCU",
+            KEY_ALL_ACCESS=1,
+            KEY_SET_VALUE=2,
+            OpenKey=fake_open_key,
+            EnumKey=fake_enum_key,
+            DeleteKey=fake_delete_key,
+            DeleteValue=fake_delete_value,
+        )
+        fake_shell32 = MagicMock()
+        fake_windll = SimpleNamespace(shell32=fake_shell32)
+
+        with patch.dict(sys.modules, {"winreg": fake_winreg}):
+            with patch.object(shell_integration.ctypes, "windll", fake_windll, create=True):
+                ok, msg = shell_integration._unregister_windows()
+
+        self.assertTrue(ok, msg)
+        self.assertIn(r"Software\Classes\*\shell\FOSSEverything", deleted_keys)
+        self.assertIn(r"Software\Classes\Directory\shell\FOSSEverything", deleted_keys)
+        self.assertIn(r"Software\FOSSEverything", deleted_keys)
+        self.assertIn(r"Software\Classes\FOSSEverything.pdf", deleted_keys)
+        self.assertIn((r"Software\RegisteredApplications", "FOSSEverything"), deleted_values)
+        self.assertIn((r"Software\Classes\.pdf\OpenWithProgids", "FOSSEverything.pdf"), deleted_values)
+        fake_shell32.SHChangeNotify.assert_called_once_with(0x08000000, 0x0000, None, None)
 
 
 if __name__ == "__main__":

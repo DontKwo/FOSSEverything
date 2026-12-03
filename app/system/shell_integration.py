@@ -281,10 +281,33 @@ def _unregister_windows() -> tuple[bool, str]:
         except FileNotFoundError:  # noqa: 10 (best-effort cleanup; key already gone, nothing to do)
             pass
 
+    def delete_reg_value(root: Any, sub_key: str, value_name: str) -> None:
+        try:
+            with winreg.OpenKey(root, sub_key, 0, winreg.KEY_SET_VALUE) as key:
+                winreg.DeleteValue(key, value_name)
+        except OSError as err:
+            _ = err
+
     try:
         delete_sub_key(winreg.HKEY_CURRENT_USER, r"Software\Classes\*\shell\FOSSEverything")
         delete_sub_key(winreg.HKEY_CURRENT_USER, r"Software\Classes\Directory\shell\FOSSEverything")
-        return True, "Successfully removed 'Open in FOSSEverything' from Windows context menu."
+        delete_sub_key(winreg.HKEY_CURRENT_USER, r"Software\FOSSEverything")
+        delete_reg_value(winreg.HKEY_CURRENT_USER, r"Software\RegisteredApplications", APP_NAME)
+
+        all_extensions = sorted({ext for _, extensions in FILE_FAMILIES for ext in extensions})
+        for ext in all_extensions:
+            progid = _progid_for_extension(ext)
+            delete_sub_key(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{progid}")
+            delete_reg_value(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{ext}\OpenWithProgids", progid)
+
+        try:
+            windll = getattr(ctypes, "windll", None)
+            if windll is not None:
+                windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
+        except (AttributeError, OSError) as err:
+            _ = err
+
+        return True, "Successfully removed FOSSEverything Windows shell and file-association entries."
     except Exception as exc:
         return False, f"Failed to unregister context menu: {exc}"
 
