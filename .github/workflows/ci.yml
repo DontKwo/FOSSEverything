@@ -126,14 +126,34 @@ jobs:
           Copy-Item installer\Output\FOSSEverything-Windows-Installer.exe release-assets\FOSSEverything-Windows-Installer.exe
 
       - name: Verify Windows Install and Complete Uninstall
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $installDir = Join-Path $env:RUNNER_TEMP "foss-install-test"
+          $uninsLog = Join-Path $env:RUNNER_TEMP "foss-uninstall.log"
           if (Test-Path -LiteralPath $installDir) {
             Remove-Item -LiteralPath $installDir -Recurse -Force
           }
+          Remove-Item -LiteralPath $uninsLog -ErrorAction SilentlyContinue
 
+          function Write-UninstallDiagnostics([string]$LogPath) {
+            Write-Output "--- Active uninstaller/app processes ---"
+            Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'unins|FOSS|taskkill' } | Format-Table Id, ProcessName, StartTime -AutoSize
+            if (Test-Path -LiteralPath $LogPath) {
+              Write-Output "--- Uninstall log ($LogPath) ---"
+              Get-Content -LiteralPath $LogPath
+            } else {
+              Write-Output "No log file at $LogPath"
+            }
+            $tempLogs = Get-ChildItem -LiteralPath $env:TEMP -Filter "Uninstall Log*.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 3
+            foreach ($tl in $tempLogs) {
+              Write-Output "--- TEMP log ($($tl.FullName)) ---"
+              Get-Content -LiteralPath $tl.FullName
+            }
+          }
+
+          Write-Output "[$(Get-Date -Format o)] Starting silent install into $installDir"
           $instProc = Start-Process -FilePath "release-assets\FOSSEverything-Windows-Installer.exe" -ArgumentList @(
             "/VERYSILENT",
             "/SUPPRESSMSGBOXES",
@@ -144,6 +164,7 @@ jobs:
           if ($instProc.ExitCode -ne 0) {
             throw "Windows installer failed with exit code $($instProc.ExitCode)"
           }
+          Write-Output "[$(Get-Date -Format o)] Silent install finished; verifying installed artifacts"
 
           $exePath = Join-Path $installDir "FOSSEverything.exe"
           $uninsPath = Join-Path $installDir "unins000.exe"
@@ -187,11 +208,32 @@ jobs:
             $uninsExe = $parts[0]
             $extraArgs = if ($parts.Count -gt 1) { $parts[1..($parts.Count - 1)] } else { @() }
           }
-          $uninsArgs = @($extraArgs + @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"))
-          $uninsProc = Start-Process -FilePath $uninsExe -ArgumentList $uninsArgs -Wait -PassThru
+          $mappedArgs = @()
+          foreach ($arg in $extraArgs) {
+            if ($arg -ieq "/LOG") {
+              $mappedArgs += "/LOG=$uninsLog"
+            } else {
+              $mappedArgs += $arg
+            }
+          }
+          if (-not ($mappedArgs | Where-Object { $_ -ilike "/LOG=*" })) {
+            $mappedArgs += "/LOG=$uninsLog"
+          }
+          $uninsArgs = @($mappedArgs + @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"))
+
+          Write-Output "[$(Get-Date -Format o)] Starting uninstaller: $uninsExe $($uninsArgs -join ' ')"
+          $uninsProc = Start-Process -FilePath $uninsExe -ArgumentList $uninsArgs -PassThru
+          $exited = $uninsProc.WaitForExit(120000)
+          if (-not $exited) {
+            Write-UninstallDiagnostics -LogPath $uninsLog
+            Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(_?unins)' } | Stop-Process -Force -ErrorAction SilentlyContinue
+            throw "Uninstaller did not exit within 120 seconds"
+          }
           if ($uninsProc.ExitCode -ne 0) {
+            Write-UninstallDiagnostics -LogPath $uninsLog
             throw "Uninstaller failed with exit code $($uninsProc.ExitCode)"
           }
+          Write-Output "[$(Get-Date -Format o)] Uninstaller process exited cleanly; waiting for async cleanup"
 
           $deadline = (Get-Date).AddSeconds(45)
           while ((Get-Date) -lt $deadline) {
@@ -218,19 +260,22 @@ jobs:
           )
           foreach ($item in $leftovers) {
             if (Test-Path -LiteralPath $item) {
+              Write-UninstallDiagnostics -LogPath $uninsLog
               throw "Uninstaller left behind: $item"
             }
           }
 
           $regApps = Get-ItemProperty -LiteralPath "HKCU:\Software\RegisteredApplications" -ErrorAction SilentlyContinue
           if ($null -ne $regApps -and ($regApps.PSObject.Properties.Name -contains "FOSSEverything")) {
+            Write-UninstallDiagnostics -LogPath $uninsLog
             throw "Uninstaller left behind RegisteredApplications\FOSSEverything"
           }
           $openWith = Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.pdf\OpenWithProgids" -ErrorAction SilentlyContinue
           if ($null -ne $openWith -and ($openWith.PSObject.Properties.Name -contains "FOSSEverything.pdf")) {
+            Write-UninstallDiagnostics -LogPath $uninsLog
             throw "Uninstaller left behind .pdf\OpenWithProgids\FOSSEverything.pdf"
           }
-          Write-Output "Verified clean install and complete uninstall from UninstallString."
+          Write-Output "[$(Get-Date -Format o)] Verified clean install and complete uninstall from UninstallString."
 
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
