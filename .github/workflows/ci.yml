@@ -178,12 +178,17 @@ jobs:
           New-Item -Path "HKCU:\Software\Classes\.pdf\OpenWithProgids" -Force | Out-Null
           Set-ItemProperty -LiteralPath "HKCU:\Software\Classes\.pdf\OpenWithProgids" -Name "FOSSEverything.pdf" -Value ""
 
-          $uninsExe = ([string]$entry.UninstallString).Trim().Trim('"')
-          $uninsProc = Start-Process -FilePath $uninsExe -ArgumentList @(
-            "/VERYSILENT",
-            "/SUPPRESSMSGBOXES",
-            "/NORESTART"
-          ) -Wait -PassThru
+          $rawUninstall = ([string]$entry.UninstallString).Trim()
+          if ($rawUninstall -match '^"([^"]+)"(?:\s+(.*))?$') {
+            $uninsExe = $Matches[1]
+            $extraArgs = if ($Matches[2]) { @($Matches[2] -split '\s+' | Where-Object { $_ }) } else { @() }
+          } else {
+            $parts = @($rawUninstall -split '\s+' | Where-Object { $_ })
+            $uninsExe = $parts[0]
+            $extraArgs = if ($parts.Count -gt 1) { $parts[1..($parts.Count - 1)] } else { @() }
+          }
+          $uninsArgs = @($extraArgs + @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"))
+          $uninsProc = Start-Process -FilePath $uninsExe -ArgumentList $uninsArgs -Wait -PassThru
           if ($uninsProc.ExitCode -ne 0) {
             throw "Uninstaller failed with exit code $($uninsProc.ExitCode)"
           }
