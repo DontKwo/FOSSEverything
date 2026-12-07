@@ -10,6 +10,7 @@ import os
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from app.features.network_monitor.resolver import is_safe_destination
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS destinations (
@@ -81,7 +82,6 @@ class ConnectionEvent:
 
 def seed_known_destinations(conn: sqlite3.Connection) -> int:
     # Update unverified destinations in sqlite matching safe subnets or domains.
-    from app.features.network_monitor.resolver import is_safe_destination
     rows = conn.execute("SELECT id, ip, domain FROM destinations WHERE known = 0").fetchall()
     updated = 0
     for r in rows:
@@ -97,7 +97,6 @@ def record_destination(conn: sqlite3.Connection, ip: str, domain: str | None) ->
     # Insert ip into the known destinations table if new; returns (is_new, is_known).
     row = conn.execute("SELECT id, domain, known FROM destinations WHERE ip = ?", (ip,)).fetchone()
     if row is None:
-        from app.features.network_monitor.resolver import is_safe_destination
         known_flag = 1 if is_safe_destination(ip, domain) else 0
         conn.execute(
             "INSERT INTO destinations (ip, domain, first_seen, known) VALUES (?, ?, ?, ?)",
@@ -105,7 +104,6 @@ def record_destination(conn: sqlite3.Connection, ip: str, domain: str | None) ->
         )
         return True, bool(known_flag)
     if domain and not row["domain"]:
-        from app.features.network_monitor.resolver import is_safe_destination
         known_flag = 1 if (row["known"] or is_safe_destination(ip, domain)) else 0
         conn.execute("UPDATE destinations SET domain = ?, known = ? WHERE id = ?", (domain, known_flag, row["id"]))
         return False, bool(known_flag)

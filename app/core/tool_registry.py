@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 import re
+from app.core.home_apps import HOME_APPS
 
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
@@ -213,7 +214,6 @@ def get_default_registry() -> ToolRegistry:
     # Return singleton ToolRegistry populated from HOME_APPS with full synonym indexing.
     global _default_registry
     if _default_registry is None:
-        from app.core.home_apps import HOME_APPS
         reg = ToolRegistry()
         for app in HOME_APPS:
             reg.register(

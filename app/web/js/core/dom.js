@@ -33,8 +33,6 @@ window.FOSS = window.FOSS || {};
             }
           } else if (k === "text") {
             element.textContent = v;
-          } else if (k === "html") {
-            element.innerHTML = v;
           } else if (k.indexOf("on") === 0 && typeof v === "function") {
             element.addEventListener(k.substring(2).toLowerCase(), v);
           } else if (v !== null && v !== undefined && v !== false) {
@@ -58,6 +56,13 @@ window.FOSS = window.FOSS || {};
       }
     }
     return element;
+  }
+
+  function svg(tag, attrs, parent) {
+    var node = document.createElementNS("http://www.w3.org/2000/svg", tag); // noqa: 26
+    Object.keys(attrs || {}).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+    if (parent) parent.appendChild(node);
+    return node;
   }
 
   function append(parent, child) {
@@ -88,11 +93,28 @@ window.FOSS = window.FOSS || {};
     }
   }, { passive: true });
 
+  function formatBytes(bytes) {
+    if (!bytes || bytes <= 0) return "0 B";
+    var k = 1024;
+    var sizes = ["B", "KB", "MB", "GB"];
+    var i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+  }
+
+  function toast(msg, kind) {
+    if (window.FOSS && window.FOSS.toast && typeof window.FOSS.toast.show === "function") {
+      window.FOSS.toast.show(msg, kind);
+    }
+  }
+
   window.FOSS.dom = {
     el: el,
+    svg: svg,
     qs: qs,
     qsa: qsa,
     on: on,
-    append: append
+    append: append,
+    formatBytes: formatBytes,
+    toast: toast
   };
 })();

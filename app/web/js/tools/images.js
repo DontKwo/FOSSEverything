@@ -3,7 +3,7 @@ window.FOSS = window.FOSS || {};
 
 (function () {
   function renderBackground(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     var currentFile = "";
     var currentOriginalDataUrl = "";
     var currentCutoutDataUrl = "";
@@ -62,7 +62,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "images-bg-result-card",
         title: titleText || "Background Removed",
@@ -143,7 +143,7 @@ window.FOSS = window.FOSS || {};
         modelsDir = res.models_dir || "";
 
         var previousVal = modelSelect.value;
-        modelSelect.innerHTML = "";
+        modelSelect.replaceChildren();
         modelsCatalog.forEach(function (m) {
           var statusTag = m.downloaded ? "[Downloaded]" : "[Pending]";
           modelSelect.appendChild(window.FOSS.dom.el("option", {
@@ -161,7 +161,7 @@ window.FOSS = window.FOSS || {};
         }
         updateModelBadge();
 
-        modelListContainer.innerHTML = "";
+        modelListContainer.replaceChildren();
         modelsCatalog.forEach(function (m) {
           var mId = m.id;
           var mLabel = m.label;
@@ -170,7 +170,7 @@ window.FOSS = window.FOSS || {};
 
           var row = window.FOSS.dom.el("div", {
             className: "row items-center justify-between",
-            style: "padding: var(--space-1) 0; border-bottom: 1px solid var(--border);"
+            style: "padding: var(--space-1) 0; border-bottom: 0.0625rem solid var(--border);"
           });
 
           var labelCol = window.FOSS.dom.el("div", { className: "flex-col", style: "min-width: 0; flex: 1 1 0%;" }, [
@@ -375,7 +375,7 @@ window.FOSS = window.FOSS || {};
 
     var colorPicker = window.FOSS.dom.el("input", {
       type: "color",
-      value: "#ffffff",
+      value: window.FOSS.theme.COLORS.white,
       className: "input",
       "data-testid": "images-backdrop-color",
       "aria-label": "Backdrop Color",
@@ -579,7 +579,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderTransform(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     var currentFile = "";
     var previewDataUrl = "";
 
@@ -975,7 +975,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderCreative(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     var currentFile = "";
 
     var header = window.FOSS.dom.el("div", { className: "card-header" }, [

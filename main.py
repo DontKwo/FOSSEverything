@@ -12,15 +12,10 @@ import threading
 import time
 from typing import Any
 
-if sys.platform == "win32":
-    try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FOSSEverything.DesktopApp")
-    except Exception:  # noqa: 10
-        pass
-
 import webview
 from webview.dom import DOMEventHandler
 
+from app.core.theme import THEME_BG_MAP
 from app.system.install_options import apply_install_options
 from app.system.settings import get_setting
 from app.system.shell_integration import (
@@ -32,17 +27,11 @@ from app.system.shell_integration import (
 )
 from app.web.api import WebApi
 
-THEME_BG_MAP = {
-    "dark": "#090d16",
-    "light": "#f4f6fb",
-    "solarized": "#00212b",
-    "monokai": "#1c1d1a",
-    "cyberpunk": "#090117",
-    "burnt_orange": "#ffffff",
-    "burnt_orange_dark": "#13171a",
-    "high_contrast": "#000000",
-    "sepia": "#f4ecd8",
-}
+if sys.platform == "win32":
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FOSSEverything.DesktopApp")
+    except Exception:  # noqa: 10
+        pass
 
 
 def calc_initial_window_size() -> tuple[int, int]:
@@ -350,7 +339,7 @@ def main() -> None:
     html_path = str(calc_app_base_dir() / "app" / "web" / "index.html")
 
     saved_theme = str(get_setting("theme", "dark"))
-    bg_color = THEME_BG_MAP.get(saved_theme, "#090d16")
+    bg_color = THEME_BG_MAP.get(saved_theme, THEME_BG_MAP["dark"])
     win_w, win_h = calc_initial_window_size()
 
     is_selftest = "--selftest" in sys.argv or "--self-test" in sys.argv
@@ -390,7 +379,7 @@ def main() -> None:
         if sys.platform != "win32" or not os.path.isfile(icon_path):
             return
         try:
-            from ctypes import wintypes  # noqa: 22
+            from ctypes import wintypes  # noqa: 13, 22
 
             user32 = ctypes.windll.user32
             kernel32 = ctypes.windll.kernel32

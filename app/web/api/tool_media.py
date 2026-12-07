@@ -28,6 +28,8 @@ from app.features.media.ops import (
 )
 from app.features.media.stream_server import MEDIA_EXTENSIONS, register_media_file
 from app.web.api.result import api_method, fail, ok, require
+import tempfile
+from PIL import Image
 
 
 class MediaApiMixin:
@@ -132,11 +134,9 @@ class MediaApiMixin:
         ts = float(params["timestamp"])
         out_p = params.get("output_path")
         if not out_p:
-            import tempfile
             with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as temp_file:
                 out_p = temp_file.name
         res_p = extract_frame(in_p, str(out_p), timestamp_sec=ts)
-        from PIL import Image
         with Image.open(res_p) as img:
             width, height = img.size
             buf = io.BytesIO()
@@ -160,7 +160,6 @@ class MediaApiMixin:
 
         if do_reverse:
             if speed != 1.0:
-                import tempfile
                 with tempfile.NamedTemporaryFile(suffix=Path(out_p).suffix, delete=False) as temp_file:
                     tmp_p = temp_file.name
                 try:

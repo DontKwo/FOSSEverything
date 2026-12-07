@@ -375,13 +375,20 @@ def _window_rows(window: Any, desc: dict[str, Any], hf: Any, col_names: list[str
         return out
 
     arr = np.asarray(window)
+    rows: list[list[Any]] = []
     if col_names is not None:
-        return [[cell(row[name]) for name in col_names] for row in arr]
+        for record in arr:
+            rows.append([cell(record[name]) for name in col_names])
+        return rows
     if arr.ndim == 0:
         return [[cell(arr[()])]]
     if arr.ndim == 1:
-        return [[cell(item)] for item in arr]
-    return [[cell(item) for item in row] for row in arr]
+        for item in arr:
+            rows.append([cell(item)])
+        return rows
+    for row in arr:
+        rows.append([cell(item) for item in row])
+    return rows
 
 
 def preview_hdf5_dataset(

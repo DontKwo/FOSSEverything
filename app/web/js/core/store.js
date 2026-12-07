@@ -13,12 +13,16 @@ window.FOSS = window.FOSS || {};
         cache = parsed;
       }
     }
-  } catch (e) {}
+  } catch (e) {
+    cache = {};
+  }
 
   function persistCache() {
     try {
       localStorage.setItem("foss_settings", JSON.stringify(cache));
-    } catch (e) {}
+    } catch (e) {
+      console.warn("settings persist failed", e);
+    }
   }
 
   function loadAll() {

@@ -18,6 +18,7 @@ from app.features.markdown.ops import (
     wrap_or_placeholder,
 )
 from app.web.api.result import api_method, ok, require
+import pymupdf
 
 
 class MarkdownApiMixin:
@@ -56,7 +57,6 @@ class MarkdownApiMixin:
     def markdown_export_pdf(self, params: dict[str, Any]) -> dict[str, Any]:
         # Export markdown content to PDF via PyMuPDF story and document writer.
         require(params, "markdown", "output_path")
-        import pymupdf
 
         md_text = str(params["markdown"])
         flavor = str(params.get("flavor", "github")).lower()

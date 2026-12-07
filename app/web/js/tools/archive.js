@@ -50,13 +50,13 @@ window.FOSS = window.FOSS || {};
     var units = ["B", "KB", "MB", "GB", "TB"];
     var idx = Math.floor(Math.log(bytes) / Math.log(1024));
     idx = Math.min(idx, units.length - 1);
-    var val = (bytes / Math.pow(1024, idx)).toFixed(idx === 0 ? 0 : 1);
-    return val + " " + units[idx];
+    var scaled = (bytes / Math.pow(1024, idx)).toFixed(idx === 0 ? 0 : 1);
+    return scaled + " " + units[idx];
   }
 
   // TAB 1: Create Archive
   function renderCreate(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var currentSources = globalQueuedSources.slice();
 
@@ -91,7 +91,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText, details) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "archive-create-result-card",
         title: titleText || "Archive Created",
@@ -267,7 +267,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function renderQueueTable() {
-      queueTableHost.innerHTML = "";
+      queueTableHost.replaceChildren();
       if (currentSources.length === 0) {
         queueTableHost.appendChild(window.FOSS.dom.el("div", {
           className: "text-muted text-sm p-8 text-center font-mono",
@@ -366,7 +366,7 @@ window.FOSS = window.FOSS || {};
 
   // TAB 2: Extract Archive
   function renderExtract(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var currentArchivePath = "";
 
@@ -401,7 +401,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "archive-extract-result-card",
         title: titleText || "Extraction Complete",
@@ -443,7 +443,7 @@ window.FOSS = window.FOSS || {};
           statusBar.textContent = "Archive loaded: " + (res.count || 0) + " files.";
           var fmt = res.format || "unknown";
           var sizeStr = formatBytes(res.total_size_bytes || 0);
-          summaryText.innerHTML = "";
+          summaryText.replaceChildren();
           summaryText.appendChild(window.FOSS.dom.el("div", { className: "stack-sm" }, [
             window.FOSS.dom.el("div", { text: "Archive: " + archPath.split(/[/\\]/).pop() }),
             window.FOSS.dom.el("div", { text: "Format: " + fmt.toUpperCase() }),
@@ -530,7 +530,7 @@ window.FOSS = window.FOSS || {};
 
     var securityBadge = window.FOSS.dom.el("div", {
       className: "row gap-2 items-center text-xs text-muted mb-sm p-2",
-      style: "background: var(--bg-surface-sunken); border-radius: var(--radius-sm); border: 1px solid var(--border);"
+      style: "background: var(--bg-surface-sunken); border-radius: var(--radius-sm); border: thin solid var(--border);"
     }, [
       window.FOSS.icons.el("shield", 16),
       window.FOSS.dom.el("span", { text: "Path traversal (Zip-Slip/Tar-Slip) protection active: entries escaping destination root are rejected." })
@@ -565,7 +565,7 @@ window.FOSS = window.FOSS || {};
 
   // TAB 3: Inspect & Convert
   function renderInspect(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var selectedMemberNames = new Set();
     var filterQuery = "";
@@ -601,7 +601,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "archive-inspect-result-card",
         title: titleText || "Operation Complete",
@@ -617,7 +617,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function renderMembersTable() {
-      tableHost.innerHTML = "";
+      tableHost.replaceChildren();
       if (globalInspectMembers.length === 0) {
         tableHost.appendChild(window.FOSS.dom.el("div", {
           className: "text-muted text-sm p-8 text-center font-mono",

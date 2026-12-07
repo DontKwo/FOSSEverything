@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from app.features.markdown.ops import build_styled_markdown_document
+import pymupdf
 
 OFFICE_EXTENSIONS: set[str] = {
     ".docx", ".pptx", ".xlsx", ".odt", ".ods", ".odp", ".docm", ".pptm", ".xlsm"
@@ -397,7 +398,6 @@ def spreadsheet_to_json(input_path: str, output_path: str) -> str:
 
 def office_to_pdf(input_path: str, output_path: str) -> str:
     # Convert Office document (DOCX, ODT, PPTX, ODP, XLSX, ODS) to styled PDF.
-    import pymupdf
 
     ext = os.path.splitext(input_path)[1].lower()
     if ext in (".docx", ".docm"):

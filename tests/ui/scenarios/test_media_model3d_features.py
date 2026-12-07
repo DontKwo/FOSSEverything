@@ -21,6 +21,7 @@ def test_media_empty_state_and_action_cards(page: Page, api: Any) -> None:
     expect(page.locator("[data-testid='media-empty-state']")).to_be_hidden()
     expect(page.locator("[data-testid='media-file-badge']")).to_have_text("clip.mp4")
     api._dialog_answers.clear()
+    assert page.locator("#view-root > *").count() > 0
 
 
 def test_media_video_streams_over_http(page: Page, api: Any) -> None:
@@ -121,3 +122,4 @@ def test_playlist_fetch_failure_shows_reason_toast(page: Page, api: Any) -> None
     page.click("[data-testid='playlist-fetch-btn']")
     expect(page.locator("[data-testid='toast-item']").first).to_contain_text("not recognized")
     expect(page.locator("[data-testid='playlist-error-banner']")).to_be_visible()
+    assert page.locator("#view-root > *").count() > 0

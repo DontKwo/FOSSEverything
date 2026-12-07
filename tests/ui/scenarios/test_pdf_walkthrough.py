@@ -1,19 +1,7 @@
 from pathlib import Path
 from typing import Any
 from playwright.sync_api import Page, expect
-
-
-def calc_clear_overlays(page: Page) -> None:
-    try:
-        page.mouse.move(0, 0)
-    except Exception:
-        page.wait_for_timeout(0)
-    page.evaluate(
-        "if (window.FOSS && window.FOSS.tooltips) window.FOSS.tooltips.hide(); "
-        "var t = document.getElementById('tooltip-host'); if (t) t.innerHTML = ''; "
-        "var h = document.getElementById('toast-host'); if (h) h.innerHTML = ''; "
-        "document.querySelectorAll('.tool-panel-container, #view-root, .workbench, .page, .scroll-main').forEach(function (el) { el.scrollTop = 0; el.scrollLeft = 0; });"
-    )
+from tests.ui.harness import calc_clear_overlays
 
 
 def test_pdf_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
@@ -104,3 +92,4 @@ def test_pdf_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
 
     expect(page.locator("[data-testid='pdf-security-result']")).to_be_visible()
     calc_clear_overlays(page)
+    assert page.locator("#view-root > *").count() > 0

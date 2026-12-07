@@ -36,7 +36,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderInspectTab(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "metadata-inspect-page");
 
     var currentFilePath = globalCurrentFile || "";
@@ -74,7 +74,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "metadata-result",
         title: titleText,
@@ -371,7 +371,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderInspectTable(meta) {
-      inspectTableHost.innerHTML = "";
+      inspectTableHost.replaceChildren();
       var entries = Object.entries(meta || {});
       if (filterQuery) {
         entries = entries.filter(function (e) {
@@ -380,7 +380,7 @@ window.FOSS = window.FOSS || {};
       }
 
       if (!entries.length) {
-        inspectTableHost.innerHTML = "<div class='text-xs text-muted p-3'>No matching metadata tags found.</div>";
+        inspectTableHost.replaceChildren(window.FOSS.dom.el("div", { className: "text-xs text-muted p-3", text: "No matching metadata tags found." }));
         return;
       }
 
@@ -489,10 +489,10 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderDiffTable(meta) {
-      diffTableHost.innerHTML = "";
+      diffTableHost.replaceChildren();
       var keys = Object.keys(meta || {});
       if (keys.length === 0) {
-        diffTableHost.innerHTML = "<div class='text-xs text-muted p-3'>No metadata detected.</div>";
+        diffTableHost.replaceChildren(window.FOSS.dom.el("div", { className: "text-xs text-muted p-3", text: "No metadata detected." }));
         return;
       }
       var rows = keys.map(function (k) {
@@ -593,7 +593,7 @@ window.FOSS = window.FOSS || {};
 
   // TAB 2: Batch Folder Scrub
   function renderBatchTab(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "metadata-batch-page");
 
     var selectedFolder = "";
@@ -748,9 +748,9 @@ window.FOSS = window.FOSS || {};
         var fileList = results.files || [];
         statusBar.textContent = "[OK] Processed " + (results.processed || 0) + ", skipped " + (results.skipped || 0) + ", errors " + (results.errors || 0);
 
-        tableHost.innerHTML = "";
+        tableHost.replaceChildren();
         if (!fileList.length) {
-          tableHost.innerHTML = "<div class='text-xs text-muted p-3'>No files processed in selected folder.</div>";
+          tableHost.replaceChildren(window.FOSS.dom.el("div", { className: "text-xs text-muted p-3", text: "No files processed in selected folder." }));
           return;
         }
 

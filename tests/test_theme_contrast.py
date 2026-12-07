@@ -68,7 +68,8 @@ def calc_load_themes() -> dict[str, dict[str, str]]:
     themes_text = Path("app/web/css/themes.css").read_text(encoding="utf-8")
 
     dark_tokens: dict[str, str] = {}
-    for line in tokens_text.splitlines():
+    base_themes_text = themes_text.split("html[data-theme", 1)[0]
+    for line in (tokens_text + "\n" + base_themes_text).splitlines():
         line = line.strip()
         if line.startswith("--") and ":" in line:
             k, v = line.split(":", 1)

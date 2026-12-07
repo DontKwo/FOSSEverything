@@ -180,12 +180,12 @@ window.FOSS = window.FOSS || {};
         if (!res) return;
         renderPreviewPages(res.pages || [], res.page_count || 1);
       })
-      .catch(function () {});
+      .catch(function () { return false; });
   }
 
   function renderPreviewPages(pages, pageCount) {
     if (!previewStageEl) return;
-    previewStageEl.innerHTML = "";
+    previewStageEl.replaceChildren();
     if (pageBadgeEl) {
       if (pageCount === 1) {
         pageBadgeEl.className = "badge success text-xs";
@@ -243,7 +243,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderResumeWorkbench(panel, requestedView) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     if (requestedView) activeSubView = requestedView;
     if (!defaultsLoaded) loadDefaults();
     previewModeButtons = {};
@@ -337,7 +337,7 @@ window.FOSS = window.FOSS || {};
     leftPane.appendChild(editorContent);
 
     function renderLeftPane() {
-      editorContent.innerHTML = "";
+      editorContent.replaceChildren();
       splitWrap.classList.toggle("resume-export-mode", activeSubView === "preview");
       if (activeSubView === "personal") {
         renderPersonalView(editorContent);
@@ -941,7 +941,7 @@ window.FOSS = window.FOSS || {};
               .then(function (res) {
                 var atsBox = container.querySelector("[data-testid='resume-ats-results']");
                 atsBox.removeAttribute("hidden");
-                atsBox.innerHTML = "";
+                atsBox.replaceChildren();
                 var scorePill = window.FOSS.dom.el("div", {
                   className: "badge info text-sm",
                   text: "Keyword Match Score: " + res.score + "%"
@@ -1024,7 +1024,7 @@ window.FOSS = window.FOSS || {};
         if (!done) return;
         var info = done.info || {};
         exportResultHost.removeAttribute("hidden");
-        exportResultHost.innerHTML = "";
+        exportResultHost.replaceChildren();
         exportResultHost.appendChild(window.FOSS.components.resultCard({
           testid: "resume-export-result-card",
           title: "Resume Exported",

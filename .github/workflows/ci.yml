@@ -31,7 +31,9 @@ jobs:
 
       - name: Clone ai-dev-tools
         shell: bash
-        run: git clone --depth 1 https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
+        run: |
+          git clone --no-checkout https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
+          git -C "${{ runner.temp }}/_aitools" checkout ec16ecaabe532d93129e2e6332d7e21089b81e34
 
       - name: Install Python and Dev Dependencies
         run: uv sync --locked --dev
@@ -41,7 +43,7 @@ jobs:
         run: |
           LINTER_SCRIPT="${{ runner.temp }}/_aitools/scripts/ai_linter.py"
           if [ ! -f "$LINTER_SCRIPT" ]; then
-            LINTER_SCRIPT="${{ runner.temp }}/_aitools/scripts/claudemd_linter.py"
+            LINTER_SCRIPT="${{ runner.temp }}/_aitools/scripts/ai_linter.py"
           fi
           REPORT_FILE="${{ runner.temp }}/lint_report.txt"
           if [ "${{ github.event_name }}" = "pull_request" ]; then
@@ -412,7 +414,9 @@ jobs:
 
       - name: Clone ai-dev-tools
         shell: bash
-        run: git clone --depth 1 https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
+        run: |
+          git clone --no-checkout https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
+          git -C "${{ runner.temp }}/_aitools" checkout ec16ecaabe532d93129e2e6332d7e21089b81e34
 
       - name: Capture and Sync Screenshots
         run: |

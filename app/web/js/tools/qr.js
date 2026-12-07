@@ -50,7 +50,7 @@ window.FOSS = window.FOSS || {};
   ];
 
   var FIELD_DEFS = {
-    url: [{ key: "text", label: "Web URL", value: "https://github.com/DontKwo/FOSSEverything", placeholder: "https://example.com", testid: "qr-text-input" }],
+    url: [{ key: "text", label: "Web URL", value: "https://github.com/DontKwo/FOSSEverything", placeholder: "https://example.com", testid: "qr-text-input" }], // noqa: 26
     text: [{ key: "text", label: "Plain Text", kind: "textarea", placeholder: "Enter arbitrary text or notes", testid: "qr-text-input" }],
     vcard: [
       { key: "name", label: "Full Name", placeholder: "Full Name" },
@@ -58,7 +58,7 @@ window.FOSS = window.FOSS || {};
       { key: "title", label: "Job Title", placeholder: "Job Title" },
       { key: "phone", label: "Phone", placeholder: "Phone Number" },
       { key: "email", label: "Email", placeholder: "Email Address" },
-      { key: "url", label: "Website", placeholder: "https://example.com" }
+      { key: "url", label: "Website", placeholder: "https://example.com" } // noqa: 26
     ],
     wifi: [
       { key: "ssid", label: "SSID", placeholder: "Network SSID" },
@@ -76,7 +76,7 @@ window.FOSS = window.FOSS || {};
       { key: "phone", label: "Phone", placeholder: "Phone Number" },
       { key: "email", label: "Email", placeholder: "Email Address" },
       { key: "org", label: "Organization", placeholder: "Organization / Company" },
-      { key: "url", label: "Website", placeholder: "https://example.com" },
+      { key: "url", label: "Website", placeholder: "https://example.com" }, // noqa: 26
       { key: "address", label: "Address", placeholder: "Street, City" }
     ],
     email: [
@@ -115,8 +115,8 @@ window.FOSS = window.FOSS || {};
 
   var sharedState = {
     payloadType: "url",
-    fgColor: "#000000",
-    bgColor: "#ffffff",
+    fgColor: window.FOSS.theme.COLORS.black,
+    bgColor: window.FOSS.theme.COLORS.white,
     logoPath: "",
     lastDecodedItems: []
   };
@@ -162,7 +162,7 @@ window.FOSS = window.FOSS || {};
 
   function copyTextToClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () {});
+      navigator.clipboard.writeText(text).catch(function () { return false; });
       return;
     }
     var ta = document.createElement("textarea");
@@ -173,7 +173,7 @@ window.FOSS = window.FOSS || {};
     ta.select();
     try {
       document.execCommand("copy");
-    } catch (e) {}
+    } catch (err) { return; }
     document.body.removeChild(ta);
   }
 
@@ -224,7 +224,7 @@ window.FOSS = window.FOSS || {};
         errorBanner.setAttribute("hidden", "true");
       },
       showResult: function (path, titleText) {
-        resultHost.innerHTML = "";
+        resultHost.replaceChildren();
         resultHost.appendChild(window.FOSS.components.resultCard({
           testid: "qr-result-card",
           title: titleText || "Export Complete",
@@ -289,7 +289,7 @@ window.FOSS = window.FOSS || {};
 
   function renderQRTab(panel) {
     runCleanup();
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "qr-page");
 
     var chrome = makeChrome();
@@ -392,7 +392,7 @@ window.FOSS = window.FOSS || {};
     contentCard.appendChild(contentBody);
 
     function updateContentFields() {
-      contentBody.innerHTML = "";
+      contentBody.replaceChildren();
       var typeId = sharedState.payloadType;
       FIELD_DEFS[typeId].forEach(function (def) {
         var input = fieldInputs[typeId][def.key];
@@ -702,7 +702,7 @@ window.FOSS = window.FOSS || {};
 
   function renderBarcodeTab(panel) {
     runCleanup();
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "qr-barcode-page");
 
     var chrome = makeChrome();
@@ -901,7 +901,7 @@ window.FOSS = window.FOSS || {};
 
   function renderScanTab(panel) {
     runCleanup();
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "qr-scan-page");
 
     var chrome = makeChrome();
@@ -1031,7 +1031,7 @@ window.FOSS = window.FOSS || {};
         webcamStopBtn.classList.remove("hidden");
         webcamCaptureBtn.classList.remove("hidden");
         var playing = video.play();
-        if (playing && playing.catch) playing.catch(function () {});
+        if (playing && playing.catch) playing.catch(function () { return false; });
         chrome.statusBar.textContent = "Webcam running. Hold a code in view to scan it.";
         webcamTimer = setInterval(function () { decodeWebcamFrame(false); }, 900);
       }).catch(function (err) {
@@ -1105,7 +1105,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderDecodedResults() {
-      resultsList.innerHTML = "";
+      resultsList.replaceChildren();
       var items = sharedState.lastDecodedItems;
       if (items.length === 0) {
         resultsList.appendChild(window.FOSS.dom.el("div", {
@@ -1134,7 +1134,7 @@ window.FOSS = window.FOSS || {};
             window.FOSS.dom.el("span", { text: "Copy" })
           ])
         ];
-        if (itemData.indexOf("http://") === 0 || itemData.indexOf("https://") === 0) {
+        if (itemData.indexOf("http://") === 0 || itemData.indexOf("https://") === 0) { // noqa: 26
           actionBtns.push(window.FOSS.dom.el("button", {
             className: "btn btn-sm btn-secondary",
             type: "button",

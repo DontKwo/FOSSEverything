@@ -18,14 +18,10 @@ window.FOSS = window.FOSS || {};
     return window.FOSS.toolDefaults.get("text_tools", key, fallback);
   }
 
-  function showToast(msg, kind) {
-    if (window.FOSS && window.FOSS.toast && typeof window.FOSS.toast.show === "function") {
-      window.FOSS.toast.show(msg, kind);
-    }
-  }
+  var showToast = window.FOSS.dom.toast;
 
   function renderTransformsTab(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted wb-status",
@@ -88,9 +84,9 @@ window.FOSS = window.FOSS || {};
     var caseModes = CASE_MODES;
 
     function applyCase(mode, label) {
-      var val = inputEditor.getValue();
+      var inputText = inputEditor.getValue();
       clearError();
-      window.FOSS.api("text_tools_case", { text: val, mode: mode }).then(function (res) {
+      window.FOSS.api("text_tools_case", { text: inputText, mode: mode }).then(function (res) {
         setOutput(res.result || "", "[OK] Converted to " + label);
       }).catch(function (err) {
         showError(err.message || String(err));
@@ -163,9 +159,9 @@ window.FOSS = window.FOSS || {};
         "aria-label": lm.label,
         title: lm.label,
         onClick: function () {
-          var val = inputEditor.getValue();
+          var inputText = inputEditor.getValue();
           clearError();
-          window.FOSS.api("text_tools_lines", { text: val, operation: lm.id }).then(function (res) {
+          window.FOSS.api("text_tools_lines", { text: inputText, operation: lm.id }).then(function (res) {
             setOutput(res.result || "", "[OK] Applied " + lm.label);
           }).catch(function (err) {
             showError(err.message || String(err));
@@ -202,9 +198,9 @@ window.FOSS = window.FOSS || {};
         "aria-label": cm.label,
         title: cm.label,
         onClick: function () {
-          var val = inputEditor.getValue();
+          var inputText = inputEditor.getValue();
           clearError();
-          window.FOSS.api("text_tools_cleanup", { text: val, operation: cm.id }).then(function (res) {
+          window.FOSS.api("text_tools_cleanup", { text: inputText, operation: cm.id }).then(function (res) {
             setOutput(res.result || "", "[OK] Applied " + cm.label);
           }).catch(function (err) {
             showError(err.message || String(err));
@@ -241,9 +237,9 @@ window.FOSS = window.FOSS || {};
         "aria-label": cv.label,
         title: cv.label,
         onClick: function () {
-          var val = inputEditor.getValue();
+          var inputText = inputEditor.getValue();
           clearError();
-          window.FOSS.api("text_tools_convert", { text: val, operation: cv.id }).then(function (res) {
+          window.FOSS.api("text_tools_convert", { text: inputText, operation: cv.id }).then(function (res) {
             setOutput(res.result || "", "[OK] Applied " + cv.label);
           }).catch(function (err) {
             showError(err.message || String(err));
@@ -440,7 +436,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderDiffTab(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted wb-status",
@@ -540,10 +536,10 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Swap left and right text",
       title: "Swap Texts",
       onClick: function () {
-        var l = leftEditor.getValue();
-        var r = rightEditor.getValue();
-        leftEditor.setValue(r);
-        rightEditor.setValue(l);
+        var leftText = leftEditor.getValue();
+        var rightText = rightEditor.getValue();
+        leftEditor.setValue(rightText);
+        rightEditor.setValue(leftText);
       }
     }, [window.FOSS.icons.el("refresh-cw", 14), window.FOSS.dom.el("span", { text: "Swap" })]);
 
@@ -582,7 +578,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderWordCounterTab(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted wb-status",
@@ -681,7 +677,7 @@ window.FOSS = window.FOSS || {};
 
       var kws = res.top_keywords || res.keywords || [];
       if (kws.length > 0) {
-        kwTableHost.innerHTML = "";
+        kwTableHost.replaceChildren();
         kwTableHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs font-semibold uppercase text-muted", text: "Top Keywords & Density" }));
         var tbl = window.FOSS.dom.el("table", { className: "table text-xs w-full" });
         var thead = window.FOSS.dom.el("thead", {}, [
@@ -791,7 +787,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderWritingTab(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted wb-status",
@@ -824,7 +820,7 @@ window.FOSS = window.FOSS || {};
         var text = grammarEditor.getValue();
         statusBar.textContent = "Checking grammar...";
         window.FOSS.api("data_grammar_check", { text: text, advanced: false }).then(function (res) {
-          grammarResults.innerHTML = "";
+          grammarResults.replaceChildren();
           var headRow = window.FOSS.dom.el("div", { className: "row items-center justify-between" }, [
             window.FOSS.dom.el("div", { className: "text-xs font-semibold uppercase text-muted", text: "Grammar & Style Issues" }),
             window.FOSS.dom.el("div", { className: "badge badge-neutral text-xs", text: "Score: " + (res.score || 100) + "/100" })
@@ -947,8 +943,8 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Copy formatted citation",
       title: "Copy",
       onClick: function () {
-        var val = citOutput.textContent;
-        window.FOSS.api("copy_to_clipboard", { text: val }).then(function () {
+        var citationText = citOutput.textContent;
+        window.FOSS.api("copy_to_clipboard", { text: citationText }).then(function () {
           showToast("Citation copied to clipboard", "success");
         });
       }

@@ -15,6 +15,8 @@ from typing import Any, Literal
 import numpy as np
 
 from app.core.file_formats import normalized_format
+import trimesh
+from app.features.model3d import brep_backend
 
 _TRIMESH_CACHE: Any = None
 
@@ -23,7 +25,6 @@ def get_trimesh() -> Any:
     # Lazily import and cache trimesh library on demand.
     global _TRIMESH_CACHE
     if _TRIMESH_CACHE is None:
-        import trimesh
         _TRIMESH_CACHE = trimesh
     return _TRIMESH_CACHE
 
@@ -61,7 +62,6 @@ def load(path: str) -> Model3D:
     if ext in BREP_EXTENSIONS:
         if not brep_backend_available():
             raise RuntimeError(CAD_INSTALL_HINT)
-        from app.features.model3d import brep_backend
         shape = brep_backend.brep_load(path)
         return Model3D(backend="brep", shape=shape, source_path=path, source_format=normalized_format(ext))
     if ext in MESH_EXTENSIONS:
@@ -86,11 +86,10 @@ def info(model: Model3D) -> dict:
             "vertex_count": int(len(mesh.vertices)),
         }
 
-    from app.features.model3d import brep_backend
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from OCP.Bnd import Bnd_Box  # noqa: 13
+    from OCP.BRepBndLib import BRepBndLib  # noqa: 13
+    from OCP.BRepGProp import BRepGProp  # noqa: 13
+    from OCP.GProp import GProp_GProps  # noqa: 13
 
     shape = model.shape
     kind = brep_backend.brep_shape_kind(shape)
@@ -122,7 +121,6 @@ def tessellated_preview(model: Model3D, linear_deflection: float = 0.5) -> tuple
         return model.mesh.vertices.astype(np.float32), model.mesh.faces.astype(np.int32)
     if model.preview_cache is not None:
         return model.preview_cache
-    from app.features.model3d import brep_backend
     verts, faces = brep_backend.brep_tessellate(model.shape, linear_deflection)
     model.preview_cache = (verts, faces)
     return verts, faces
@@ -145,7 +143,6 @@ def cut(
     if model.backend == "mesh":
         return _mesh_cut(model, origin, normal, cap)
 
-    from app.features.model3d import brep_backend
     piece_a_shape, piece_b_shape = brep_backend.brep_cut(model.shape, origin, normal, cap)
     warnings = list(model.warnings)
     for label, piece in (("first", piece_a_shape), ("second", piece_b_shape)):
@@ -162,7 +159,6 @@ def _is_empty(piece: Model3D) -> bool:
         return piece.mesh is None or len(piece.mesh.faces) == 0
     if piece.shape is None:
         return True
-    from app.features.model3d import brep_backend
     return brep_backend.brep_is_empty(piece.shape)
 
 
@@ -241,7 +237,6 @@ def scale(model: Model3D, factor_x: float, factor_y: float | None = None, factor
         return Model3D(backend="mesh", mesh=mesh, source_path=model.source_path, source_format=model.source_format, warnings=list(model.warnings))
     if fy != factor_x or fz != factor_x:
         raise ValueError("Non-uniform scale is only supported for mesh (STL/OBJ/PLY) models.")
-    from app.features.model3d import brep_backend
     shape = brep_backend.brep_scale(model.shape, factor_x)
     return Model3D(backend="brep", shape=shape, source_path=model.source_path, source_format=model.source_format, warnings=list(model.warnings))
 
@@ -258,7 +253,6 @@ def export(model: Model3D, path: str, fmt: str | None = None) -> str:
     if target in ("STEP", "IGES"):
         if not brep_backend_available():
             raise RuntimeError(CAD_INSTALL_HINT)
-        from app.features.model3d import brep_backend
         if model.backend == "brep":
             shape = model.shape
         else:
@@ -271,7 +265,6 @@ def export(model: Model3D, path: str, fmt: str | None = None) -> str:
         return path
 
     if model.backend == "brep":
-        from app.features.model3d import brep_backend
         verts, faces = brep_backend.brep_tessellate(model.shape)
         tr = get_trimesh()
         mesh = tr.Trimesh(vertices=verts, faces=faces)

@@ -36,3 +36,4 @@ def test_compressor_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
     page.wait_for_timeout(200)
     btn = page.locator("[data-testid='compressor-run-btn']")
     expect(btn).to_be_disabled()
+    assert page.locator("#view-root > *").count() > 0

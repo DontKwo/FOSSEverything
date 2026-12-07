@@ -100,3 +100,4 @@ def test_full_application_walkthrough(page: Page, api: Any, tmp_path: Path) -> N
 
     # 21. Encoding
     test_encoding_walkthrough(page, api, tmp_path)
+    assert page.locator("#view-root > *").count() > 0

@@ -6,6 +6,7 @@ import difflib
 import html
 import io
 import json
+import logging
 import os
 import random
 import re
@@ -26,6 +27,8 @@ import language_tool_python
 import sqlparse
 import jsbeautifier
 import cssbeautifier
+from app.features.unit_converter.ops import convert_unit_value
+from spellchecker import SpellChecker
 
 DATA_FORMATS = ["JSON", "YAML", "CSV", "TOML", "INI"]
 DATA_EXTENSIONS = {
@@ -362,7 +365,6 @@ def convert_data_format(text: str, from_format: str, to_format: str) -> str:
 
 def convert_units(value: float, from_unit: str, to_unit: str, category: str | None = None) -> float:
     """Convert between supported unit values for a category using Pint precision engine."""
-    from app.features.unit_converter.ops import convert_unit_value
     try:
         norm_from = from_unit.strip()
         norm_to = to_unit.strip()
@@ -550,8 +552,8 @@ def generate_ics(events: list[dict] | dict, calendar_name: str = "FOSSEverything
                 if dt.tzinfo is None:
                     dt = dt.replace(tzinfo=timezone.utc)
                 return dt.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-            except ValueError:
-                raise ValueError(f"Unsupported datetime value: {value!r}")
+            except ValueError as exc:
+                raise ValueError(f"Unsupported datetime value: {value!r}") from exc
         if isinstance(value, datetime):
             dt = value
             if dt.tzinfo is None:
@@ -811,7 +813,6 @@ def grammar_check_text(text: str) -> dict:
 
     # Spelling check using spellchecker
     try:
-        from spellchecker import SpellChecker  # noqa: 22
         spell = SpellChecker()
         words = re.findall(r"\b[a-zA-Z]{3,}\b", text)
         misspelled = spell.unknown([w.lower() for w in words])
@@ -1239,13 +1240,14 @@ def render_markdown_table(rows: list[dict] | list[list], headers: list[str] | No
         return ""
     if isinstance(rows[0], dict):
         keys = headers or list(rows[0].keys())
-        serial_rows = [
-            [str(row.get(key, "")) for key in keys]
-            for row in rows
-        ]
+        serial_rows = []
+        for row in rows:
+            serial_rows.append([str(row.get(key, "")) for key in keys])
     else:
         keys = headers or list(range(len(rows[0])))
-        serial_rows = [[str(cell) for cell in row] for row in rows]
+        serial_rows = []
+        for row in rows:
+            serial_rows.append([str(cell) for cell in row])
     if headers is not None:
         rendered_headers = list(headers)
     elif isinstance(rows[0], dict):
@@ -1338,9 +1340,15 @@ def clean_markdown_table(table_text: str, keep_empty_columns: bool = False, trim
         body = body[1:]
 
     if not keep_empty_columns:
-        keep = [idx for idx in range(len(header)) if any(row[idx].strip() for row in body + [header])]
+        keep = []
+        for idx in range(len(header)):
+            if any(row[idx].strip() for row in body + [header]):
+                keep.append(idx)
         header = [header[idx] for idx in keep]
-        body = [[row[idx] for idx in keep] for row in body]
+        trimmed_body = []
+        for row in body:
+            trimmed_body.append([row[idx] for idx in keep])
+        body = trimmed_body
 
     if not header:
         return table_text.strip()
@@ -1360,8 +1368,14 @@ def normalize_markdown_table(table_text: str, keep_empty_columns: bool = False) 
         return table_text.strip()
     headers = list(rows[0].keys())
     if not keep_empty_columns:
-        headers = [header for header in headers if any(str(row.get(header, "")).strip() for row in rows)]
-    normalized = [{header: str(row.get(header, "")).strip() for header in headers} for row in rows]
+        kept_headers = []
+        for header in headers:
+            if any(str(row.get(header, "")).strip() for row in rows):
+                kept_headers.append(header)
+        headers = kept_headers
+    normalized = []
+    for row in rows:
+        normalized.append({header: str(row.get(header, "")).strip() for header in headers})
     return render_markdown_table(normalized, headers=headers)
 
 
@@ -1541,8 +1555,8 @@ def parse_cron_field(field: str, min_val: int, max_val: int) -> set[int]:
             part, step_str = part.split("/", 1)
             try:
                 step = int(step_str)
-            except ValueError:
-                raise ValueError(f"Invalid cron step value: {step_str!r}")
+            except ValueError as exc:
+                raise ValueError(f"Invalid cron step value: {step_str!r}") from exc
             if step <= 0:
                 raise ValueError(f"Cron step must be positive: {step_str!r}")
         if part == "*":
@@ -1551,15 +1565,15 @@ def parse_cron_field(field: str, min_val: int, max_val: int) -> set[int]:
             start_str, end_str = part.split("-", 1)
             try:
                 range_start, range_end = int(start_str), int(end_str)
-            except ValueError:
-                raise ValueError(f"Invalid cron range: {part!r}")
+            except ValueError as exc:
+                raise ValueError(f"Invalid cron range: {part!r}") from exc
             if range_start > range_end:
                 raise ValueError(f"Invalid cron range (start greater than end): {part!r}")
         else:
             try:
                 range_start = range_end = int(part)
-            except ValueError:
-                raise ValueError(f"Invalid cron field value: {part!r}")
+            except ValueError as exc:
+                raise ValueError(f"Invalid cron field value: {part!r}") from exc
         if range_start < min_val or range_end > max_val:
             raise ValueError(f"Cron field value out of range [{min_val}, {max_val}]: {part!r}")
         values.update(range(range_start, range_end + 1, step))

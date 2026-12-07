@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import imageio_ffmpeg
+import webview
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENTRY_POINT = os.path.join(ROOT_DIR, "main.py")
@@ -166,7 +167,6 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
     if os.path.exists(web_dir):
         cmd.extend(["--add-data", f"{web_dir}{os.pathsep}app/web"])
     cmd.extend(["--add-data", f"{app_version_path}{os.pathsep}."])
-    import webview
     wv_lib = os.path.join(os.path.dirname(webview.__file__), "lib")
     if os.path.exists(wv_lib):
         cmd.extend(["--add-data", f"{wv_lib}{os.pathsep}webview/lib"])
@@ -234,7 +234,7 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
 
     # The optional CAD backend ships native binaries PyInstaller can't auto-discover.
     try:
-        import OCP  # noqa: 22
+        import OCP  # noqa: 13, 22
         cmd.extend(["--collect-all", "OCP"])
         print("Found optional CAD backend (OCP); collecting it into the build.")  # noqa: 25 (CLI status output, not debug)
     except ImportError:

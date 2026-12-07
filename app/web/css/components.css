@@ -11,7 +11,7 @@
   padding-inline: var(--space-4);
   gap: var(--space-2);
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   font-size: var(--text-sm);
   font-weight: 600;
   white-space: nowrap;
@@ -21,7 +21,7 @@
   box-shadow: var(--shadow-1);
   transition: all var(--dur-fast) var(--ease);
   text-decoration: none;
-  user-select: none;
+  user-select: none; /* noqa: 33 */
 }
 
 .btn:hover:not(:disabled) {
@@ -36,7 +36,7 @@
 }
 
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: translateY(var(--border-w));
 }
 
 .btn:disabled {
@@ -48,7 +48,7 @@
 .btn-primary,
 .btn.primary {
   background-color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 75%, white);
+  border: var(--border-w) solid color-mix(in srgb, var(--accent) 75%, white);
   color: var(--on-accent);
 }
 
@@ -63,7 +63,7 @@
 .btn-secondary,
 .btn.secondary {
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   color: var(--text);
 }
 
@@ -75,7 +75,7 @@
 .btn-ghost,
 .btn.ghost {
   background-color: color-mix(in srgb, var(--text) 4%, transparent);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   color: var(--text);
   box-shadow: none;
 }
@@ -90,7 +90,7 @@
 .btn-danger,
 .btn.danger {
   background-color: var(--danger);
-  border: 1px solid color-mix(in srgb, var(--danger) 75%, white);
+  border: var(--border-w) solid color-mix(in srgb, var(--danger) 75%, white);
   color: var(--on-danger);
 }
 
@@ -125,7 +125,7 @@
 
 .btn-group .btn {
   border-radius: 0;
-  margin-left: -1px;
+  margin-left: calc(-1 * var(--border-w));
 }
 
 .btn-group .btn:first-child {
@@ -180,7 +180,7 @@ textarea,
   height: var(--control-h);
   padding-inline: var(--space-3);
   background-color: var(--bg-input);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
   color: var(--text);
@@ -207,14 +207,14 @@ textarea {
 select {
   appearance: none;
   padding-right: var(--space-8);
-  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>');
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'); /* noqa: 26 */
   background-repeat: no-repeat;
   background-position: right var(--space-3) center;
 }
 
 /* File Picker */
 .file-picker {
-  border: 1px dashed var(--border-strong);
+  border: var(--border-w) dashed var(--border-strong);
   border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-3);
   background-color: color-mix(in srgb, var(--bg-surface) 60%, transparent);
@@ -291,7 +291,7 @@ input[type="file"] {
 }
 
 input[type="file"]::file-selector-button {
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   background-color: var(--bg-surface);
   color: var(--text);
   padding: var(--space-1) var(--space-3);
@@ -315,7 +315,7 @@ input[type="file"]::file-selector-button {
   justify-content: space-between;
   padding: var(--space-2) var(--space-3);
   background-color: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   gap: var(--space-3);
 }
@@ -324,7 +324,7 @@ input[type="file"]::file-selector-button {
 .segmented {
   display: inline-flex;
   background-color: var(--bg-input);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   padding: var(--space-1);
   gap: var(--space-1);
@@ -359,7 +359,7 @@ input[type="file"]::file-selector-button {
   gap: var(--space-2);
   cursor: pointer;
   font-size: var(--text-sm);
-  user-select: none;
+  user-select: none; /* noqa: 33 */
 }
 
 .switch input[type="checkbox"] {
@@ -373,7 +373,7 @@ input[type="file"]::file-selector-button {
   width: 2.75rem;
   height: 1.5rem;
   background-color: var(--bg-input);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   border-radius: var(--radius-pill);
   position: relative;
   transition: background-color var(--dur-fast) var(--ease);
@@ -431,7 +431,7 @@ input[type="file"]::file-selector-button {
 /* Table */
 .table-wrap {
   width: 100%;
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-lg);
   overflow: auto;
   background-color: var(--bg-surface);
@@ -449,7 +449,7 @@ table.table th {
   color: var(--text-muted);
   font-weight: 600;
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--border-w) solid var(--border);
   position: sticky;
   top: 0;
   z-index: 2;
@@ -458,7 +458,7 @@ table.table th {
 
 table.table td {
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--border-w) solid var(--border);
   color: var(--text);
 }
 
@@ -475,7 +475,7 @@ table.table tbody tr:hover {
 .badge.badge-neutral {
   background-color: var(--bg-raised);
   color: var(--text-muted);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
 }
 
 .badge {
@@ -516,7 +516,7 @@ table.table tbody tr:hover {
   height: var(--control-h-sm);
   padding-inline: var(--space-3);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   background-color: var(--bg-surface);
   color: var(--text-muted);
   font-size: var(--text-xs);
@@ -537,7 +537,7 @@ table.table tbody tr:hover {
   align-items: flex-start;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   background-color: var(--bg-raised);
   color: var(--text);
   gap: var(--space-3);
@@ -563,7 +563,7 @@ table.table tbody tr:hover {
 
 .banner.warning {
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   color: var(--text);
 }
 
@@ -579,7 +579,7 @@ table.table tbody tr:hover {
   gap: var(--space-3);
   padding: var(--space-4);
   background-color: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-lg);
   min-width: 0;
   max-width: 100%;
@@ -669,7 +669,7 @@ table.table tbody tr:hover {
 .tabs {
   display: flex;
   align-items: center;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--border-w) solid var(--border);
   gap: var(--space-2);
   padding-bottom: 0;
   flex-shrink: 0;
@@ -703,7 +703,7 @@ table.table tbody tr:hover {
 /* Cards and Panels */
 .card {
   background-color: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-lg);
   padding: var(--space-4);
   box-shadow: var(--shadow-1);
@@ -727,7 +727,7 @@ table.table tbody tr:hover {
 
 .panel {
   background-color: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-lg);
   padding: var(--space-4);
   display: flex;
@@ -746,7 +746,7 @@ table.table tbody tr:hover {
   padding: var(--space-1) var(--space-2);
   background-color: var(--bg-raised);
   color: var(--text);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   pointer-events: none;
@@ -782,7 +782,7 @@ table.table tbody tr:hover {
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   background-color: var(--bg-raised);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-2);
   color: var(--text);
@@ -821,7 +821,7 @@ table.table tbody tr:hover {
 .modal {
   position: relative;
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
   padding: var(--space-6);
@@ -920,7 +920,7 @@ table.table tbody tr:hover {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   background-color: var(--bg-raised);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   border-radius: var(--radius-sm);
   color: var(--text-muted);
 }
@@ -936,7 +936,7 @@ table.table tbody tr:hover {
   width: var(--control-h);
   height: var(--control-h);
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   cursor: pointer;
   padding: 0;
   position: relative;
@@ -989,7 +989,7 @@ table.table tbody tr:hover {
   padding-inline: var(--space-4) !important;
   border-radius: var(--radius-lg) !important;
   background-color: var(--bg-surface) !important;
-  border: 1px solid var(--border-strong) !important;
+  border: var(--border-w) solid var(--border-strong) !important;
   box-shadow: var(--shadow-1);
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
@@ -1008,7 +1008,7 @@ table.table tbody tr:hover {
 
 .app-tile {
   background-color: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
   padding: 0 !important;
@@ -1040,7 +1040,7 @@ table.table tbody tr:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--border-w) solid var(--border);
 }
 
 .tile-img {
@@ -1129,7 +1129,7 @@ table.table tbody tr:hover {
 }
 
 .pdf-drag-over {
-  border-top: 1px solid var(--accent) !important;
+  border-top: var(--border-w) solid var(--accent) !important;
 }
 
 .pdf-reorder-grid {
@@ -1139,7 +1139,7 @@ table.table tbody tr:hover {
   padding: var(--space-2);
   max-height: 24rem;
   overflow-y: auto;
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   background-color: var(--bg-app);
 }
@@ -1151,11 +1151,11 @@ table.table tbody tr:hover {
   gap: var(--space-2);
   padding: var(--space-2);
   background-color: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   cursor: grab;
   position: relative;
-  user-select: none;
+  user-select: none; /* noqa: 33 */
   transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
@@ -1175,7 +1175,7 @@ table.table tbody tr:hover {
 
 .pdf-reorder-card.selected {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 var(--border-w) var(--accent);
 }
 
 .pdf-reorder-thumb {
@@ -1206,7 +1206,7 @@ table.table tbody tr:hover {
   gap: var(--space-1);
   padding: var(--space-3);
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  border: var(--border-w) solid var(--border-subtle);
   border-radius: var(--radius-md);
   font-family: var(--font-mono, monospace);
   font-size: var(--text-xs);
@@ -1289,7 +1289,7 @@ table.table tbody tr:hover {
 .data-tree-children {
   margin-left: 1.125rem;
   padding-left: 0.5rem;
-  border-left: 1px dashed var(--border-subtle);
+  border-left: var(--border-w) dashed var(--border-subtle);
   display: flex;
   flex-direction: column;
   gap: 0.125rem;

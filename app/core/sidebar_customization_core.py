@@ -24,19 +24,22 @@ class SidebarLayout:
 
 
 def serialize_sidebar_layout(layout: SidebarLayout) -> dict[str, Any]:
-    return {
-        "version": layout.version,
-        "sections": [
+    serialized_sections: list[dict[str, Any]] = []
+    for sec in layout.sections:
+        items_list: list[dict[str, Any]] = []
+        for item in sec.items:
+            items_list.append({"id": item.id, "visible": item.visible})
+        serialized_sections.append(
             {
                 "id": sec.id,
                 "name": sec.name,
                 "collapsed": sec.collapsed,
-                "items": [
-                    {"id": item.id, "visible": item.visible} for item in sec.items
-                ],
+                "items": items_list,
             }
-            for sec in layout.sections
-        ],
+        )
+    return {
+        "version": layout.version,
+        "sections": serialized_sections,
     }
 
 

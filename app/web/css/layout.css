@@ -14,7 +14,6 @@ body {
   display: grid;
   grid-template-columns: min(var(--sidebar-w), 40vw) minmax(0, 1fr);
   grid-template-rows: min(var(--topbar-h), 20vh) minmax(0, 1fr);
-  height: 100vh;
   height: 100dvh;
   max-height: 100vh;
   max-width: 100vw;
@@ -39,7 +38,7 @@ body {
 .sidebar {
   grid-row: 1 / -1;
   background-color: var(--bg-sidebar);
-  border-right: 1px solid var(--border);
+  border-right: var(--border-w) solid var(--border);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -57,7 +56,7 @@ body {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--border-w) solid var(--border);
   cursor: pointer;
   color: var(--text);
   font-weight: 700;
@@ -166,7 +165,7 @@ body {
   top: 0;
   min-height: var(--topbar-h);
   background-color: var(--bg-surface);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--border-w) solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -235,7 +234,7 @@ body {
   padding: var(--space-2) var(--space-3);
   background: var(--bg-surface);
   color: var(--text);
-  border: 1px solid var(--border-strong);
+  border: var(--border-w) solid var(--border-strong);
   border-radius: var(--radius-md);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
@@ -359,15 +358,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  user-select: none;
+  user-select: none; /* noqa: 33 */
 }
 
 .split-divider::after {
   content: "";
-  width: 1px;
+  width: var(--border-w);
   height: 2rem;
   background: var(--border-strong);
-  border-radius: 0.5px;
+  border-radius: var(--radius-hair);
 }
 
 .split-divider:hover,
@@ -467,7 +466,7 @@ body {
 
 .is-resizing,
 .is-resizing * {
-  user-select: none !important;
+  user-select: none !important; /* noqa: 33 */
   transition: none !important;
 }
 

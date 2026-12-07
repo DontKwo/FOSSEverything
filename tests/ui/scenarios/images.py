@@ -1,15 +1,6 @@
 from typing import Any, Callable
 from playwright.sync_api import Page, expect
-
-
-def calc_clear_overlays(page: Page) -> None:
-    # Clear tooltips, toasts, and reset view scroll.
-    page.evaluate(
-        "if (window.FOSS && window.FOSS.tooltips) window.FOSS.tooltips.hide(); "
-        "var t = document.getElementById('tooltip-host'); if (t) t.innerHTML = ''; "
-        "var h = document.getElementById('toast-host'); if (h) h.innerHTML = ''; "
-        "var el = document.getElementById('view-root'); if (el) el.scrollTop = 0;"
-    )
+from tests.ui.harness import calc_clear_overlays
 
 
 def scenario_background(page: Page, fixtures: dict[str, str], api: Any) -> None:

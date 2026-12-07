@@ -22,6 +22,7 @@ from app.features.network_monitor.db import (
 from app.features.network_monitor.monitor import ConnectionMonitor, LiveConnection
 from app.features.network_monitor.resolver import classify_connection_trust, set_user_process_trust
 from app.web.api.result import api_method, ok, require
+import csv
 
 
 class NetworkMonitorApiMixin:
@@ -262,7 +263,6 @@ class NetworkMonitorApiMixin:
             with open(output_path, "w", encoding="utf-8") as file_handle:
                 json.dump(records, file_handle, indent=2)
         elif format_type == "csv":
-            import csv
             with open(output_path, "w", newline="", encoding="utf-8") as file_handle:
                 writer = csv.writer(file_handle)
                 writer.writerow(["timestamp", "pid", "process_name", "protocol", "local_port", "remote_ip", "remote_domain", "remote_port", "status"])

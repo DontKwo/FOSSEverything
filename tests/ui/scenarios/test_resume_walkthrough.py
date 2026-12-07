@@ -12,3 +12,4 @@ def test_resume_walkthrough(
     # Run through all scenarios sequentially for the resume tool.
     for _, scenario_func in SCENARIOS:
         scenario_func(page, fixtures, api)
+    assert page.locator("#view-root > *").count() > 0

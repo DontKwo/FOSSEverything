@@ -2,6 +2,11 @@
 window.FOSS = window.FOSS || {};
 
 (function () {
+  var AXIS_FONT_SIZE = 10;
+  var NOTICE_FONT_SIZE = 14;
+
+  var tokenColor = window.FOSS.theme.tokenColor;
+
   var currentModelPath = "";
   var currentModelInfo = null;
   var currentVertices = null;
@@ -548,9 +553,9 @@ window.FOSS = window.FOSS || {};
       var cosY = Math.cos(camera.yaw);
 
       var axes = [
-        { label: "X", dir: [cosY, -sinY * sinP], color: "rgb(235, 75, 75)" },
-        { label: "Y", dir: [0, -cosP], color: "rgb(45, 200, 65)" },
-        { label: "Z", dir: [-sinY, -cosY * sinP], color: "rgb(65, 145, 255)" }
+        { label: "X", dir: [cosY, -sinY * sinP], color: tokenColor("--danger-text") },
+        { label: "Y", dir: [0, -cosP], color: tokenColor("--success-text") },
+        { label: "Z", dir: [-sinY, -cosY * sinP], color: tokenColor("--accent-text") }
       ];
 
       axes.forEach(function (ax) {
@@ -564,7 +569,7 @@ window.FOSS = window.FOSS || {};
         tctx.stroke();
 
         tctx.fillStyle = ax.color;
-        tctx.font = "bold 10px sans-serif";
+        tctx.font = "bold " + AXIS_FONT_SIZE + "px sans-serif";
         var offsetX = ax.dir[0] >= 0 ? 4 : -10;
         var offsetY = ax.dir[1] >= 0 ? 10 : -4;
         tctx.fillText(ax.label, ex + offsetX, ey + offsetY);
@@ -605,8 +610,8 @@ window.FOSS = window.FOSS || {};
         var ctx2d = canvas.getContext("2d");
         if (ctx2d) {
           ctx2d.clearRect(0, 0, w, h);
-          ctx2d.fillStyle = "#888";
-          ctx2d.font = "14px sans-serif";
+          ctx2d.fillStyle = tokenColor("--text-muted");
+          ctx2d.font = NOTICE_FONT_SIZE + "px sans-serif";
           ctx2d.textAlign = "center";
           ctx2d.fillText("WebGL not available.", w / 2, h / 2);
         }
@@ -744,19 +749,11 @@ window.FOSS = window.FOSS || {};
         var pSpan = Math.max((modelBounds.span || 1.0) * 0.8, 1.0);
         var uVec = [0, 1, 0];
         if (Math.abs(norm[1]) > 0.9) uVec = [1, 0, 0];
-        var vVec = [
-          norm[1] * uVec[2] - norm[2] * uVec[1],
-          norm[2] * uVec[0] - norm[0] * uVec[2],
-          norm[0] * uVec[1] - norm[1] * uVec[0]
-        ];
+        var vVec = [norm[1] * uVec[2] - norm[2] * uVec[1], norm[2] * uVec[0] - norm[0] * uVec[2], norm[0] * uVec[1] - norm[1] * uVec[0]];
         var vLen = Math.hypot(vVec[0], vVec[1], vVec[2]) || 1.0;
         vVec[0] /= vLen; vVec[1] /= vLen; vVec[2] /= vLen;
 
-        var uFinal = [
-          vVec[1] * norm[2] - vVec[2] * norm[1],
-          vVec[2] * norm[0] - vVec[0] * norm[2],
-          vVec[0] * norm[1] - vVec[1] * norm[0]
-        ];
+        var uFinal = [vVec[1] * norm[2] - vVec[2] * norm[1], vVec[2] * norm[0] - vVec[0] * norm[2], vVec[0] * norm[1] - vVec[1] * norm[0]];
 
         var c0 = [ox - uFinal[0] * pSpan - vVec[0] * pSpan, oy - uFinal[1] * pSpan - vVec[1] * pSpan, oz - uFinal[2] * pSpan - vVec[2] * pSpan];
         var c1 = [ox + uFinal[0] * pSpan - vVec[0] * pSpan, oy + uFinal[1] * pSpan - vVec[1] * pSpan, oz + uFinal[2] * pSpan - vVec[2] * pSpan];
@@ -920,7 +917,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function updateChips() {
-      chipsContainer.innerHTML = "";
+      chipsContainer.replaceChildren();
       if (currentModelInfo) {
         var vCount = currentModelInfo.vertex_count || 0;
         var fCount = currentModelInfo.triangle_count || 0;
@@ -1023,7 +1020,7 @@ window.FOSS = window.FOSS || {};
 
   // Tab 1: Inspector & Tools
   function renderUnifiedInspector(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "tool-page-model3d");
 
     var viewport = getSharedViewport();
@@ -1233,7 +1230,7 @@ window.FOSS = window.FOSS || {};
             output_path: outP
           }).then(function (res) {
             if (res && res.output_path) {
-              scaleResultHost.innerHTML = "";
+              scaleResultHost.replaceChildren();
               scaleResultHost.appendChild(window.FOSS.components.resultCard({
                 title: "Model Scaled",
                 outputPath: res.output_path
@@ -1421,7 +1418,7 @@ window.FOSS = window.FOSS || {};
 
   // Tab 2: Cut Plane
   function renderCut(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "tool-page-model3d");
 
     var viewport = getSharedViewport();
@@ -1560,7 +1557,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function updatePlanesUI() {
-      planesListEl.innerHTML = "";
+      planesListEl.replaceChildren();
       cuttingPlanes.forEach(function (pl, idx) {
         var isSel = idx === selectedPlaneIdx;
         var pItem = window.FOSS.dom.el("div", {
@@ -1736,13 +1733,13 @@ window.FOSS = window.FOSS || {};
 
     function updateCutPiecesUI(pieces) {
       cutPieces = pieces || [];
-      cutPiecesListEl.innerHTML = "";
+      cutPiecesListEl.replaceChildren();
       if (cutPieces.length > 0) {
         cutPiecesCard.classList.remove("hidden");
         cutPieces.forEach(function (pPath, idx) {
           var row = window.FOSS.dom.el("div", {
             className: "row justify-between items-center p-1",
-            style: "cursor: pointer; border-radius: var(--radius-sm); border: 1px solid var(--border); min-width: 0; max-width: 100%; overflow-x: hidden;" + (idx === selectedPieceIdx ? " background: var(--bg-raised); border-color: var(--accent);" : ""),
+            style: "cursor: pointer; border-radius: var(--radius-sm); border: thin solid var(--border); min-width: 0; max-width: 100%; overflow-x: hidden;" + (idx === selectedPieceIdx ? " background: var(--bg-raised); border-color: var(--accent);" : ""),
             "data-testid": "model3d-piece-item-" + idx,
             onClick: function () {
               selectedPieceIdx = idx;
@@ -1785,7 +1782,7 @@ window.FOSS = window.FOSS || {};
           }).then(function (res) {
             if (res && res.pieces) {
               statusBar.textContent = "Sliced into " + res.pieces.length + " piece(s).";
-              resultHost.innerHTML = "";
+              resultHost.replaceChildren();
               resultHost.appendChild(window.FOSS.components.resultCard({
                 title: "Cut Completed",
                 outputPath: outDir
@@ -1843,7 +1840,7 @@ window.FOSS = window.FOSS || {};
 
   // Tab 3: Export & Convert
   function renderExport(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "tool-page-model3d");
 
     var viewport = getSharedViewport();

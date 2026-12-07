@@ -21,6 +21,7 @@ from app.features.resume.ops import (
     save_profile,
     save_resume_file,
 )
+from app.core.theme import COLOR_BLACK
 from app.web.api.result import api_method, ok, require
 
 
@@ -77,7 +78,7 @@ class ResumeApiMixin:
         require(params, "resume")
         res_obj = _prepare_resume(params)
         layout = str(params.get("layout", "single"))
-        accent = str(params.get("accent_color", "#000000"))
+        accent = str(params.get("accent_color", COLOR_BLACK))
         html_out = export_html(res_obj, layout=layout, accent_color=accent)
         return ok(html=html_out)
 

@@ -6,6 +6,8 @@ from pathlib import Path
 from PIL import Image
 
 from app.web.api import WebApi
+import numpy as np
+import zipfile
 
 
 def test_converter_case_insensitive_searchable_pdf_and_output_stem(tmp_path: Path) -> None:
@@ -64,7 +66,6 @@ def test_converter_batch_recursive_folder_and_preserve_tree(tmp_path: Path) -> N
 
 def test_compressor_png_quantization_reduces_size(tmp_path: Path) -> None:
     # Verify PNG palette quantization reduces file size.
-    import numpy as np
     api = WebApi()
     png_path = tmp_path / "photo.png"
     arr = (np.random.default_rng(42).random((200, 200, 3)) * 255).astype("uint8")
@@ -87,7 +88,6 @@ def test_compressor_png_quantization_reduces_size(tmp_path: Path) -> None:
 
 def test_compressor_archive_repack_without_double_zip(tmp_path: Path) -> None:
     # Verify archive compression repacks entries without double .zip.zip nesting.
-    import zipfile
     api = WebApi()
     orig_zip = tmp_path / "archive.zip"
     with zipfile.ZipFile(orig_zip, "w") as zf:

@@ -773,6 +773,7 @@ window.FOSS = window.FOSS || {};
         text: "Clear",
         "data-testid": "settings-clear-" + action,
         onClick: function () {
+          if (!window.confirm("Clear keybinding for " + (binding.label || action) + "?")) return;
           activeRebindAction = null;
           keymap[action] = {
             label: binding.label || defaultKeymap[action].label,

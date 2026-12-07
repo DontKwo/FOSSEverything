@@ -49,6 +49,25 @@ if __name__ == "__main__":
     unittest.main()
 
 
+def _fetch_playlist_pages(pages: list[dict]) -> list:
+    # Fetch the abc123 Spotify playlist with the items endpoint serving the given pages in order.
+    remaining = list(pages)
+
+    def fake_json_request(url: str, headers: dict | None = None, timeout: int | None = None, retries: int | None = None) -> dict:
+        if url == 'https://api.spotify.com/v1/me':
+            return {'id': 'owner'}
+        if url == 'https://api.spotify.com/v1/playlists/abc123':
+            return {'owner': {'id': 'owner'}, 'collaborative': False}
+        if url.startswith('https://api.spotify.com/v1/playlists/abc123/items'):
+            return remaining.pop(0)
+        raise AssertionError(f'Unexpected URL: {url}')
+
+    with patch.object(playlist_ops, '_load_spotify_client_id', return_value='id'):
+        with patch.object(playlist_ops, 'get_spotify_user_token', return_value='token'):
+            with patch.object(playlist_ops, '_spotify_json_request', side_effect=fake_json_request):
+                return playlist_ops.fetch_spotify_playlist('https://open.spotify.com/playlist/abc123')
+
+
 class PlaylistOpsApiTests(unittest.TestCase):
     def test_fetch_spotify_playlist_follows_pagination(self) -> None:
         pages = [
@@ -78,21 +97,7 @@ class PlaylistOpsApiTests(unittest.TestCase):
             },
         ]
 
-        def fake_json_request(url: str, headers: dict | None = None, timeout: int | None = None, retries: int | None = None) -> dict:
-            if url == 'https://api.spotify.com/v1/me':
-                return {'id': 'owner'}
-            if url == 'https://api.spotify.com/v1/playlists/abc123':
-                return {'owner': {'id': 'owner'}, 'collaborative': False}
-            if url.startswith('https://api.spotify.com/v1/playlists/abc123/items'):
-                page = pages.pop(0)
-                return page
-            raise AssertionError(f'Unexpected URL: {url}')
-
-        with patch.object(playlist_ops, '_load_spotify_client_id', return_value='id'):
-            with patch.object(playlist_ops, 'get_spotify_user_token', return_value='token'):
-                with patch.object(playlist_ops, '_spotify_json_request', side_effect=fake_json_request):
-                    tracks = playlist_ops.fetch_spotify_playlist('https://open.spotify.com/playlist/abc123')
-
+        tracks = _fetch_playlist_pages(pages)
         self.assertEqual(len(tracks), 2)
         self.assertEqual(tracks[0].title, 'First Song')
         self.assertEqual(tracks[1].title, 'Second Song')
@@ -103,67 +108,29 @@ class PlaylistOpsApiTests(unittest.TestCase):
             {"items": [{"track": {"name": "Song 2", "artists": [{"name": "Artist B"}], "album": {"name": "Album B"}, "duration_ms": 2000}}], "next": None, "total": 2},
         ]
 
-        def fake_json_request(url: str, headers: dict | None = None, timeout: int | None = None, retries: int | None = None) -> dict:
-            if url == 'https://api.spotify.com/v1/me':
-                return {'id': 'owner'}
-            if url == 'https://api.spotify.com/v1/playlists/abc123':
-                return {'owner': {'id': 'owner'}, 'collaborative': False}
-            if url.startswith('https://api.spotify.com/v1/playlists/abc123/items'):
-                page = pages.pop(0)
-                return page
-            raise AssertionError(f'Unexpected URL: {url}')
-
-        with patch.object(playlist_ops, '_load_spotify_client_id', return_value='id'):
-            with patch.object(playlist_ops, 'get_spotify_user_token', return_value='token'):
-                with patch.object(playlist_ops, '_spotify_json_request', side_effect=fake_json_request):
-                    tracks = playlist_ops.fetch_spotify_playlist('https://open.spotify.com/playlist/abc123')
-
+        tracks = _fetch_playlist_pages(pages)
         self.assertEqual(len(tracks), 2)
         self.assertEqual(tracks[0].title, 'Song 1')
         self.assertEqual(tracks[1].title, 'Song 2')
 
     def test_fetch_spotify_playlist_raises_clear_error_when_no_tracks(self) -> None:
-        def fake_json_request(url: str, headers: dict | None = None, timeout: int | None = None, retries: int | None = None) -> dict:
-            if url == 'https://api.spotify.com/v1/me':
-                return {'id': 'owner'}
-            if url == 'https://api.spotify.com/v1/playlists/abc123':
-                return {'owner': {'id': 'owner'}, 'collaborative': False}
-            if url.startswith('https://api.spotify.com/v1/playlists/abc123/items'):
-                return {'items': [], 'next': None, 'total': 0}
-            raise AssertionError(f'Unexpected URL: {url}')
-
-        with patch.object(playlist_ops, '_load_spotify_client_id', return_value='id'):
-            with patch.object(playlist_ops, 'get_spotify_user_token', return_value='token'):
-                with patch.object(playlist_ops, '_spotify_json_request', side_effect=fake_json_request):
-                    with self.assertRaisesRegex(RuntimeError, "No tracks were returned"):
-                        playlist_ops.fetch_spotify_playlist('https://open.spotify.com/playlist/abc123')
-
+        empty_page = {'items': [], 'next': None, 'total': 0}
+        with self.assertRaisesRegex(RuntimeError, "No tracks were returned"):
+            _fetch_playlist_pages([empty_page])
     def test_fetch_spotify_playlist_handles_new_item_field(self) -> None:
-        def fake_json_request(url: str, headers: dict | None = None, timeout: int | None = None, retries: int | None = None) -> dict:
-            if url == 'https://api.spotify.com/v1/me':
-                return {'id': 'owner'}
-            if url == 'https://api.spotify.com/v1/playlists/abc123':
-                return {'owner': {'id': 'owner'}, 'collaborative': False}
-            if url.startswith('https://api.spotify.com/v1/playlists/abc123/items'):
-                return {
-                    'items': [{
-                        'item': {
-                            'name': 'New Schema Song',
-                            'artists': [{'name': 'New Artist'}],
-                            'album': {'name': 'New Album'},
-                            'duration_ms': 200000,
-                        }
-                    }],
-                    'next': None,
-                    'total': 1,
+        new_schema_page = {
+            'items': [{
+                'item': {
+                    'name': 'New Schema Song',
+                    'artists': [{'name': 'New Artist'}],
+                    'album': {'name': 'New Album'},
+                    'duration_ms': 200000,
                 }
-            raise AssertionError(f'Unexpected URL: {url}')
-
-        with patch.object(playlist_ops, '_load_spotify_client_id', return_value='id'):
-            with patch.object(playlist_ops, 'get_spotify_user_token', return_value='token'):
-                with patch.object(playlist_ops, '_spotify_json_request', side_effect=fake_json_request):
-                    tracks = playlist_ops.fetch_spotify_playlist('https://open.spotify.com/playlist/abc123')
-
+            }],
+            'next': None,
+            'total': 1,
+        }
+        tracks = _fetch_playlist_pages([new_schema_page])
         self.assertEqual(len(tracks), 1)
         self.assertEqual(tracks[0].title, 'New Schema Song')
         self.assertEqual(tracks[0].artist, 'New Artist')

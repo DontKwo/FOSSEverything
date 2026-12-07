@@ -12,7 +12,14 @@ import re
 import uuid
 from dataclasses import dataclass, field, asdict
 from typing import Any
+import docx
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
+from docx.shared import Inches, Pt, RGBColor
 import pymupdf
+
+from app.core.theme import COLOR_BLACK, COLOR_WHITE
 
 logger = logging.getLogger(__name__)
 
@@ -363,21 +370,23 @@ def extract_keywords(text: str) -> set[str]:
 def analyze_ats_match(resume: MasterResume, job_description: str) -> dict[str, Any]:
     # Analyze keyword matching score against job description.
     job_words = extract_keywords(job_description)
+    entry_chunks: list[str] = []
+    for sec in resume.sections:
+        if not sec.enabled:
+            continue
+        for entry in sec.entries:
+            if not entry.enabled:
+                continue
+            enabled_bullets = " ".join(b.text for b in entry.bullets if b.enabled)
+            entry_chunks.append(
+                f"{entry.title} {entry.subtitle} {entry.coursework} {entry.skills_text} {enabled_bullets}"
+            )
     resume_text = " ".join(
         [
             resume.contact.name,
             resume.contact.title,
             resume.summary,
-            " ".join(
-                [
-                    f"{e.title} {e.subtitle} {e.coursework} {e.skills_text} "
-                    + " ".join([b.text for b in e.bullets if b.enabled])
-                    for s in resume.sections
-                    if s.enabled
-                    for e in s.entries
-                    if e.enabled
-                ]
-            ),
+            " ".join(entry_chunks),
         ]
     )
     resume_words = extract_keywords(resume_text)
@@ -402,18 +411,20 @@ def capture_profile_version(
         resume.profiles[profile_name] = {"history": []}
     profile_data = resume.profiles[profile_name]
     history = profile_data.setdefault("history", [])
+    entry_states: dict[str, bool] = {}
+    bullet_states: dict[str, bool] = {}
+    for sec in resume.sections:
+        for entry in sec.entries:
+            entry_states[entry.id] = entry.enabled
+            for bullet in entry.bullets:
+                bullet_states[bullet.id] = bullet.enabled
     snapshot = {
         "id": str(uuid.uuid4())[:8],
         "note": note,
         "summary": resume.summary_enabled,
         "sections": {s.id: s.enabled for s in resume.sections},
-        "entries": {e.id: e.enabled for s in resume.sections for e in s.entries},
-        "bullets": {
-            b.id: b.enabled
-            for s in resume.sections
-            for e in s.entries
-            for b in e.bullets
-        },
+        "entries": entry_states,
+        "bullets": bullet_states,
     }
     history.append(snapshot)
     return snapshot
@@ -438,16 +449,18 @@ def diff_profile_versions(
 
 def save_profile(resume: MasterResume, profile_name: str) -> None:
     # Save active profile toggle states into resume dictionary.
+    entry_states: dict[str, bool] = {}
+    bullet_states: dict[str, bool] = {}
+    for sec in resume.sections:
+        for entry in sec.entries:
+            entry_states[entry.id] = entry.enabled
+            for bullet in entry.bullets:
+                bullet_states[bullet.id] = bullet.enabled
     selection = {
         "summary": resume.summary_enabled,
         "sections": {s.id: s.enabled for s in resume.sections},
-        "entries": {e.id: e.enabled for s in resume.sections for e in s.entries},
-        "bullets": {
-            b.id: b.enabled
-            for s in resume.sections
-            for e in s.entries
-            for b in e.bullets
-        },
+        "entries": entry_states,
+        "bullets": bullet_states,
     }
     resume.profiles[profile_name] = selection
 
@@ -1085,12 +1098,6 @@ def apply_date_format(resume: MasterResume, date_format: str) -> MasterResume:
 
 def _build_docx(resume: MasterResume, body_pt: float) -> tuple[Any, float]:
     # Build the GNC-format Word document at body_pt and estimate its text height in points.
-    import docx
-    from docx.shared import Inches, Pt, RGBColor
-    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
-    from docx.oxml import parse_xml
-    from docx.oxml.ns import nsdecls
-
     ratio = body_pt / _DOCX_BASE_PT
     fonts = resolve_calibri_fonts()["instances"]
     doc = docx.Document()
@@ -1380,7 +1387,7 @@ def export_html(
     resume: MasterResume,
     theme: str = "gnc",
     layout: str = "single",
-    accent_color: str = "#000000",
+    accent_color: str = COLOR_BLACK,
     palette: str = "standard",
     font_scale: float = 1.0,
 ) -> str:
@@ -1413,10 +1420,10 @@ def export_html(
         "<html><head><meta charset='utf-8'>",
         "<title>" + (resume.contact.name or "Resume") + "</title>",
         "<style>",
-        "body { font-family: 'Calibri', 'Carlito', sans-serif; margin: 0; padding: 0.5in 0.75in; color: #000000; background: #ffffff; line-height: 1.25; font-size: 11pt; }",
+        f"body {{ font-family: 'Calibri', 'Carlito', sans-serif; margin: 0; padding: 0.5in 0.75in; color: {COLOR_BLACK}; background: {COLOR_WHITE}; line-height: 1.25; font-size: 11pt; }}",
         "h1 { text-align: center; font-size: 20pt; font-weight: bold; margin: 0 0 4pt 0; text-transform: uppercase; }",
         ".contact { text-align: center; font-size: 11pt; margin-bottom: 2pt; }",
-        ".sec-head { font-size: 11pt; font-weight: bold; text-transform: uppercase; border-bottom: 2pt solid #000000; margin-top: 14pt; margin-bottom: 6pt; padding-bottom: 2pt; }",
+        f".sec-head {{ font-size: 11pt; font-weight: bold; text-transform: uppercase; border-bottom: 2pt solid {COLOR_BLACK}; margin-top: 14pt; margin-bottom: 6pt; padding-bottom: 2pt; }}",
         ".entry-head { display: flex; justify-content: space-between; font-weight: bold; }",
         "ul { margin: 2pt 0 6pt 0; padding-left: 0.125in; list-style-type: disc; }",
         "li { margin-bottom: 2pt; }",

@@ -15,6 +15,7 @@ from typing import Any
 from playwright.sync_api import sync_playwright
 
 from app.web.api import WebApi
+from app.web.api.base import make_py_call_handler
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
@@ -51,16 +52,7 @@ def capture_all(out_dir: Path) -> None:
             browser = _launch_browser(pw)
             page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
 
-            def py_call_handler(name: str, args_json: str) -> str:
-                try:
-                    args = json.loads(args_json)
-                    method = getattr(api, name)
-                    res = method(*args)
-                    return json.dumps(res, default=str)
-                except Exception as exc:
-                    return json.dumps({"ok": False, "error": str(exc)})
-
-            page.expose_function("__py_call", py_call_handler)
+            page.expose_function("__py_call", make_py_call_handler(api))
             bridge_script = """
             window.pywebview = {
                 api: new Proxy({}, {

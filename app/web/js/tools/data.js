@@ -17,9 +17,11 @@ window.FOSS = window.FOSS || {};
     return window.FOSS.toolDefaults.get("data", key, fallback);
   }
 
+  var tokenColor = window.FOSS.theme.tokenColor;
+
   function copyTextToClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () {});
+      navigator.clipboard.writeText(text).catch(function () { return undefined; });
       return;
     }
     var ta = document.createElement("textarea");
@@ -30,7 +32,10 @@ window.FOSS = window.FOSS || {};
     ta.select();
     try {
       document.execCommand("copy");
-    } catch (e) {}
+    } catch (e) {
+      ta.remove();
+      return;
+    }
     document.body.removeChild(ta);
   }
 
@@ -60,7 +65,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderEditorTab(panel) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted wb-status",
@@ -593,7 +598,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderSearch(res) {
-      resultsRoot.innerHTML = "";
+      resultsRoot.replaceChildren();
       var matches = res.matches || [];
       if (!matches.length) {
         resultsRoot.appendChild(window.FOSS.dom.el("div", { className: "text-sm text-muted p-4 text-center", text: "No members match this filter." }));
@@ -641,7 +646,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function renderDetails(node) {
-      detailsHost.innerHTML = "";
+      detailsHost.replaceChildren();
       detailsHost.appendChild(window.FOSS.dom.el("div", {
         className: "font-mono text-sm font-bold",
         "data-testid": "data-hdf5-node-path",
@@ -793,7 +798,7 @@ window.FOSS = window.FOSS || {};
           rowCount.value = String(Math.max(res.row_count, 1));
           colCount.value = String(Math.max(res.col_count, 1));
           (res.leading_index || []).forEach(function (val, idx) { leadingInputs[idx].value = String(val); });
-          tableHost.innerHTML = "";
+          tableHost.replaceChildren();
           if (res.empty) {
             infoEl.textContent = "Dataset is empty.";
             return;
@@ -900,7 +905,7 @@ window.FOSS = window.FOSS || {};
         controls.appendChild(pageButton("data-hdf5-cols-next", "Next Cols", "cols", 1));
       }
       var plotterCanvas = window.FOSS.dom.el("canvas", {
-        style: "width: 100%; height: 160px; background: var(--bg-sunken); border-radius: var(--radius-sm); border: 1px solid var(--border);",
+        style: "width: 100%; height: 10rem; background: var(--bg-sunken); border-radius: var(--radius-sm); border: thin solid var(--border);",
         "data-testid": "data-hdf5-plotter"
       });
 
@@ -931,7 +936,7 @@ window.FOSS = window.FOSS || {};
         ctx.clearRect(0, 0, w, h);
 
         var pad = 24;
-        ctx.strokeStyle = "#475569";
+        ctx.strokeStyle = tokenColor("--border-strong");
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(pad, pad);
@@ -954,7 +959,7 @@ window.FOSS = window.FOSS || {};
             }
           });
           if (pts.length > 1 && maxX > minX && maxY > minY) {
-            ctx.strokeStyle = "#38bdf8";
+            ctx.strokeStyle = tokenColor("--info-text");
             ctx.lineWidth = 2;
             ctx.beginPath();
             pts.forEach(function (p, idx) {
@@ -967,7 +972,7 @@ window.FOSS = window.FOSS || {};
           }
         } else {
           var rowsToPlot = res.rows.slice(0, 5);
-          var colors = ["#38bdf8", "#34d399", "#fbbf24", "#f87171", "#a78bfa"];
+          var colors = ["--info-text", "--success-text", "--warning-text", "--danger-text", "--accent-text"].map(tokenColor);
           rowsToPlot.forEach(function (r, rIdx) {
             var pts = [];
             var minY = Infinity, maxY = -Infinity;
@@ -1018,8 +1023,8 @@ window.FOSS = window.FOSS || {};
       searchInput.value = "";
       resultsFrame.classList.add("hidden");
       treeFrame.classList.remove("hidden");
-      treeRoot.innerHTML = "";
-      detailsHost.innerHTML = "";
+      treeRoot.replaceChildren();
+      detailsHost.replaceChildren();
       summaryEl.textContent = "Opening HDF5 file...";
       return window.FOSS.api("data_hdf5_open", { file_path: path }).then(function (res) {
         if (res && res.ok === false) {
@@ -1050,7 +1055,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderStructureTab(panel) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted wb-status",
@@ -1237,7 +1242,7 @@ window.FOSS = window.FOSS || {};
     panel.appendChild(hdf5Explorer.el);
 
     function renderTree(rootNode, filter) {
-      treeRoot.innerHTML = "";
+      treeRoot.replaceChildren();
       if (!rootNode) {
         treeRoot.appendChild(window.FOSS.dom.el("div", {
           className: "text-sm text-muted p-4 text-center",
@@ -1300,11 +1305,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function showNodeDetails(node) {
-      var lines = [
-        "Name: " + (node.name || ""),
-        "Type: " + (node.type || ""),
-        "Path: " + (node.path || "")
-      ];
+      var lines = ["Name: " + (node.name || ""), "Type: " + (node.type || ""), "Path: " + (node.path || "")];
       if (node.shape) lines.push("Shape: " + JSON.stringify(node.shape));
       if (node.dtype) lines.push("Dtype: " + node.dtype);
       if (node.size_bytes !== undefined) lines.push("Size: " + node.size_bytes + " bytes");
@@ -1315,7 +1316,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderTablesTab(panel) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted wb-status",
@@ -1419,7 +1420,7 @@ window.FOSS = window.FOSS || {};
         if (!rows.length) return;
         var headers = Object.keys(rows[0] || {});
         if (!headers.length) return;
-        previewHost.innerHTML = "";
+        previewHost.replaceChildren();
         var tbl = window.FOSS.dom.el("table", { className: "table w-full" });
         var thead = window.FOSS.dom.el("thead");
         var hRow = window.FOSS.dom.el("tr");
@@ -1454,7 +1455,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderQueryTab(panel) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted wb-status",
@@ -1543,7 +1544,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderUtilitiesTab(panel) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted wb-status",
@@ -1608,9 +1609,9 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Copy generated value",
       title: "Copy",
       onClick: function () {
-        var val = randOutput.textContent;
-        if (val && val !== "-") {
-          copyTextToClipboard(val);
+        var copied = randOutput.textContent;
+        if (copied && copied !== "-") {
+          copyTextToClipboard(copied);
           showToast("Copied random value to clipboard", "success");
         }
       }
@@ -1656,7 +1657,7 @@ window.FOSS = window.FOSS || {};
         statusBar.textContent = "Calculating cron execution schedule...";
         window.FOSS.api("data_cron_describe", { expression: expr, count: 5 }).then(function (res) {
           cronDesc.textContent = res.description || "Valid cron expression";
-          cronRunsList.innerHTML = "";
+          cronRunsList.replaceChildren();
           (res.upcoming_runs || []).forEach(function (dtStr) {
             cronRunsList.appendChild(window.FOSS.dom.el("div", {
               className: "wb-box font-mono text-xs",

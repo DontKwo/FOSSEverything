@@ -99,7 +99,7 @@ window.FOSS = window.FOSS || {};
   function createResultHost() {
     var host = window.FOSS.dom.el("div", { className: "hidden", "data-testid": "media-result" });
     function show(path, titleText) {
-      host.innerHTML = "";
+      host.replaceChildren();
       window.FOSS.dom.append(host, window.FOSS.components.resultCard({
         testid: "media-result-card",
         title: titleText || "Export Complete",
@@ -111,8 +111,8 @@ window.FOSS = window.FOSS || {};
   }
 
   function accentColor(name, fallback) {
-    var val = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return val || fallback;
+    var propValue = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return propValue || fallback;
   }
 
   function loadMedia(path, onReady) {
@@ -235,7 +235,7 @@ window.FOSS = window.FOSS || {};
     ]);
 
     function updateMetaUI(info) {
-      detailsEl.innerHTML = "";
+      detailsEl.replaceChildren();
       if (!info) {
         detailsEl.textContent = "Open a file to inspect stream parameters.";
         return;
@@ -342,7 +342,7 @@ window.FOSS = window.FOSS || {};
 
   function buildTab(panel, statusText, buildSidebar) {
     var D = window.FOSS.dom;
-    panel.innerHTML = "";
+    panel.replaceChildren();
     var statusBar = D.el("div", { className: "text-xs text-muted", "data-testid": "media-status", text: statusText });
     var resHost = createResultHost();
     var stage = createPlayerStage(function (tabId) { window.FOSS.router.open(TOOL_ID, tabId); });
@@ -868,7 +868,7 @@ window.FOSS = window.FOSS || {};
   // TAB 4: Multi-Clip Joiner (Timeline)
   function renderTimeline(panel) {
     var D = window.FOSS.dom;
-    panel.innerHTML = "";
+    panel.replaceChildren();
     state.stage = null;
     var statusBar = D.el("div", { className: "text-xs text-muted", "data-testid": "media-status", text: "Assemble multiple clips into a continuous movie." });
     var resHost = createResultHost();
@@ -877,14 +877,14 @@ window.FOSS = window.FOSS || {};
     var clipsListEl = D.el("div", { className: "flex-col gap-2 media-timeline-list", "data-testid": "media-timeline-list" });
 
     function moveClip(idx, delta) {
-      var tmp = clipsQueue[idx + delta];
+      var swappedClip = clipsQueue[idx + delta];
       clipsQueue[idx + delta] = clipsQueue[idx];
-      clipsQueue[idx] = tmp;
+      clipsQueue[idx] = swappedClip;
       renderClipsList();
     }
 
     function renderClipsList() {
-      clipsListEl.innerHTML = "";
+      clipsListEl.replaceChildren();
       if (clipsQueue.length === 0) {
         clipsListEl.appendChild(D.el("div", { className: "text-sm text-muted p-4 text-center font-mono", text: "No clips added yet. Add video files to assemble." }));
         return;

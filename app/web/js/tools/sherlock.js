@@ -29,7 +29,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderSearchTab(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.className = "tab-panel stack p-4 grow";
     panel.setAttribute("data-testid", "sherlock-page");
 
@@ -160,7 +160,7 @@ window.FOSS = window.FOSS || {};
     ];
 
     function updatePills() {
-      filterPills.innerHTML = "";
+      filterPills.replaceChildren();
       pillDefinitions.forEach(function (pill) {
         var isActive = currentFilterStatus === pill.id;
         var btn = window.FOSS.dom.el("button", {
@@ -222,12 +222,12 @@ window.FOSS = window.FOSS || {};
       "data-testid": "sherlock-citation"
     }, [
       window.FOSS.dom.el("span", {
-        text: "Powered by Sherlock Project (MIT License, https://github.com/sherlock-project/sherlock)"
+        text: "Powered by Sherlock Project (MIT License, https://github.com/sherlock-project/sherlock)" // noqa: 26
       })
     ]);
 
     function updateSummaryCards(total, found, available, errors) {
-      summaryRow.innerHTML = "";
+      summaryRow.replaceChildren();
       var statItems = [
         { label: "Total Checked", val: total, color: "text-primary" },
         { label: "Found Accounts", val: found, color: "text-success font-semibold" },
@@ -257,7 +257,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderResultRows(rows) {
-      tableHost.innerHTML = "";
+      tableHost.replaceChildren();
       if (rows.length === 0) {
         tableHost.appendChild(window.FOSS.dom.el("div", {
           className: "p-lg text-center text-muted text-sm",
@@ -467,7 +467,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderSitesTab(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.className = "tab-panel stack p-4 grow";
     panel.setAttribute("data-testid", "sherlock-sites-page");
 
@@ -538,7 +538,7 @@ window.FOSS = window.FOSS || {};
     searchInput.addEventListener("input", applySitesFilter);
 
     function renderSitesTable(sites) {
-      tableHost.innerHTML = "";
+      tableHost.replaceChildren();
       if (sites.length === 0) {
         tableHost.appendChild(window.FOSS.dom.el("div", {
           className: "p-lg text-center text-muted text-sm",

@@ -5,7 +5,7 @@ window.FOSS = window.FOSS || {};
   var pendingPaths = [];
 
   function renderMain(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "renamer-page");
 
     var currentFiles = [];
@@ -57,7 +57,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResultCard(titleText, summaryPath) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "renamer-result-card",
         title: titleText,
@@ -123,9 +123,9 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Add Renaming Step",
       title: "Add Renaming Step",
       onChange: function () {
-        var val = addStepSelect.value;
-        if (!val) return;
-        currentSteps.push(createDefaultStep(val));
+        var stepType = addStepSelect.value;
+        if (!stepType) return;
+        currentSteps.push(createDefaultStep(stepType));
         addStepSelect.value = "";
         renderSteps();
         schedulePreviewUpdate();
@@ -150,9 +150,9 @@ window.FOSS = window.FOSS || {};
       title: "Load Starter or Saved Recipe",
       style: "width: 10rem;",
       onChange: function () {
-        var val = recipeSelect.value;
-        if (!val) return;
-        applyRecipe(val);
+        var recipeId = recipeSelect.value;
+        if (!recipeId) return;
+        applyRecipe(recipeId);
       }
     }, [
       window.FOSS.dom.el("option", { value: "", text: "Recipes..." })
@@ -178,7 +178,7 @@ window.FOSS = window.FOSS || {};
         var user = res.user_recipes || [];
         availableRecipes = starter.concat(user);
 
-        recipeSelect.innerHTML = "";
+        recipeSelect.replaceChildren();
         recipeSelect.appendChild(window.FOSS.dom.el("option", { value: "", text: "Recipes..." }));
 
         if (starter.length > 0) {
@@ -227,7 +227,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderSteps() {
-      stepsHost.innerHTML = "";
+      stepsHost.replaceChildren();
       if (currentSteps.length === 0) {
         stepsHost.appendChild(window.FOSS.dom.el("div", {
           className: "text-muted text-sm p-4 text-center font-mono",
@@ -269,7 +269,7 @@ window.FOSS = window.FOSS || {};
               renderSteps();
               schedulePreviewUpdate();
             }
-          } catch (err) {}
+          } catch (err) { return; }
         };
 
         // Top bar: badge, up, down, enable switch, remove
@@ -298,9 +298,9 @@ window.FOSS = window.FOSS || {};
           type: "button",
           onClick: function () {
             if (index > 0) {
-              var temp = currentSteps[index - 1];
+              var swappedStep = currentSteps[index - 1];
               currentSteps[index - 1] = currentSteps[index];
-              currentSteps[index] = temp;
+              currentSteps[index] = swappedStep;
               renderSteps();
               schedulePreviewUpdate();
             }
@@ -316,9 +316,9 @@ window.FOSS = window.FOSS || {};
           type: "button",
           onClick: function () {
             if (index < currentSteps.length - 1) {
-              var temp = currentSteps[index + 1];
+              var swappedStep = currentSteps[index + 1];
               currentSteps[index + 1] = currentSteps[index];
-              currentSteps[index] = temp;
+              currentSteps[index] = swappedStep;
               renderSteps();
               schedulePreviewUpdate();
             }
@@ -988,7 +988,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderPreviewTable() {
-      tableHost.innerHTML = "";
+      tableHost.replaceChildren();
       if (currentFiles.length === 0) {
         var emptyPrompt = window.FOSS.dom.el("div", {
           className: "text-muted text-sm p-6 text-center font-mono flex-col gap-2",

@@ -2,13 +2,7 @@
 window.FOSS = window.FOSS || {};
 
 (function () {
-  function formatBytes(bytes) {
-    if (!bytes || bytes <= 0) return "0 B";
-    var k = 1024;
-    var sizes = ["B", "KB", "MB", "GB"];
-    var i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-  }
+  var formatBytes = window.FOSS.dom.formatBytes;
 
   var pendingPaths = [];
 
@@ -61,7 +55,7 @@ window.FOSS = window.FOSS || {};
 
   // Unified Single File & Batch Queue Converter
   function renderUnified(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "converter-page");
 
     var currentFile = "";
@@ -120,7 +114,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "converter-result-card",
         title: titleText || "Conversion Complete",
@@ -220,7 +214,7 @@ window.FOSS = window.FOSS || {};
     var contextualOptionsContainer = window.FOSS.dom.el("div", { className: "flex-col gap-2" });
 
     function updateContextualOptions() {
-      contextualOptionsContainer.innerHTML = "";
+      contextualOptionsContainer.replaceChildren();
       var fmt = (targetSelect.value || "").toUpperCase();
       if (["JPEG", "JPG", "WEBP"].indexOf(fmt) >= 0) {
         contextualOptionsContainer.appendChild(qualitySlider.el);
@@ -353,7 +347,7 @@ window.FOSS = window.FOSS || {};
           if (union.indexOf(t) === -1) union.push(t);
         });
       });
-      targetAllSelect.innerHTML = "";
+      targetAllSelect.replaceChildren();
       targetAllSelect.appendChild(window.FOSS.dom.el("option", { value: "", text: "Apply Target to All..." }));
       union.sort().forEach(function (t) {
         targetAllSelect.appendChild(window.FOSS.dom.el("option", { value: t, text: t }));
@@ -491,7 +485,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function renderQueueTable() {
-      tableHost.innerHTML = "";
+      tableHost.replaceChildren();
       var famFilter = familyFilterSelect.value;
       var visibleItems = queueItems.filter(function (it) {
         if (famFilter === "all") return true;
@@ -700,7 +694,7 @@ window.FOSS = window.FOSS || {};
         currentFamily = res.family || "File";
         familyBadge.textContent = currentFamily;
         availableTargetsList = res.targets || [];
-        targetSelect.innerHTML = "";
+        targetSelect.replaceChildren();
         availableTargetsList.forEach(function (t) {
           targetSelect.appendChild(window.FOSS.dom.el("option", { value: t, text: t }));
         });

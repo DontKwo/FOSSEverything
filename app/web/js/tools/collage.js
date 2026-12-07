@@ -20,7 +20,7 @@ window.FOSS = window.FOSS || {};
   });
 
   function renderMain(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "tool-page-collage");
     var toolDefaults = window.FOSS.toolDefaults.all("collage");
     var defaultColumns = Math.min(5, Math.max(1, parseInt(toolDefaults.columns, 10) || 2));
@@ -72,7 +72,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "collage-result-card",
         title: titleText || "Collage Saved",
@@ -107,17 +107,17 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Canvas preset size",
       title: "Canvas preset size",
       onChange: function () {
-        var val = presetCanvasSelect.value;
-        if (val === "1080x1080") {
+        var presetKey = presetCanvasSelect.value;
+        if (presetKey === "1080x1080") {
           canvasWInput.value = 1080;
           canvasHInput.value = 1080;
-        } else if (val === "1920x1080") {
+        } else if (presetKey === "1920x1080") {
           canvasWInput.value = 1920;
           canvasHInput.value = 1080;
-        } else if (val === "1080x1350") {
+        } else if (presetKey === "1080x1350") {
           canvasWInput.value = 1080;
           canvasHInput.value = 1350;
-        } else if (val === "2000x2000") {
+        } else if (presetKey === "2000x2000") {
           canvasWInput.value = 2000;
           canvasHInput.value = 2000;
         }
@@ -354,7 +354,7 @@ window.FOSS = window.FOSS || {};
       className: "collage-preview-display p-4 min-h-48",
       "data-testid": "collage-preview-display"
     });
-    gridPreviewContainer.innerHTML = '<div class="text-sm text-center">No collage preview yet. Add images to generate preview.</div>';
+    gridPreviewContainer.replaceChildren(window.FOSS.dom.el("div", { className: "text-sm text-center", text: "No collage preview yet. Add images to generate preview." }));
 
     stageWrapper.appendChild(freeformCanvas);
     stageWrapper.appendChild(gridPreviewContainer);
@@ -486,8 +486,8 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Layer opacity percentage",
       title: "Layer opacity percentage",
       onInput: function() {
-        var val = Math.min(100, Math.max(0, parseInt(inspOpacityNumber.value, 10) || 0));
-        inspOpacityInput.value = val;
+        var opacityPct = Math.min(100, Math.max(0, parseInt(inspOpacityNumber.value, 10) || 0));
+        inspOpacityInput.value = opacityPct;
         updateSelectedFromInspector();
       }
     });
@@ -499,10 +499,10 @@ window.FOSS = window.FOSS || {};
       type: "button",
       text: "Center on Canvas",
       onClick: function () {
-        var l = getSelectedLayer();
-        if (!l) return;
-        l.x = Math.round((canvasWidth - l.width) / 2);
-        l.y = Math.round((canvasHeight - l.height) / 2);
+        var selectedLayer = getSelectedLayer();
+        if (!selectedLayer) return;
+        selectedLayer.x = Math.round((canvasWidth - selectedLayer.width) / 2);
+        selectedLayer.y = Math.round((canvasHeight - selectedLayer.height) / 2);
         syncInspectorFromSelected();
         renderCanvas();
       }
@@ -515,13 +515,13 @@ window.FOSS = window.FOSS || {};
       type: "button",
       text: "Fit to Canvas",
       onClick: function () {
-        var l = getSelectedLayer();
-        if (!l) return;
-        var scale = Math.min(canvasWidth / l.width, canvasHeight / l.height);
-        l.width = Math.round(l.width * scale);
-        l.height = Math.round(l.height * scale);
-        l.x = Math.round((canvasWidth - l.width) / 2);
-        l.y = Math.round((canvasHeight - l.height) / 2);
+        var selectedLayer = getSelectedLayer();
+        if (!selectedLayer) return;
+        var scale = Math.min(canvasWidth / selectedLayer.width, canvasHeight / selectedLayer.height);
+        selectedLayer.width = Math.round(selectedLayer.width * scale);
+        selectedLayer.height = Math.round(selectedLayer.height * scale);
+        selectedLayer.x = Math.round((canvasWidth - selectedLayer.width) / 2);
+        selectedLayer.y = Math.round((canvasHeight - selectedLayer.height) / 2);
         syncInspectorFromSelected();
         renderCanvas();
       }
@@ -561,10 +561,10 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Preset layout",
       title: "Preset layout",
       onChange: function () {
-        var val = presetSelect.value;
-        if (val === "2col-side" || val === "2x2-quad" || val === "2x1-wide") colsSelect.value = "2";
-        else if (val === "3col-trip" || val === "3x3-insta") colsSelect.value = "3";
-        else if (val === "1col-story") colsSelect.value = "1";
+        var presetKey = presetSelect.value;
+        if (presetKey === "2col-side" || presetKey === "2x2-quad" || presetKey === "2x1-wide") colsSelect.value = "2";
+        else if (presetKey === "3col-trip" || presetKey === "3x3-insta") colsSelect.value = "3";
+        else if (presetKey === "1col-story") colsSelect.value = "1";
         updateGridPreview();
       }
     }, [
@@ -867,9 +867,9 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderLayerList() {
-      layersList.innerHTML = "";
+      layersList.replaceChildren();
       if (!layers.length) {
-        layersList.innerHTML = '<div class="text-xs text-muted p-2">No images added. Click Add Images to select photos.</div>';
+        layersList.replaceChildren(window.FOSS.dom.el("div", { className: "text-xs text-muted p-2", text: "No images added. Click Add Images to select photos." }));
         return;
       }
       // Top layers rendered at top of list (Photoshop style)
@@ -1043,22 +1043,22 @@ window.FOSS = window.FOSS || {};
           });
 
           opacitySlider.addEventListener("input", function () {
-            var val = parseInt(opacitySlider.value, 10);
-            layer.opacity = val / 100.0;
-            opacityNumInput.value = val;
+            var opacityPct = parseInt(opacitySlider.value, 10);
+            layer.opacity = opacityPct / 100.0;
+            opacityNumInput.value = opacityPct;
             if (selectedLayerId === layer.id && inspOpacityInput) {
-              inspOpacityInput.value = val;
-              inspOpacityNumber.value = val;
+              inspOpacityInput.value = opacityPct;
+              inspOpacityNumber.value = opacityPct;
             }
             renderCanvas();
           });
           opacityNumInput.addEventListener("input", function () {
-            var val = Math.min(100, Math.max(0, parseInt(opacityNumInput.value, 10) || 0));
-            opacitySlider.value = val;
-            layer.opacity = val / 100.0;
+            var opacityPct = Math.min(100, Math.max(0, parseInt(opacityNumInput.value, 10) || 0));
+            opacitySlider.value = opacityPct;
+            layer.opacity = opacityPct / 100.0;
             if (selectedLayerId === layer.id && inspOpacityInput) {
-              inspOpacityInput.value = val;
-              inspOpacityNumber.value = val;
+              inspOpacityInput.value = opacityPct;
+              inspOpacityNumber.value = opacityPct;
             }
             renderCanvas();
           });
@@ -1089,8 +1089,8 @@ window.FOSS = window.FOSS || {};
     }
 
     function syncInspectorFromSelected() {
-      var l = getSelectedLayer();
-      if (!l) {
+      var selectedLayer = getSelectedLayer();
+      if (!selectedLayer) {
         inspXInput.value = 0;
         inspYInput.value = 0;
         inspWInput.value = 0;
@@ -1100,24 +1100,24 @@ window.FOSS = window.FOSS || {};
         inspOpacityNumber.value = 100;
         return;
       }
-      inspXInput.value = l.x;
-      inspYInput.value = l.y;
-      inspWInput.value = l.width;
-      inspHInput.value = l.height;
-      inspRotInput.value = l.rotation_deg;
-      inspOpacityInput.value = Math.round(l.opacity * 100);
-      inspOpacityNumber.value = Math.round(l.opacity * 100);
+      inspXInput.value = selectedLayer.x;
+      inspYInput.value = selectedLayer.y;
+      inspWInput.value = selectedLayer.width;
+      inspHInput.value = selectedLayer.height;
+      inspRotInput.value = selectedLayer.rotation_deg;
+      inspOpacityInput.value = Math.round(selectedLayer.opacity * 100);
+      inspOpacityNumber.value = Math.round(selectedLayer.opacity * 100);
     }
 
     function updateSelectedFromInspector() {
-      var l = getSelectedLayer();
-      if (!l) return;
-      l.x = parseInt(inspXInput.value, 10) || 0;
-      l.y = parseInt(inspYInput.value, 10) || 0;
-      l.width = Math.max(1, parseInt(inspWInput.value, 10) || 1);
-      l.height = Math.max(1, parseInt(inspHInput.value, 10) || 1);
-      l.rotation_deg = parseFloat(inspRotInput.value) || 0;
-      l.opacity = (parseInt(inspOpacityInput.value, 10) || 0) / 100.0;
+      var selectedLayer = getSelectedLayer();
+      if (!selectedLayer) return;
+      selectedLayer.x = parseInt(inspXInput.value, 10) || 0;
+      selectedLayer.y = parseInt(inspYInput.value, 10) || 0;
+      selectedLayer.width = Math.max(1, parseInt(inspWInput.value, 10) || 1);
+      selectedLayer.height = Math.max(1, parseInt(inspHInput.value, 10) || 1);
+      selectedLayer.rotation_deg = parseFloat(inspRotInput.value) || 0;
+      selectedLayer.opacity = (parseInt(inspOpacityInput.value, 10) || 0) / 100.0;
       renderCanvas();
     }
 
@@ -1147,11 +1147,11 @@ window.FOSS = window.FOSS || {};
     }
 
     function duplicateSelectedLayer() {
-      var l = getSelectedLayer();
-      if (!l) return;
-      var dup = JSON.parse(JSON.stringify(l));
+      var selectedLayer = getSelectedLayer();
+      if (!selectedLayer) return;
+      var dup = JSON.parse(JSON.stringify(selectedLayer));
       dup.id = "l_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
-      dup.name = l.name + " (Copy)";
+      dup.name = selectedLayer.name + " (Copy)";
       dup.x += 30;
       dup.y += 30;
       layers.push(dup);
@@ -1162,9 +1162,9 @@ window.FOSS = window.FOSS || {};
     }
 
     function deleteSelectedLayer() {
-      var l = getSelectedLayer();
-      if (!l) return;
-      var idx = layers.indexOf(l);
+      var selectedLayer = getSelectedLayer();
+      if (!selectedLayer) return;
+      var idx = layers.indexOf(selectedLayer);
       if (idx !== -1) {
         layers.splice(idx, 1);
         selectedLayerId = layers.length ? layers[layers.length - 1].id : null;
@@ -1215,22 +1215,22 @@ window.FOSS = window.FOSS || {};
 
       // Draw layers bottom-to-top
       for (var i = 0; i < layers.length; i++) {
-        var l = layers[i];
-        if (!l.visible) continue;
-        var bmp = loadedBitmaps[l.source_path];
+        var drawLayer = layers[i];
+        if (!drawLayer.visible) continue;
+        var bmp = loadedBitmaps[drawLayer.source_path];
         if (!bmp) continue;
 
         ctx2d.save();
-        ctx2d.globalAlpha = Math.max(0, Math.min(1, l.opacity));
+        ctx2d.globalAlpha = Math.max(0, Math.min(1, drawLayer.opacity));
 
         // Translation to center of layer for rotation
-        var cx = l.x + l.width / 2;
-        var cy = l.y + l.height / 2;
+        var cx = drawLayer.x + drawLayer.width / 2;
+        var cy = drawLayer.y + drawLayer.height / 2;
         ctx2d.translate(cx, cy);
-        if (l.rotation_deg) {
-          ctx2d.rotate((l.rotation_deg * Math.PI) / 180);
+        if (drawLayer.rotation_deg) {
+          ctx2d.rotate((drawLayer.rotation_deg * Math.PI) / 180);
         }
-        ctx2d.drawImage(bmp, -l.width / 2, -l.height / 2, l.width, l.height);
+        ctx2d.drawImage(bmp, -drawLayer.width / 2, -drawLayer.height / 2, drawLayer.width, drawLayer.height);
         ctx2d.restore();
       }
 
@@ -1253,21 +1253,17 @@ window.FOSS = window.FOSS || {};
       var hw = layer.width / 2;
       var hh = layer.height / 2;
 
-      ctx2d.strokeStyle = "#3b82f6";
+      ctx2d.strokeStyle = window.FOSS.theme.COLORS.selection;
       ctx2d.lineWidth = 2;
       ctx2d.strokeRect(-hw, -hh, layer.width, layer.height);
 
       // Draw 8 resize handles
       var handleSize = 8;
-      ctx2d.fillStyle = "#ffffff";
-      ctx2d.strokeStyle = "#3b82f6";
+      ctx2d.fillStyle = window.FOSS.theme.COLORS.white;
+      ctx2d.strokeStyle = window.FOSS.theme.COLORS.selection;
       ctx2d.lineWidth = 1.5;
 
-      var pts = [
-        [-hw, -hh], [0, -hh], [hw, -hh],
-        [hw, 0], [hw, hh], [0, hh],
-        [-hw, hh], [-hw, 0]
-      ];
+      var pts = [[-hw, -hh], [0, -hh], [hw, -hh], [hw, 0], [hw, hh], [0, hh], [-hw, hh], [-hw, 0]];
       pts.forEach(function (pt) {
         ctx2d.fillRect(pt[0] - handleSize / 2, pt[1] - handleSize / 2, handleSize, handleSize);
         ctx2d.strokeRect(pt[0] - handleSize / 2, pt[1] - handleSize / 2, handleSize, handleSize);
@@ -1320,10 +1316,10 @@ window.FOSS = window.FOSS || {};
       // Hit-test layers top-to-bottom
       var hitLayer = null;
       for (var i = layers.length - 1; i >= 0; i--) {
-        var l = layers[i];
-        if (!l.visible) continue;
-        if (pointInLayer(l, mx, my)) {
-          hitLayer = l;
+        var hitCandidate = layers[i];
+        if (!hitCandidate.visible) continue;
+        if (pointInLayer(hitCandidate, mx, my)) {
+          hitLayer = hitCandidate;
           break;
         }
       }
@@ -1426,11 +1422,7 @@ window.FOSS = window.FOSS || {};
         return "rotate";
       }
 
-      var handles = [
-        [-hw, -hh], [0, -hh], [hw, -hh],
-        [hw, 0], [hw, hh], [0, hh],
-        [-hw, hh], [-hw, 0]
-      ];
+      var handles = [[-hw, -hh], [0, -hh], [hw, -hh], [hw, 0], [hw, hh], [0, hh], [-hw, hh], [-hw, 0]];
       for (var i = 0; i < handles.length; i++) {
         if (Math.abs(lx - handles[i][0]) <= threshold && Math.abs(ly - handles[i][1]) <= threshold) {
           return i;
@@ -1470,7 +1462,7 @@ window.FOSS = window.FOSS || {};
     function updateGridPreview() {
       var imagePaths = layers.map(function (l) { return l.source_path; });
       if (!imagePaths.length) {
-        gridPreviewContainer.innerHTML = '<div class="text-sm text-center text-muted">No collage preview yet. Add images to generate preview.</div>';
+        gridPreviewContainer.replaceChildren(window.FOSS.dom.el("div", { className: "text-sm text-center text-muted", text: "No collage preview yet. Add images to generate preview." }));
         return;
       }
       statusBar.textContent = "Rendering grid preview...";
@@ -1486,7 +1478,7 @@ window.FOSS = window.FOSS || {};
         watermark_text: watermarkInput.value.trim() || undefined
       }).then(function (res) {
         if (res && res.data_url) {
-          gridPreviewContainer.innerHTML = "";
+          gridPreviewContainer.replaceChildren();
           var img = window.FOSS.dom.el("img", {
             src: res.data_url,
             alt: "Collage preview",
@@ -1660,7 +1652,7 @@ window.FOSS = window.FOSS || {};
     workbench: true,
     defaults: [
       { key: "transparent_bg", label: "Transparent background by default", type: "toggle", default: false },
-      { key: "bg_color", label: "Default background color", type: "color", default: "#ffffff" },
+      { key: "bg_color", label: "Default background color", type: "color", default: window.FOSS.theme.COLORS.white },
       { key: "columns", label: "Default grid columns", type: "number", min: 1, max: 5, step: 1, default: 2 },
       { key: "padding", label: "Default cell padding", type: "number", min: 0, max: 60, step: 1, default: 12 },
       { key: "preset", label: "Default grid preset", type: "select", options: [

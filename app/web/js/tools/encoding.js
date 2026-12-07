@@ -30,11 +30,7 @@ window.FOSS = window.FOSS || {};
     return window.FOSS.toolDefaults.get("encoding", key, fallback);
   }
 
-  function showToast(msg, kind) {
-    if (window.FOSS && window.FOSS.toast && typeof window.FOSS.toast.show === "function") {
-      window.FOSS.toast.show(msg, kind);
-    }
-  }
+  var showToast = window.FOSS.dom.toast;
 
   // Client-side cipher helpers for supplementary schemes
   var MORSE_TABLE = {
@@ -88,7 +84,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderTextTab(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted wb-status",
@@ -333,7 +329,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderFileTab(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted wb-status",
@@ -417,7 +413,7 @@ window.FOSS = window.FOSS || {};
           statusBar.textContent = "Encoding file with " + s + "...";
           window.FOSS.api(apiMethod, params).then(function (res) {
             if (res && res.ok) {
-              resultHost.innerHTML = "";
+              resultHost.replaceChildren();
               var card = window.FOSS.components.resultCard({
                 testid: "encoding-file-result",
                 title: "File Encoded Successfully",
@@ -474,7 +470,7 @@ window.FOSS = window.FOSS || {};
           statusBar.textContent = "Decoding file to " + outPath + "...";
           window.FOSS.api(apiMethod, params).then(function (res) {
             if (res && res.ok) {
-              resultHost.innerHTML = "";
+              resultHost.replaceChildren();
               var card = window.FOSS.components.resultCard({
                 testid: "encoding-file-result",
                 title: "File Decoded Successfully",

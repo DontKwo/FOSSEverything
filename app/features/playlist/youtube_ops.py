@@ -8,6 +8,11 @@ from typing import Any, Callable
 
 from app.features.playlist.ops import PlaylistTrack
 from app.system.settings import calc_settings_dir, get_setting
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
+from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 
 YOUTUBE_SCOPES = ["https://www.googleapis.com/auth/youtube"]
 
@@ -106,9 +111,6 @@ def get_youtube_credentials(interactive: bool) -> Any | None:
     If `interactive` is True and no valid cached token exists, opens a browser for the
     Google OAuth consent flow. If False, returns None instead of prompting.
     """
-    from google.auth.transport.requests import Request
-    from google.oauth2.credentials import Credentials
-
     cache_path = _youtube_token_cache_path()
     creds = None
     if os.path.exists(cache_path):
@@ -133,8 +135,6 @@ def get_youtube_credentials(interactive: bool) -> Any | None:
 
     if not interactive:
         return None
-
-    from google_auth_oauthlib.flow import InstalledAppFlow
 
     client_config = _load_youtube_client_config()
     if client_config is None:
@@ -179,8 +179,6 @@ def has_youtube_login() -> bool:
 
 
 def _build_youtube_client() -> Any:
-    from googleapiclient.discovery import build
-
     creds = get_youtube_credentials(interactive=False)
     if creds is None:
         raise RuntimeError("YouTube login is required. Click 'Log in with YouTube' first.")
@@ -188,8 +186,6 @@ def _build_youtube_client() -> Any:
 
 
 def _search_youtube_video_id(youtube: Any, query: str) -> str | None:
-    from googleapiclient.errors import HttpError
-
     try:
         response = youtube.search().list(
             part="id", q=query, type="video", maxResults=1, videoCategoryId="10"

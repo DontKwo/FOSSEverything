@@ -128,9 +128,10 @@ window.FOSS = window.FOSS || {};
   }
 
   function el(name, size) {
-    var wrapper = document.createElement("span");
-    wrapper.innerHTML = svg(name, size);
-    return wrapper.firstElementChild;
+    var s = String(size || 18);
+    var svgEl = window.FOSS.dom.svg("svg", { viewBox: "0 0 24 24", width: s, height: s, fill: "currentColor", "aria-hidden": "true" });
+    window.FOSS.dom.svg("path", { d: resolvePath(name) }, svgEl);
+    return svgEl;
   }
 
   window.FOSS.icons = {
