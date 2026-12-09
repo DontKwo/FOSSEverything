@@ -98,6 +98,7 @@ jobs:
       - name: Build Executable and Windows Setup
         run: |
           uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
+          .\dist\FOSSEverything\FOSSEverything.exe --verify-api
           .\dist\FOSSEverything\FOSSEverything.exe --self-test
           uv run python scripts/build_installer.py --skip-exe --version=${{ needs.lint-and-test.outputs.version }}
           mkdir -Force release-assets | Out-Null
@@ -282,6 +283,7 @@ jobs:
       - name: Build macOS App and DMG
         run: |
           uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
+          ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --verify-api
           ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --self-test
           mkdir -p release-assets
           hdiutil create -volname "FOSSEverything" -srcfolder dist/FOSSEverything.app -ov -format UDZO release-assets/FOSSEverything-macOS.dmg
@@ -323,7 +325,8 @@ jobs:
       - name: Build Linux Package and Self-Test
         run: |
           uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
-          xvfb-run -a ./dist/FOSSEverything/FOSSEverything --self-test || ./dist/FOSSEverything/FOSSEverything --configure --theme=dark --ui-scale=1.0
+          ./dist/FOSSEverything/FOSSEverything --verify-api
+          WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a ./dist/FOSSEverything/FOSSEverything --self-test
           mkdir -p release-assets stage/FOSSEverything
           cp -r dist/FOSSEverything/* stage/FOSSEverything/
           cp installer/install-linux.sh stage/install.sh

@@ -130,7 +130,9 @@ def _write_app_version(version: str | None) -> None:
 
 
 def build(onefile: bool = False, skip_tests: bool = False, version: str | None = None) -> None:
-    _write_app_version(version)
+    resolved_ver = _resolve_build_version(version)
+    app_version_path, win_version_file = _write_version_artifacts(resolved_ver)
+    _write_app_version(resolved_ver)
     print("=" * 60)  # noqa: 25 (CLI status output, not debug)
     print(f"   FOSSEverything v{resolved_ver} - Standalone Executable Builder")  # noqa: 25 (CLI status output, not debug)
     print("=" * 60)  # noqa: 25 (CLI status output, not debug)
@@ -179,6 +181,7 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
     web_dir = os.path.join(ROOT_DIR, "app", "web")
     if os.path.exists(web_dir):
         cmd.extend(["--add-data", f"{web_dir}{os.pathsep}app/web"])
+    cmd.extend(["--add-data", f"{app_version_path}{os.pathsep}."])
     import webview  # noqa: 13 (resolved after CLI flags are parsed)
     wv_lib = os.path.join(os.path.dirname(webview.__file__), "lib")
     if os.path.exists(wv_lib):

@@ -12,6 +12,7 @@ from typing import Any
 import cv2
 import numpy as np
 from PIL import Image
+import pymupdf
 
 from app.core.output_naming import resolve_batch_output_path
 from app.system.jobs import get_current_job_ctx
@@ -572,19 +573,39 @@ def vectorize_image(path: str, options: dict[str, Any] | None = None) -> dict[st
     }
 
 
-def _wrap_eps_header(ps_bytes: bytes, width: int, height: int) -> bytes:
-    """Ensure PostScript bytes carry a valid EPSF-3.0 header and BoundingBox."""
-    text = ps_bytes.decode("latin-1", errors="replace")
-    if text.startswith("%!PS-Adobe-3.0 EPSF-3.0"):
-        return ps_bytes
-    lines = text.splitlines()
-    if lines and lines[0].startswith("%!PS"):
-        lines[0] = "%!PS-Adobe-3.0 EPSF-3.0"
-    else:
-        lines.insert(0, "%!PS-Adobe-3.0 EPSF-3.0")
-    if not any(ln.startswith("%%BoundingBox:") for ln in lines[:12]):
-        lines.insert(1, f"%%BoundingBox: 0 0 {max(1, int(width))} {max(1, int(height))}")
-    return "\n".join(lines).encode("latin-1", errors="replace")
+def _export_eps_bytes(
+    svg_text: str,
+    width: int,
+    height: int,
+    contours_scaled: list[list[tuple[float, float]]] | None = None,
+) -> bytes:
+    """Serialize vector geometry into a portable EPSF-3.0 document without system Cairo."""
+    w = max(1, int(width))
+    h = max(1, int(height))
+    lines = [
+        "%!PS-Adobe-3.0 EPSF-3.0",
+        f"%%BoundingBox: 0 0 {w} {h}",
+        "%%EndComments",
+        "0 setgray",
+        "1 setlinewidth",
+    ]
+    polys = list(contours_scaled or [])
+    if not polys:
+        coords = re.findall(r"(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)", svg_text)
+        if coords:
+            polys = [[(float(x), float(y)) for x, y in coords]]
+    for poly in polys:
+        if len(poly) < 2:
+            continue
+        lines.append("newpath")
+        x0, y0 = poly[0]
+        lines.append(f"{x0:.4f} {h - y0:.4f} moveto")
+        for px, py in poly[1:]:
+            lines.append(f"{px:.4f} {h - py:.4f} lineto")
+        lines.append("closepath stroke")
+    lines.append("showpage")
+    lines.append("%%EOF")
+    return ("\n".join(lines) + "\n").encode("latin-1", errors="replace")
 
 
 def _export_dxf(contours_scaled: list[list[tuple[float, float]]], output_path: str) -> None:
@@ -639,18 +660,16 @@ def export_vector(
             _export_dxf([pts] if pts else [], str(out))
         return str(out)
 
-    import cairosvg  # noqa: 13 (heavy native Cairo vector exporter loaded on demand)
-
     svg_bytes = svg_text.encode("utf-8")
     if target_fmt in ("PDF", "AI"):
         # Modern Adobe Illustrator (.ai) files use a PDF-compatible vector stream
-        pdf_bytes = cairosvg.svg2pdf(bytestring=svg_bytes)
+        with pymupdf.open(stream=svg_bytes, filetype="svg") as svg_doc:
+            pdf_bytes = svg_doc.convert_to_pdf()
         out.write_bytes(pdf_bytes)
         return str(out)
 
     if target_fmt == "EPS":
-        ps_bytes = cairosvg.svg2ps(bytestring=svg_bytes)
-        out.write_bytes(_wrap_eps_header(ps_bytes, width=width, height=height))
+        out.write_bytes(_export_eps_bytes(svg_text, width=width, height=height, contours_scaled=contours_scaled))
         return str(out)
 
     raise ValueError(f"Unsupported vector format: {target_fmt}")

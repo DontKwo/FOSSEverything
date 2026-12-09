@@ -5,7 +5,6 @@ import numpy as np
 
 from app.web.api.result import api_method, ok, require
 from app.features.model3d.ops import (
-    CAD_INSTALL_HINT,
     Model3D,
     cut_multi,
     export,

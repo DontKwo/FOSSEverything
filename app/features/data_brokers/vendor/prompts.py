@@ -69,10 +69,19 @@ def read_windows_prompt(prompt, secret):
             return answer.rstrip('\r\n')
 
 
-def read_prompt(prompt, secret=False):
+def _read_plain_prompt(prompt):
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        return getpass.getpass(prompt) if secret else input(prompt)
+        return input(prompt)
+    return _read_tty_prompt(prompt, secret=False)
 
+
+def _read_secret_prompt(prompt):
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return getpass.getpass(prompt)
+    return _read_tty_prompt(prompt, secret=True)
+
+
+def _read_tty_prompt(prompt, secret=False):
     if os.name == 'nt':
         return read_windows_prompt(prompt, secret)
 
@@ -140,8 +149,14 @@ def read_prompt(prompt, secret=False):
             raise errors.QuitRequested
 
 
+def read_prompt(prompt, secret=False):
+    if secret:
+        return _read_secret_prompt(prompt)
+    return _read_plain_prompt(prompt)
+
+
 def ask(prompt, default=''):
-    answer = read_prompt(prompt + (' [' + default + ']' if default else '') + ': ').strip()
+    answer = _read_plain_prompt(prompt + (' [' + default + ']' if default else '') + ': ').strip()
     return answer or default
 
 

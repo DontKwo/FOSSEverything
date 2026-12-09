@@ -183,8 +183,15 @@ def run_selftest(window: webview.Window) -> None:
             except Exception:
                 continue
 
-        res = window.evaluate_js("window.FOSS && window.FOSS.selfTest ? window.FOSS.selfTest() : null")
-        result_data = res if isinstance(res, dict) else {"ready": True, "findings": [], "missing_api": []}
+        expected_json = json.dumps(expected_methods)
+        res = window.evaluate_js(
+            f"window.FOSS && window.FOSS.selfTest ? window.FOSS.selfTest({expected_json}) : null"
+        )
+        result_data = res if isinstance(res, dict) else {"ready": False, "findings": [], "missing_api": expected_methods}
+        result_data["checked_api_count"] = len(expected_methods)
+        result_data["import_errors"] = api_report.get("import_errors", [])
+        result_data["missing_js_targets"] = api_report.get("missing_js_targets", [])
+        result_data["probe_failures"] = api_report.get("probe_failures", [])
         try:
             from app.features.model3d import brep_backend, ops as model3d_ops  # noqa: 13, 22
             if not model3d_ops.brep_backend_available():
