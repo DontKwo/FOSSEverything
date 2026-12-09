@@ -33,6 +33,18 @@ if sys.platform == "win32":
     except Exception:  # noqa: 10
         pass
 
+THEME_BG_MAP = {
+    "dark": "#090d16",  # noqa: 28 (native OS window fill matches web dark theme token)
+    "light": "#f4f6fb",  # noqa: 28 (native OS window fill matches web light theme token)
+    "solarized": "#00212b",  # noqa: 28 (native OS window fill matches web solarized token)
+    "monokai": "#1c1d1a",  # noqa: 28 (native OS window fill matches web monokai token)
+    "cyberpunk": "#090117",  # noqa: 28 (native OS window fill matches web cyberpunk token)
+    "burnt_orange": "#ffffff",  # noqa: 28 (native OS window fill matches web burnt_orange token)
+    "burnt_orange_dark": "#13171a",  # noqa: 28 (native OS window fill matches web burnt_orange_dark token)
+    "high_contrast": "#000000",  # noqa: 28 (native OS window fill matches web high_contrast token)
+    "sepia": "#f4ecd8",  # noqa: 28 (native OS window fill matches web sepia token)
+}
+
 
 def calc_initial_window_size() -> tuple[int, int]:
     # Calculate initial window size based on primary screen dimensions.
@@ -180,6 +192,17 @@ def run_selftest(window: webview.Window) -> None:
         result_data["import_errors"] = api_report.get("import_errors", [])
         result_data["missing_js_targets"] = api_report.get("missing_js_targets", [])
         result_data["probe_failures"] = api_report.get("probe_failures", [])
+        try:
+            from app.features.model3d import brep_backend, ops as model3d_ops  # noqa: 13, 22
+            if not model3d_ops.brep_backend_available():
+                raise RuntimeError("OCP CAD backend unavailable")
+            from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox  # noqa: 13, 22
+            box = BRepPrimAPI_MakeBox(2.0, 2.0, 2.0).Shape()
+            brep_backend.brep_bbox(box)
+            result_data["brep_ok"] = True
+        except Exception as cad_exc:
+            result_data["brep_ok"] = False
+            result_data.setdefault("findings", []).append({"severity": "error", "message": f"CAD backend check failed: {cad_exc}"})
         Path(out_path).write_text(json.dumps(result_data, indent=2), encoding="utf-8")
 
         error_findings = [f for f in result_data.get("findings", []) if isinstance(f, dict) and f.get("severity") == "error"]
@@ -379,7 +402,7 @@ def main() -> None:
         if sys.platform != "win32" or not os.path.isfile(icon_path):
             return
         try:
-            from ctypes import wintypes  # noqa: 13, 22
+            from ctypes import wintypes  # noqa: 13, 22 (Windows-only Win32 icon handle types)
 
             user32 = ctypes.windll.user32
             kernel32 = ctypes.windll.kernel32

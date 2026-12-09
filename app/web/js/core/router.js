@@ -33,7 +33,8 @@ window.FOSS = window.FOSS || {};
         { id: "images", visible: true },
         { id: "collage", visible: true },
         { id: "palette", visible: true },
-        { id: "model3d", visible: true }
+        { id: "model3d", visible: true },
+        { id: "svg_converter", visible: true }
       ]
     },
     {
@@ -74,6 +75,7 @@ window.FOSS = window.FOSS || {};
       items: [
         { id: "network_monitor", visible: true },
         { id: "sherlock", visible: true },
+        { id: "data_brokers", visible: true },
         { id: "metadata", visible: true }
       ]
     },
@@ -207,6 +209,19 @@ window.FOSS = window.FOSS || {};
       ],
       tabs: [
         { id: "main", label: "Dominant Color Palette" }
+      ]
+    },
+    {
+      id: "svg_converter",
+      title: "SVG Vectorizer",
+      navName: "SVG Vectorizer",
+      category: "Visuals",
+      icon: "svg_converter",
+      workbench: true,
+      description: "Convert raster images and PDFs into clean multi-color SVG, AI, EPS, PDF, and DXF vectors.",
+      defaults: [],
+      tabs: [
+        { id: "main", label: "Vectorize" }
       ]
     },
     {
@@ -396,6 +411,22 @@ window.FOSS = window.FOSS || {};
       tabs: [
         { id: "search", label: "Username Search" },
         { id: "catalog", label: "Sites Catalog" }
+      ]
+    },
+    {
+      id: "data_brokers",
+      title: "Data Broker Remover",
+      navName: "Data Brokers",
+      category: "Security & Network",
+      icon: "data_brokers",
+      workbench: true,
+      description: "Local-first legal deletion & opt-out generator for 600+ data brokers.",
+      defaults: [],
+      tabs: [
+        { id: "profile", label: "Profile & Law" },
+        { id: "brokers", label: "Brokers Directory" },
+        { id: "letters", label: "Letters & Send" },
+        { id: "tracker", label: "Tracker & Replies" }
       ]
     },
     {
@@ -605,8 +636,8 @@ window.FOSS = window.FOSS || {};
     sidebar.replaceChildren();
 
     // Brand header
-    var brand = window.FOSS.dom.el("div", { className: "row" }, [
-      window.FOSS.icons.el("home", 20),
+    var brand = window.FOSS.dom.el("div", { className: "row flex-nowrap items-center nowrap gap-2" }, [
+      window.FOSS.icons.el("home", 18),
       window.FOSS.dom.el("span", { className: "brand-name", text: "FOSSEverything" })
     ]);
     var brandWrapper = window.FOSS.dom.el("div", {
@@ -818,9 +849,219 @@ window.FOSS = window.FOSS || {};
         }
       }, [window.FOSS.icons.el(starFav ? "star_filled" : "star", 18)]));
     }
-    rightItems.push(themeBtn, settingsBtn);
+    var minimizeBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-icon btn-ghost btn-sm",
+      "data-testid": "topbar-minimize-btn",
+      "aria-label": "Minimize top bar",
+      title: "Minimize top bar",
+      onClick: function () {
+        var appEl = document.querySelector(".app");
+        if (appEl) {
+          appEl.classList.add("topbar-minimized");
+        }
+        window.FOSS.store.set("topbar_minimized", true);
+      }
+    }, [window.FOSS.icons.el("chevron_up", 16)]);
+
+    rightItems.push(themeBtn, settingsBtn, minimizeBtn);
     var rightGroup = window.FOSS.dom.el("div", { className: "row end" }, rightItems);
     topbar.appendChild(rightGroup);
+
+    var restoreStrip = document.getElementById("topbar-restore-strip");
+    if (restoreStrip) {
+      restoreStrip.replaceChildren(window.FOSS.dom.el("button", {
+        type: "button",
+        className: "topbar-restore-handle",
+        "data-testid": "topbar-restore-btn",
+        "data-dense": "true",
+        "aria-label": "Restore top bar",
+        title: "Expand Top Bar & Settings",
+        onClick: function () {
+          var appEl = document.querySelector(".app");
+          if (appEl) {
+            appEl.classList.remove("topbar-minimized");
+          }
+          window.FOSS.store.set("topbar_minimized", false);
+        }
+      }, [
+        window.FOSS.icons.el("chevron_down", 14),
+        window.FOSS.dom.el("span", { text: "Expand Top Bar" })
+      ]));
+    }
+  }
+
+  var TOOL_GUIDES = {
+    pdf: {
+      why: "Combine, reorganize, split, extract pages, and add password security to PDFs offline.",
+      how: "Add one or more PDF files in Combine, reorder or duplicate whole document groups as needed, then click Save Combined PDF.",
+      features: ["Drag-free document group reordering and Duplicate Group", "Split by page range or every N pages", "Add/remove PDF encryption passwords offline"]
+    },
+    ocr: {
+      why: "Turn scanned documents or photos into selectable text or searchable PDFs completely offline.",
+      how: "Open an image or PDF, pick OCR language and export format (TXT, Searchable PDF, or TSV), and run recognition.",
+      features: ["Offline Tesseract OCR engine", "Single document and multi-file batch queues", "Export plain text, TSV boxes, or searchable PDFs"]
+    },
+    markdown: {
+      why: "Write and inspect technical Markdown documents with instant side-by-side HTML rendering.",
+      how: "Type or load Markdown on the left pane to preview rendered formatting, tables, and code blocks live on the right.",
+      features: ["GitHub GFM and CommonMark parser modes", "Export formatted HTML or printable PDF", "Instant word/line formatting toolbar"]
+    },
+    resume: {
+      why: "Build crisp single-page engineering resumes with deterministic typesetting and offline PDF export.",
+      how: "Edit personal info and experience sections, tailor bullets, check fit status, and export a ready-to-send PDF.",
+      features: ["Classic Engineering one-page template", "Live PDF page-fit indicator", "JSON resume import/export"]
+    },
+    images: {
+      why: "Remove backgrounds offline, transform/resize/crop photos, and generate ASCII or animated GIFs.",
+      how: "Pick a tab (Background, Transform, or Creative), load image(s), tune parameters, and save the edited result.",
+      features: ["Offline AI background removal (U2Net/BiRefNet)", "Exact pixel WxH resize, rotate, flip, circle crop, filters", "Batch image queue and ASCII art generator"]
+    },
+    collage: {
+      why: "Compose multi-layer graphics and photo grids offline with layered project export.",
+      how: "Add images onto the canvas, arrange layer Z-order, scale or position layers, and export flat PNG/JPEG or layered ORA/PSD/ZIP.",
+      features: ["Freeform layer positioning and Z-ordering", "Auto grid collage builder", "Export flattened images or layered archives"]
+    },
+    palette: {
+      why: "Extract dominant color schemes from any artwork and audit WCAG accessibility contrast ratios.",
+      how: "Open an image, pick the target swatch count, inspect extracted Hex/RGB/HSL values, or click canvas pixels with the eyedropper.",
+      features: ["K-means dominant color extraction", "Live pixel eyedropper loupe", "WCAG contrast badges and CSS/ASE/GPL palette export"]
+    },
+    svg_converter: {
+      why: "Convert raster logos, illustrations, and scans into crisp editable vector paths.",
+      how: "Open an image, choose monochrome or color trace options, tune detail/smoothness, and export SVG, AI, EPS, PDF, or DXF.",
+      features: ["Multi-color quantization with speckle/hole cleanup", "Smooth quadratic Bezier contour fitting", "Single and batch export to SVG, AI, EPS, PDF, DXF"]
+    },
+    model3d: {
+      why: "Inspect, measure, orient, simplify, repair, section-cut, and convert STL, OBJ, PLY, GLTF, STEP, and IGES models.",
+      how: "Open a 3D mesh or CAD file, queue non-destructive operations (Center, Rotate, Scale, Simplify, Repair), slice with cut planes, and save.",
+      features: ["Customizable mouse orbit/pan/zoom bindings", "Combinable non-destructive operations queue + Export", "3D surface snap measurement, mesh decimation, and 3-angle Euler cut planes"]
+    },
+    media: {
+      why: "Trim video/audio, extract tracks, generate offline subtitles, change playback speed, and build GIFs via FFmpeg.",
+      how: "Open a media file, pick Trim, Audio & Subtitles, Effects, or Multi-Clip Joiner, set timestamps, and run export.",
+      features: ["Lossless clip trimming & multi-clip joining", "Offline Whisper speech-to-subtitle transcription", "Speed control, frame extraction, and video-to-GIF"]
+    },
+    playlist: {
+      why: "Convert playlists offline between M3U8, CSV, and JSON formats without cloud lock-in.",
+      how: "Import a playlist file or paste track lines, review normalized track metadata, and export to M3U8, CSV, or JSON.",
+      features: ["Offline M3U8/CSV/JSON playlist parser & converter", "Bulk text tracklist cleanup", "Inspect and edit track fields before export"]
+    },
+    converter: {
+      why: "Convert documents, images, spreadsheets, media, data files, and 3D models using one unified interface.",
+      how: "Click Add File(s), choose your target output format and naming rule (for multi-file batches), then run Convert.",
+      features: ["Unified single-file and multi-file batch workflow", "Custom output naming patterns (stem, counter, suffix)", "Cross-format support for images, PDFs, Office, media, 3D"]
+    },
+    compressor: {
+      why: "Shrink large PDFs, images, audio/video files, and archives locally without uploading sensitive files.",
+      how: "Add one or many files, select Light/Medium/High compression profile and naming rules, and compress in place or to a folder.",
+      features: ["Unified 1-to-N file compression queue", "Format-aware quality optimization", "Estimated savings breakdown per file"]
+    },
+    archive: {
+      why: "Bundle folders and files into compressed archives or inspect and extract existing archives safely.",
+      how: "Switch between Create, Extract, and Inspect tabs; add inputs, set compression format (ZIP/TAR.GZ/XZ/BZ2), and execute.",
+      features: ["Create ZIP and compressed TAR archives", "Zip-slip safe archive inspection & extraction", "Adjustable compression levels"]
+    },
+    renamer: {
+      why: "Batch-rename hundreds of files safely using composable visual steps with live preview and instant undo.",
+      how: "Add target files, stack find/replace, prefix/suffix, casing, or numbering rules, verify Before -> After, and apply.",
+      features: ["Zero-regex visual step builder", "Live collision & before/after preview", "Built-in rollback / undo last batch rename"]
+    },
+    metadata: {
+      why: "Audit, edit, pair Adobe XMP/XML sidecars, or strip identifying EXIF/document tags before sharing files.",
+      how: "Open an image/document (or image + XMP sidecar pair), review or edit metadata tags, and strip or export clean copies.",
+      features: ["Auto-pairing of image + Adobe XMP/XML sidecar files", "Inline metadata field editor", "Batch folder privacy metadata scrubber"]
+    },
+    qr: {
+      why: "Generate high-resolution QR codes and 1D barcodes or decode codes directly from local image files.",
+      how: "Choose QR Generator, 1D Barcodes, or Scan; fill text/URL/Wi-Fi payload and resolution, then save PNG/SVG.",
+      features: ["Text, URL, Wi-Fi, and Email QR templates", "Standard EAN/Code128/UPC 1D barcode generator", "Offline barcode & QR image decoder"]
+    },
+    network_monitor: {
+      why: "Watch active local processes making outbound connections and log unfamiliar remote IPs offline.",
+      how: "Start live capture to inspect socket connections per process, review connection history, or export telemetry logs.",
+      features: ["Process-to-destination socket attribution", "SQLite connection & domain history tracking", "Per-app connection breakdown and stats"]
+    },
+    sherlock: {
+      why: "Check where a username is registered across public platforms.",
+      how: "Enter a handle, pick Popular or All sites and timeout limits, run the scan, and filter matched URLs.",
+      features: ["Configurable Popular vs Full site catalog", "Parallel platform availability checks", "Exportable discovered profile results"]
+    },
+    data_brokers: {
+      why: "Generate legal privacy deletion and opt-out letters for 600+ data brokers under regional privacy statutes.",
+      how: "Enter your profile details and US state/regional privacy law, browse brokers, generate letters, and track replies.",
+      features: ["600+ bundled offline data broker records", "Region-specific legal text citations (US State, CCPA, GDPR, etc.)", "Request status tracker and CSV/JSON reports"]
+    },
+    unit_converter: {
+      why: "Convert scientific and engineering measurements across 30 physical dimensions and compound expressions.",
+      how: "Pick a dimension category, enter a value and units, apply SI/binary prefixes when needed, or evaluate expressions like '5 m/s to km/h'.",
+      features: ["30 physical categories with dimensional safety", "SI & binary prefix multipliers with double-prefix guard", "Compound expression solver & history"]
+    },
+    data: {
+      why: "Inspect, format, convert, validate, diff, and plot structured datasets including JSON, YAML, TOML, CSV, XML, and HDF5.",
+      how: "Use Format & Convert for text payloads, HDF5 Structure to browse datasets and plot arbitrary rows or columns, or Tables/Query tabs.",
+      features: ["Interactive HDF5 tree & attribute inspector", "Arbitrary row/column slicing and XY dataset plotter", "JSON Schema validation, JSONPath query, CSV/Markdown tables"]
+    },
+    text_tools: {
+      why: "Transform casing, diff text revisions, count statistics, and check grammar and citations locally.",
+      how: "Paste text into the editor tab (Transforms, Diff, Word Counter, or Grammar & Citations) and trigger the action.",
+      features: ["Case, slug, sort, dedup, and whitespace transforms", "Side-by-side line diff highlighter", "Offline LanguageTool grammar & citation generator"]
+    },
+    encoding: {
+      why: "Encode and decode text strings and binary files cleanly across Base64, URL encoding, HTML entities, Hex, and Binary.",
+      how: "Enter text or browse a binary file, select the encoding scheme, and click Encode or Decode.",
+      features: ["Base64, URL, HTML, Hex, Binary, ROT13 text transforms", "Binary file Base64/Hex inspection & export", "Clipboard copy and file output support"]
+    }
+  };
+
+  function openToolGuideModal(tool) {
+    var guide = TOOL_GUIDES[tool.id] || {
+      why: tool.description || ("Use " + tool.title + " offline on local files."),
+      how: "Configure options in the setup bar above and review results in the main workspace below.",
+      features: []
+    };
+    var featureItems = (guide.features || []).map(function (f) {
+      return window.FOSS.dom.el("li", { text: f });
+    });
+    var contentChildren = [
+      window.FOSS.dom.el("div", { className: "tool-guide-section" }, [
+        window.FOSS.dom.el("div", { className: "tool-guide-heading", text: "Why Use It" }),
+        window.FOSS.dom.el("p", { className: "text-sm", text: guide.why })
+      ]),
+      window.FOSS.dom.el("div", { className: "tool-guide-section" }, [
+        window.FOSS.dom.el("div", { className: "tool-guide-heading", text: "How To Use It" }),
+        window.FOSS.dom.el("p", { className: "text-sm", text: guide.how })
+      ])
+    ];
+    if (featureItems.length) {
+      contentChildren.push(window.FOSS.dom.el("div", { className: "tool-guide-section" }, [
+        window.FOSS.dom.el("div", { className: "tool-guide-heading", text: "Key Features" }),
+        window.FOSS.dom.el("ul", { className: "tool-guide-list" }, featureItems)
+      ]));
+    }
+    var modalContent = window.FOSS.dom.el("div", { className: "stack-sm", "data-testid": tool.id + "-help-content" }, contentChildren);
+    window.FOSS.dialogs.custom({
+      title: tool.title + " - Quick Guide",
+      content: modalContent,
+      confirmText: "Got it",
+      hideCancel: true,
+      testid: tool.id + "-help-modal"
+    });
+  }
+
+  function syncSetupCollapseButton(btn, pageEl, isCollapsed) {
+    if (!btn) return;
+    var panels = pageEl.querySelectorAll(".tool-setup-panel");
+    btn.classList.toggle("hidden", panels.length === 0);
+    panels.forEach(function (p) {
+      p.classList.toggle("is-collapsed", !!isCollapsed);
+    });
+    btn.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
+    btn.setAttribute("title", isCollapsed ? "Expand setup controls" : "Minimize setup controls");
+    btn.setAttribute("aria-label", isCollapsed ? "Expand setup controls" : "Minimize setup controls");
+    btn.replaceChildren(
+      window.FOSS.icons.el(isCollapsed ? "chevron_down" : "chevron_up", 16),
+      window.FOSS.dom.el("span", { className: "text-xs", text: isCollapsed ? "Show Setup" : "Hide Setup" })
+    );
   }
 
   function renderToolView(tool, targetTabId) {
@@ -837,10 +1078,35 @@ window.FOSS = window.FOSS || {};
     });
 
     // Page Header
-    var headActions = [];
+    var setupCollapsed = Boolean(window.FOSS.store.get("setup_collapsed_" + tool.id, false));
+    var setupToggleBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": tool.id + "-setup-toggle-btn",
+      "aria-label": "Minimize setup controls",
+      title: "Minimize setup controls",
+      onClick: function () {
+        setupCollapsed = !setupCollapsed;
+        window.FOSS.store.set("setup_collapsed_" + tool.id, setupCollapsed);
+        syncSetupCollapseButton(setupToggleBtn, pageEl, setupCollapsed);
+      }
+    });
+    var helpBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-icon btn-ghost btn-sm",
+      type: "button",
+      "data-testid": tool.id + "-help-btn",
+      "aria-label": tool.title + " tutorial and features",
+      title: tool.title + " Guide & Features (?)",
+      onClick: function () {
+        openToolGuideModal(tool);
+      }
+    }, [window.FOSS.icons.el("help", 18)]);
+
+    var headActions = [setupToggleBtn, helpBtn];
     if (window.FOSS.toolDefaults && window.FOSS.toolDefaults.getFields(tool.id).length > 0) {
       headActions.push(window.FOSS.dom.el("button", {
         className: "btn btn-icon btn-ghost btn-sm",
+        type: "button",
         "data-testid": tool.id + "-defaults-btn",
         "aria-label": tool.title + " defaults",
         title: "Configure " + tool.title + " defaults",
@@ -850,26 +1116,19 @@ window.FOSS = window.FOSS || {};
       }, [window.FOSS.icons.el("sliders", 18)]));
     }
 
-    var headEl = window.FOSS.dom.el("div", { className: "page-head" }, [
-      window.FOSS.dom.el("div", { className: "stack-sm" }, [
-        window.FOSS.dom.el("h1", { className: "title", text: tool.title }),
-        window.FOSS.dom.el("p", { className: "desc", text: tool.description || "" })
-      ]),
-      window.FOSS.dom.el("div", { className: "row" }, headActions)
-    ]);
-    pageEl.appendChild(headEl);
-
-    // Tabs
+    // Tabs & Compact Page Header
     var toolTabs = tool.tabs || [];
     var initialTabMatch = toolTabs.find(function (t) { return t.id === targetTabId || (t.aliases && t.aliases.indexOf(targetTabId) !== -1); });
     var currentTabId = initialTabMatch ? initialTabMatch.id : (toolTabs.length > 0 ? toolTabs[0].id : null);
     activeTab = currentTabId;
     var panelContainer = window.FOSS.dom.el("div", { className: "tool-panel-container grow" });
 
+    var tabsHeader = null;
     if (toolTabs.length > 1) {
       var tabButtonsList = toolTabs.map(function (tDef) {
         var isSelected = tDef.id === currentTabId;
         return window.FOSS.dom.el("button", {
+          title: tDef.label,
           role: "tab",
           className: isSelected ? "active" : "",
           "aria-selected": isSelected ? "true" : "false",
@@ -881,8 +1140,45 @@ window.FOSS = window.FOSS || {};
           }
         });
       });
-      var tabsHeader = window.FOSS.dom.el("div", { className: "tabs scroll-x", role: "tablist" }, tabButtonsList);
-      pageEl.appendChild(tabsHeader);
+      tabsHeader = window.FOSS.dom.el("div", { className: "tabs scroll-x", role: "tablist" }, tabButtonsList);
+    }
+
+    if (tool.workbench) {
+      var headerLeftChildren = [
+        window.FOSS.dom.el("h1", {
+          className: "title",
+          text: tool.title,
+          title: tool.description || tool.title
+        })
+      ];
+      if (toolTabs.length <= 1 && tool.description) {
+        headerLeftChildren.push(window.FOSS.dom.el("span", {
+          className: "desc",
+          text: tool.description,
+          title: tool.description,
+          "data-truncate-ok": "true"
+        }));
+      }
+      var compactHeadChildren = [
+        window.FOSS.dom.el("div", { className: "workbench-title-group" }, headerLeftChildren)
+      ];
+      if (tabsHeader) {
+        compactHeadChildren.push(tabsHeader);
+      }
+      compactHeadChildren.push(window.FOSS.dom.el("div", { className: "row workbench-head-actions" }, headActions));
+      pageEl.appendChild(window.FOSS.dom.el("div", { className: "workbench-header" }, compactHeadChildren));
+    } else {
+      var headEl = window.FOSS.dom.el("div", { className: "page-head" }, [
+        window.FOSS.dom.el("div", { className: "stack-sm" }, [
+          window.FOSS.dom.el("h1", { className: "title", text: tool.title }),
+          window.FOSS.dom.el("p", { className: "desc", text: tool.description || "" })
+        ]),
+        window.FOSS.dom.el("div", { className: "row" }, headActions)
+      ]);
+      pageEl.appendChild(headEl);
+      if (tabsHeader) {
+        pageEl.appendChild(tabsHeader);
+      }
     }
 
     // Render active tab panel
@@ -895,6 +1191,7 @@ window.FOSS = window.FOSS || {};
     pageEl.appendChild(panelContainer);
 
     viewRoot.appendChild(pageEl);
+    syncSetupCollapseButton(setupToggleBtn, pageEl, setupCollapsed);
 
     if (tool.onShow) {
       try {
@@ -968,6 +1265,11 @@ window.FOSS = window.FOSS || {};
           container.replaceChildren();
           if (tabDef.render) {
             tabDef.render(container, createContext(viewId));
+          }
+          var curPageEl = document.getElementById(tool.id + "-page");
+          var curToggleBtn = curPageEl ? curPageEl.querySelector("[data-testid='" + tool.id + "-setup-toggle-btn']") : null;
+          if (curPageEl && curToggleBtn) {
+            syncSetupCollapseButton(curToggleBtn, curPageEl, Boolean(window.FOSS.store.get("setup_collapsed_" + tool.id, false)));
           }
         }
       }

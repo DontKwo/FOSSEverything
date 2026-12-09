@@ -25,7 +25,38 @@ window.FOSS = window.FOSS || {};
   var showScales = true;
   var showBoundingBox = true;
   var measurePoints = { a: [0, 0, 0], b: [10, 10, 10] };
+  var measureVisual = { a: null, b: null };
   var pickMode = null;
+  var opsQueue = [];
+
+  var DEFAULT_BINDINGS = {
+    leftDrag: "rotate",
+    shiftLeftDrag: "pan",
+    ctrlLeftDrag: "zoom",
+    middleDrag: "pan",
+    rightDrag: "pan",
+    wheel: "zoom",
+    invertX: false,
+    invertY: false
+  };
+
+  function getControlsConfig() {
+    var saved = window.FOSS.store ? window.FOSS.store.get("model3d_controls", null) : null;
+    return Object.assign({}, DEFAULT_BINDINGS, saved || {});
+  }
+
+  function formatControlsHint(cfg) {
+    var actionName = function (val) {
+      if (val === "rotate") return "Rotate";
+      if (val === "pan") return "Pan";
+      if (val === "zoom") return "Zoom";
+      return "Off";
+    };
+    return "Left: " + actionName(cfg.leftDrag)
+      + " | Shift: " + actionName(cfg.shiftLeftDrag)
+      + " | Mid/Right: " + actionName(cfg.rightDrag)
+      + " | Wheel: " + actionName(cfg.wheel);
+  }
 
   var camera = {
     yaw: 0.785,
@@ -226,6 +257,88 @@ window.FOSS = window.FOSS || {};
     ]);
   }
 
+  function mat4Multiply(a, b) {
+    var out = new Float32Array(16);
+    for (var col = 0; col < 4; col++) {
+      for (var row = 0; row < 4; row++) {
+        out[col * 4 + row] =
+          a[0 * 4 + row] * b[col * 4 + 0] +
+          a[1 * 4 + row] * b[col * 4 + 1] +
+          a[2 * 4 + row] * b[col * 4 + 2] +
+          a[3 * 4 + row] * b[col * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function mat4Invert(m) {
+    var inv = new Float32Array(16);
+    inv[0] = m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15] + m[9]*m[7]*m[14] + m[13]*m[6]*m[11] - m[13]*m[7]*m[10];
+    inv[4] = -m[4]*m[10]*m[15] + m[4]*m[11]*m[14] + m[8]*m[6]*m[15] - m[8]*m[7]*m[14] - m[12]*m[6]*m[11] + m[12]*m[7]*m[10];
+    inv[8] = m[4]*m[9]*m[15] - m[4]*m[11]*m[13] - m[8]*m[5]*m[15] + m[8]*m[7]*m[13] + m[12]*m[5]*m[11] - m[12]*m[7]*m[9];
+    inv[12] = -m[4]*m[9]*m[14] + m[4]*m[10]*m[13] + m[8]*m[5]*m[14] - m[8]*m[6]*m[13] - m[12]*m[5]*m[10] + m[12]*m[6]*m[9];
+    inv[1] = -m[1]*m[10]*m[15] + m[1]*m[11]*m[14] + m[9]*m[2]*m[15] - m[9]*m[3]*m[14] - m[13]*m[2]*m[11] + m[13]*m[3]*m[10];
+    inv[5] = m[0]*m[10]*m[15] - m[0]*m[11]*m[14] - m[8]*m[2]*m[15] + m[8]*m[3]*m[14] + m[12]*m[2]*m[11] - m[12]*m[3]*m[10];
+    inv[9] = -m[0]*m[9]*m[15] + m[0]*m[11]*m[13] + m[8]*m[1]*m[15] - m[8]*m[3]*m[13] - m[12]*m[1]*m[11] + m[12]*m[3]*m[9];
+    inv[13] = m[0]*m[9]*m[14] - m[0]*m[10]*m[13] - m[8]*m[1]*m[14] + m[8]*m[2]*m[13] + m[12]*m[1]*m[10] - m[12]*m[2]*m[9];
+    inv[2] = m[1]*m[6]*m[15] - m[1]*m[7]*m[14] - m[5]*m[2]*m[15] + m[5]*m[3]*m[14] + m[13]*m[2]*m[7] - m[13]*m[3]*m[6];
+    inv[6] = -m[0]*m[6]*m[15] + m[0]*m[7]*m[14] + m[4]*m[2]*m[15] - m[4]*m[3]*m[14] - m[12]*m[2]*m[7] + m[12]*m[3]*m[6];
+    inv[10] = m[0]*m[5]*m[15] - m[0]*m[7]*m[13] - m[4]*m[1]*m[15] + m[4]*m[3]*m[13] + m[12]*m[1]*m[7] - m[12]*m[3]*m[5];
+    inv[14] = -m[0]*m[5]*m[14] + m[0]*m[6]*m[13] + m[4]*m[1]*m[14] - m[4]*m[2]*m[13] - m[12]*m[1]*m[6] + m[12]*m[2]*m[5];
+    inv[3] = -m[1]*m[6]*m[11] + m[1]*m[7]*m[10] + m[5]*m[2]*m[11] - m[5]*m[3]*m[10] - m[9]*m[2]*m[7] + m[9]*m[3]*m[6];
+    inv[7] = m[0]*m[6]*m[11] - m[0]*m[7]*m[10] - m[4]*m[2]*m[11] + m[4]*m[3]*m[10] + m[8]*m[2]*m[7] - m[8]*m[3]*m[6];
+    inv[11] = -m[0]*m[5]*m[11] + m[0]*m[7]*m[9] + m[4]*m[1]*m[11] - m[4]*m[3]*m[9] - m[8]*m[1]*m[7] + m[8]*m[3]*m[5];
+    inv[15] = m[0]*m[5]*m[10] - m[0]*m[6]*m[9] - m[4]*m[1]*m[10] + m[4]*m[2]*m[9] + m[8]*m[1]*m[6] - m[8]*m[2]*m[5];
+    var det = m[0]*inv[0] + m[1]*inv[4] + m[2]*inv[8] + m[3]*inv[12];
+    if (!det || Math.abs(det) < 1e-12) return null;
+    det = 1.0 / det;
+    for (var i = 0; i < 16; i++) inv[i] *= det;
+    return inv;
+  }
+
+  function unprojectNdc(nx, ny, nz, invMat) {
+    var x = invMat[0] * nx + invMat[4] * ny + invMat[8] * nz + invMat[12];
+    var y = invMat[1] * nx + invMat[5] * ny + invMat[9] * nz + invMat[13];
+    var z = invMat[2] * nx + invMat[6] * ny + invMat[10] * nz + invMat[14];
+    var w = invMat[3] * nx + invMat[7] * ny + invMat[11] * nz + invMat[15];
+    if (Math.abs(w) < 1e-9) return [x, y, z];
+    return [x / w, y / w, z / w];
+  }
+
+  function projectWorldToCanvas(pt, vpMat, w, h) {
+    var cx = vpMat[0] * pt[0] + vpMat[4] * pt[1] + vpMat[8] * pt[2] + vpMat[12];
+    var cy = vpMat[1] * pt[0] + vpMat[5] * pt[1] + vpMat[9] * pt[2] + vpMat[13];
+    var cw = vpMat[3] * pt[0] + vpMat[7] * pt[1] + vpMat[11] * pt[2] + vpMat[15];
+    if (cw <= 0.0001) return null;
+    var ndcX = cx / cw;
+    var ndcY = cy / cw;
+    var screenX = (ndcX * 0.5 + 0.5) * w;
+    var screenY = (0.5 - ndcY * 0.5) * h;
+    return [screenX, screenY];
+  }
+
+  function eulerDegToBasis(rxDeg, ryDeg, rzDeg) {
+    var rx = (rxDeg || 0) * Math.PI / 180;
+    var ry = (ryDeg || 0) * Math.PI / 180;
+    var rz = (rzDeg || 0) * Math.PI / 180;
+    var cx = Math.cos(rx), sx = Math.sin(rx);
+    var cy = Math.cos(ry), sy = Math.sin(ry);
+    var cz = Math.cos(rz), sz = Math.sin(rz);
+    // Rotation Rz(yaw) * Ry(pitch) * Rx(roll) applied to basis (u=[1,0,0], v=[0,1,0], n=[0,0,1])
+    var u = [cy * cz, cy * sz, -sy];
+    var v = [sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy];
+    var n = [cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy];
+    return {
+      u: u,
+      v: v,
+      normal: [
+        Math.round(n[0] * 1000) / 1000,
+        Math.round(n[1] * 1000) / 1000,
+        Math.round(n[2] * 1000) / 1000
+      ]
+    };
+  }
+
   // Shared 3D Viewport Singleton
   var sharedViewportInstance = null;
 
@@ -240,17 +353,25 @@ window.FOSS = window.FOSS || {};
     var canvas = window.FOSS.dom.el("canvas", {
       width: 640,
       height: 480,
-      "data-testid": "model3d-canvas",
-      style: "width: 100%; height: 100%; display: block; cursor: grab;"
+      "data-testid": "model3d-canvas"
+    });
+
+    var measureOverlayCanvas = window.FOSS.dom.el("canvas", {
+      width: 640,
+      height: 480,
+      className: "model3d-overlay-canvas",
+      "data-testid": "model3d-measure-overlay",
+      "data-overlay": "true",
+      "data-decorative": "true"
     });
 
     var tripodCanvas = window.FOSS.dom.el("canvas", {
       width: 72,
       height: 72,
+      className: "model3d-tripod",
       "data-testid": "model3d-tripod",
       "data-overlay": "true",
-      "data-decorative": "true",
-      style: "position: absolute; bottom: var(--space-3); right: var(--space-3); width: 4.5rem; height: 4.5rem; pointer-events: none; z-index: 10;" // noqa: 54
+      "data-decorative": "true"
     });
 
     var bboxBadge = window.FOSS.dom.el("div", {
@@ -332,6 +453,85 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("option", { value: "normal", text: "Normals" })
     ]);
 
+    var emptyHint = window.FOSS.dom.el("div", {
+      className: "model3d-overlay-badge",
+      "data-testid": "model3d-viewport-hint",
+      text: formatControlsHint(getControlsConfig())
+    });
+
+    function openControlsModal() {
+      var cfg = getControlsConfig();
+      var actionOpts = [
+        { value: "rotate", label: "Rotate" },
+        { value: "pan", label: "Pan" },
+        { value: "zoom", label: "Zoom" },
+        { value: "none", label: "Disabled" }
+      ];
+      function makeBindSelect(key, label) {
+        var sel = window.FOSS.dom.el("select", { className: "select select-sm", title: label, "aria-label": label },
+          actionOpts.map(function (o) { return window.FOSS.dom.el("option", { value: o.value, text: o.label }); })
+        );
+        sel.value = cfg[key] || "none";
+        return { key: key, label: label, el: sel };
+      }
+      var leftSel = makeBindSelect("leftDrag", "Left Mouse Drag");
+      var shiftSel = makeBindSelect("shiftLeftDrag", "Shift + Left Drag");
+      var ctrlSel = makeBindSelect("ctrlLeftDrag", "Ctrl + Left Drag");
+      var midSel = makeBindSelect("middleDrag", "Middle Mouse Drag");
+      var rightSel = makeBindSelect("rightDrag", "Right Mouse Drag");
+
+      var wheelSel = window.FOSS.dom.el("select", { className: "select select-sm", title: "Mouse Wheel", "aria-label": "Mouse Wheel" }, [
+        window.FOSS.dom.el("option", { value: "zoom", text: "Zoom Camera" }),
+        window.FOSS.dom.el("option", { value: "none", text: "Disabled" })
+      ]);
+      wheelSel.value = cfg.wheel || "zoom";
+
+      var invXChk = window.FOSS.dom.el("input", { type: "checkbox", checked: !!cfg.invertX, "aria-label": "Invert Horizontal Orbit" });
+      var invYChk = window.FOSS.dom.el("input", { type: "checkbox", checked: !!cfg.invertY, "aria-label": "Invert Vertical Orbit" });
+
+      var body = window.FOSS.dom.el("div", { className: "stack-sm" }, [
+        window.FOSS.components.field(leftSel.label, leftSel.el),
+        window.FOSS.components.field(shiftSel.label, shiftSel.el),
+        window.FOSS.components.field(ctrlSel.label, ctrlSel.el),
+        window.FOSS.components.field(midSel.label, midSel.el),
+        window.FOSS.components.field(rightSel.label, rightSel.el),
+        window.FOSS.components.field("Scroll Wheel", wheelSel),
+        window.FOSS.dom.el("div", { className: "row gap-4 mt-1" }, [
+          window.FOSS.dom.el("label", { className: "row gap-1 items-center text-xs" }, [invXChk, window.FOSS.dom.el("span", { text: "Invert Orbit X" })]),
+          window.FOSS.dom.el("label", { className: "row gap-1 items-center text-xs" }, [invYChk, window.FOSS.dom.el("span", { text: "Invert Orbit Y" })])
+        ])
+      ]);
+
+      window.FOSS.dialogs.custom({
+        title: "3D Viewport Mouse Controls",
+        content: body,
+        confirmText: "Save Controls",
+        testid: "model3d-controls-modal",
+        onConfirm: function () {
+          var nextCfg = {
+            leftDrag: leftSel.el.value,
+            shiftLeftDrag: shiftSel.el.value,
+            ctrlLeftDrag: ctrlSel.el.value,
+            middleDrag: midSel.el.value,
+            rightDrag: rightSel.el.value,
+            wheel: wheelSel.value,
+            invertX: !!invXChk.checked,
+            invertY: !!invYChk.checked
+          };
+          window.FOSS.store.set("model3d_controls", nextCfg);
+          emptyHint.textContent = formatControlsHint(nextCfg);
+        }
+      });
+    }
+
+    var controlsBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "model3d-controls-btn",
+      title: "Customize mouse drag and wheel controls",
+      onClick: openControlsModal
+    }, [window.FOSS.icons.el("sliders", 14), window.FOSS.dom.el("span", { text: "Controls" })]);
+
     function syncControls() {
       renderModeSelect.value = renderMode;
       scalesCheckbox.checked = showScales;
@@ -342,8 +542,7 @@ window.FOSS = window.FOSS || {};
 
     var toolbar = window.FOSS.dom.el("div", {
       className: "model3d-viewport-toolbar btn-group",
-      "data-overlay": "true",
-      "data-obscure-ok": "true"
+      "data-testid": "model3d-viewport-toolbar"
     }, [
       resetBtn,
       window.FOSS.dom.el("button", {
@@ -400,50 +599,37 @@ window.FOSS = window.FOSS || {};
       }, [
         bboxCheckbox,
         window.FOSS.dom.el("span", { text: "Bounds" })
-      ])
+      ]),
+      controlsBtn
     ]);
 
-    var emptyHint = window.FOSS.dom.el("div", {
-      className: "model3d-overlay-badge",
-      "data-overlay": "true",
-      text: "Left-Drag: Rotate | Right-Drag: Pan | Wheel: Zoom"
-    });
-
     var overlayStack = window.FOSS.dom.el("div", {
-      className: "model3d-overlay-stack",
-      "data-overlay": "true"
+      className: "model3d-overlay-stack"
     }, [scaleBadge, bboxBadge]);
 
-    var emptySampleOverlay = window.FOSS.dom.el("div", {
+    var emptyOverlay = window.FOSS.dom.el("div", {
       className: "model3d-empty-overlay" + (modelMeshBuffer ? " hidden" : ""),
       "data-overlay": "true",
       "data-testid": "model3d-empty-overlay"
     }, [
       window.FOSS.dom.el("div", { className: "model3d-empty-overlay-box" }, [
         window.FOSS.dom.el("p", { className: "text-sm font-semibold", text: "No 3D Model Loaded" }),
-        window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Open an STL, OBJ, PLY, or STEP file or inspect a sample bracket." }),
-        window.FOSS.dom.el("button", {
-          className: "btn btn-primary btn-sm",
-          type: "button",
-          "data-testid": "model3d-try-sample-btn",
-          text: "Try Sample File",
-          onClick: function () {
-            window.FOSS.api("get_sample_file", { studio: "model3d" }).then(function (res) {
-              if (res && res.path) {
-                loadModelGeometry(res.path);
-              }
-            });
-          }
-        })
+        window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Click Open 3D Model above to load STL, OBJ, PLY, GLTF, STEP, or IGES." })
       ])
     ]);
 
+    var canvasStage = window.FOSS.dom.el("div", {
+      className: "model3d-canvas-stage"
+    }, [canvas, measureOverlayCanvas, tripodCanvas, emptyOverlay]);
+
+    var viewportFooter = window.FOSS.dom.el("div", {
+      className: "model3d-viewport-footer",
+      "data-testid": "model3d-viewport-footer"
+    }, [emptyHint, overlayStack]);
+
     container.appendChild(toolbar);
-    container.appendChild(canvas);
-    container.appendChild(tripodCanvas);
-    container.appendChild(overlayStack);
-    container.appendChild(emptyHint);
-    container.appendChild(emptySampleOverlay);
+    container.appendChild(canvasStage);
+    container.appendChild(viewportFooter);
 
     var gl = null;
     var shaderProg = null;
@@ -552,10 +738,11 @@ window.FOSS = window.FOSS || {};
       var sinY = Math.sin(camera.yaw);
       var cosY = Math.cos(camera.yaw);
 
+      var axisStyle = getComputedStyle(document.documentElement);
       var axes = [
-        { label: "X", dir: [cosY, -sinY * sinP], color: tokenColor("--danger-text") },
-        { label: "Y", dir: [0, -cosP], color: tokenColor("--success-text") },
-        { label: "Z", dir: [-sinY, -cosY * sinP], color: tokenColor("--accent-text") }
+        { label: "X", dir: [cosY, -sinY * sinP], color: axisStyle.getPropertyValue("--danger-text").trim() },
+        { label: "Y", dir: [0, -cosP], color: axisStyle.getPropertyValue("--success-text").trim() },
+        { label: "Z", dir: [-sinY, -cosY * sinP], color: axisStyle.getPropertyValue("--accent-text").trim() }
       ];
 
       axes.forEach(function (ax) {
@@ -569,7 +756,7 @@ window.FOSS = window.FOSS || {};
         tctx.stroke();
 
         tctx.fillStyle = ax.color;
-        tctx.font = "bold " + AXIS_FONT_SIZE + "px sans-serif";
+        tctx.font = "bold 0.625rem sans-serif";
         var offsetX = ax.dir[0] >= 0 ? 4 : -10;
         var offsetY = ax.dir[1] >= 0 ? 10 : -4;
         tctx.fillText(ax.label, ex + offsetX, ey + offsetY);
@@ -583,6 +770,14 @@ window.FOSS = window.FOSS || {};
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
+      }
+      if (measureOverlayCanvas && (measureOverlayCanvas.width !== w || measureOverlayCanvas.height !== h)) {
+        measureOverlayCanvas.width = w;
+        measureOverlayCanvas.height = h;
+      }
+      if (measureOverlayCanvas) {
+        var octx = measureOverlayCanvas.getContext("2d");
+        if (octx) octx.clearRect(0, 0, w, h);
       }
 
       renderTripodGizmo();
@@ -610,8 +805,8 @@ window.FOSS = window.FOSS || {};
         var ctx2d = canvas.getContext("2d");
         if (ctx2d) {
           ctx2d.clearRect(0, 0, w, h);
-          ctx2d.fillStyle = tokenColor("--text-muted");
-          ctx2d.font = NOTICE_FONT_SIZE + "px sans-serif";
+          ctx2d.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--text-muted").trim();
+          ctx2d.font = "0.875rem sans-serif";
           ctx2d.textAlign = "center";
           ctx2d.fillText("WebGL not available.", w / 2, h / 2);
         }
@@ -747,13 +942,16 @@ window.FOSS = window.FOSS || {};
         var oz = orig[2] - mcz;
 
         var pSpan = Math.max((modelBounds.span || 1.0) * 0.8, 1.0);
-        var uVec = [0, 1, 0];
-        if (Math.abs(norm[1]) > 0.9) uVec = [1, 0, 0];
-        var vVec = [norm[1] * uVec[2] - norm[2] * uVec[1], norm[2] * uVec[0] - norm[0] * uVec[2], norm[0] * uVec[1] - norm[1] * uVec[0]];
-        var vLen = Math.hypot(vVec[0], vVec[1], vVec[2]) || 1.0;
-        vVec[0] /= vLen; vVec[1] /= vLen; vVec[2] /= vLen;
-
-        var uFinal = [vVec[1] * norm[2] - vVec[2] * norm[1], vVec[2] * norm[0] - vVec[0] * norm[2], vVec[0] * norm[1] - vVec[1] * norm[0]];
+        var uFinal = plane.uAxis;
+        var vVec = plane.vAxis;
+        if (!uFinal || !vVec) {
+          var uVec = [0, 1, 0];
+          if (Math.abs(norm[1]) > 0.9) uVec = [1, 0, 0];
+          vVec = [norm[1] * uVec[2] - norm[2] * uVec[1], norm[2] * uVec[0] - norm[0] * uVec[2], norm[0] * uVec[1] - norm[1] * uVec[0]];
+          var vLen = Math.hypot(vVec[0], vVec[1], vVec[2]) || 1.0;
+          vVec[0] /= vLen; vVec[1] /= vLen; vVec[2] /= vLen;
+          uFinal = [vVec[1] * norm[2] - vVec[2] * norm[1], vVec[2] * norm[0] - vVec[0] * norm[2], vVec[0] * norm[1] - vVec[1] * norm[0]];
+        }
 
         var c0 = [ox - uFinal[0] * pSpan - vVec[0] * pSpan, oy - uFinal[1] * pSpan - vVec[1] * pSpan, oz - uFinal[2] * pSpan - vVec[2] * pSpan];
         var c1 = [ox + uFinal[0] * pSpan - vVec[0] * pSpan, oy + uFinal[1] * pSpan - vVec[1] * pSpan, oz + uFinal[2] * pSpan - vVec[2] * pSpan];
@@ -769,20 +967,228 @@ window.FOSS = window.FOSS || {};
         ]);
         drawLines(pEdges, pColor);
       });
+
+      // Render 3D Measurement Markers (Point A, Point B, and connecting 3D line)
+      var vpMat = mat4Multiply(proj, view);
+      var mcxM = modelBounds.center[0];
+      var mcyM = modelBounds.center[1];
+      var mczM = modelBounds.center[2];
+      var markerSize = Math.max((modelBounds.span || 1.0) * 0.045, 0.2);
+
+      function toLocalPos(pt) {
+        return [pt[0] - mcxM, pt[1] - mcyM, pt[2] - mczM];
+      }
+
+      function drawMarkerCrosshair(localPt, colorVec) {
+        var x = localPt[0], y = localPt[1], z = localPt[2], r = markerSize;
+        var lines = new Float32Array([
+          x - r, y, z, x + r, y, z,
+          x, y - r, z, x, y + r, z,
+          x, y, z - r, x, y, z + r,
+          x - r, y, z, x, y + r, z,
+          x, y + r, z, x + r, y, z,
+          x + r, y, z, x, y - r, z,
+          x, y - r, z, x - r, y, z,
+          x, y, z - r, x, y + r, z
+        ]);
+        gl.disable(gl.DEPTH_TEST);
+        drawLines(lines, colorVec);
+        gl.enable(gl.DEPTH_TEST);
+      }
+
+      var localA = measureVisual.a ? toLocalPos(measureVisual.a) : null;
+      var localB = measureVisual.b ? toLocalPos(measureVisual.b) : null;
+      if (localA && localB) {
+        gl.disable(gl.DEPTH_TEST);
+        drawLines(new Float32Array([
+          localA[0], localA[1], localA[2],
+          localB[0], localB[1], localB[2]
+        ]), [0.98, 0.85, 0.22, 1.0]);
+        gl.enable(gl.DEPTH_TEST);
+      }
+      if (localA) drawMarkerCrosshair(localA, [0.18, 0.92, 0.55, 1.0]);
+      if (localB) drawMarkerCrosshair(localB, [0.98, 0.45, 0.18, 1.0]);
+
+      if (measureOverlayCanvas) {
+        var octx2 = measureOverlayCanvas.getContext("2d");
+        if (octx2) {
+          var hudStyle = getComputedStyle(document.documentElement);
+          var bgHudCol = hudStyle.getPropertyValue("--bg-app").trim() || hudStyle.getPropertyValue("--bg-surface").trim();
+          var colPointA = hudStyle.getPropertyValue("--success-text").trim();
+          var colPointB = hudStyle.getPropertyValue("--danger-text").trim();
+          var colDist = hudStyle.getPropertyValue("--warning-text").trim();
+          var drawTag = function (localPt, labelText, fillCss) {
+            var p2d = projectWorldToCanvas(localPt, vpMat, w, h);
+            if (!p2d) return;
+            octx2.save();
+            octx2.beginPath();
+            octx2.arc(p2d[0], p2d[1], 5, 0, Math.PI * 2);
+            octx2.fillStyle = fillCss;
+            octx2.fill();
+            octx2.strokeStyle = bgHudCol;
+            octx2.lineWidth = 1.5;
+            octx2.stroke();
+            octx2.font = "bold 0.6875rem sans-serif";
+            var tw = octx2.measureText(labelText).width;
+            var bx = Math.min(w - tw - 12, p2d[0] + 8);
+            var by = Math.max(18, p2d[1] - 8);
+            octx2.fillStyle = bgHudCol;
+            octx2.fillRect(bx - 4, by - 11, tw + 8, 15);
+            octx2.fillStyle = fillCss;
+            octx2.fillText(labelText, bx, by);
+            octx2.restore();
+          };
+          if (localA) drawTag(localA, "A (" + measureVisual.a[0].toFixed(1) + "," + measureVisual.a[1].toFixed(1) + "," + measureVisual.a[2].toFixed(1) + ")", colPointA);
+          if (localB) drawTag(localB, "B (" + measureVisual.b[0].toFixed(1) + "," + measureVisual.b[1].toFixed(1) + "," + measureVisual.b[2].toFixed(1) + ")", colPointB);
+          if (localA && localB) {
+            var midLocal = [(localA[0] + localB[0]) * 0.5, (localA[1] + localB[1]) * 0.5, (localA[2] + localB[2]) * 0.5];
+            var d3d = Math.hypot(
+              measureVisual.b[0] - measureVisual.a[0],
+              measureVisual.b[1] - measureVisual.a[1],
+              measureVisual.b[2] - measureVisual.a[2]
+            );
+            drawTag(midLocal, d3d.toFixed(2) + " " + unitLabel(), colDist);
+          }
+        }
+      }
+    }
+
+    function getRayFromClient(clientX, clientY) {
+      var rect = canvas.getBoundingClientRect();
+      var w = Math.max(1, rect.width);
+      var h = Math.max(1, rect.height);
+      var nx = ((clientX - rect.left) / w) * 2 - 1;
+      var ny = -((clientY - rect.top) / h) * 2 + 1;
+      var proj = mat4Perspective(0.785, w / h, 0.05, 5000.0);
+      var eyeX = camera.target[0] + camera.distance * Math.sin(camera.yaw) * Math.cos(camera.pitch);
+      var eyeY = camera.target[1] + camera.distance * Math.sin(camera.pitch);
+      var eyeZ = camera.target[2] + camera.distance * Math.cos(camera.yaw) * Math.cos(camera.pitch);
+      var view = mat4LookAt([eyeX, eyeY, eyeZ], camera.target, [0, 1, 0]);
+      var inv = mat4Invert(mat4Multiply(proj, view));
+      if (!inv) return null;
+      var nearPt = unprojectNdc(nx, ny, -1.0, inv);
+      var farPt = unprojectNdc(nx, ny, 1.0, inv);
+      var dx = farPt[0] - nearPt[0];
+      var dy = farPt[1] - nearPt[1];
+      var dz = farPt[2] - nearPt[2];
+      var dlen = Math.hypot(dx, dy, dz) || 1.0;
+      return {
+        origin: nearPt,
+        dir: [dx / dlen, dy / dlen, dz / dlen]
+      };
+    }
+
+    function pickModelPoint(clientX, clientY) {
+      var ray = getRayFromClient(clientX, clientY);
+      if (!ray || !modelMeshBuffer || !modelMeshBuffer.positions) {
+        return [modelBounds.center[0], modelBounds.center[1], modelBounds.center[2]];
+      }
+      var pos = modelMeshBuffer.positions;
+      var ro = ray.origin;
+      var rd = ray.dir;
+      var bestT = Infinity;
+      var bestLocal = null;
+      var snapTol = Math.max((modelBounds.span || 1.0) * 0.035, 0.05);
+
+      for (var i = 0; i < pos.length; i += 9) {
+        var v0x = pos[i], v0y = pos[i + 1], v0z = pos[i + 2];
+        var v1x = pos[i + 3], v1y = pos[i + 4], v1z = pos[i + 5];
+        var v2x = pos[i + 6], v2y = pos[i + 7], v2z = pos[i + 8];
+
+        var e1x = v1x - v0x, e1y = v1y - v0y, e1z = v1z - v0z;
+        var e2x = v2x - v0x, e2y = v2y - v0y, e2z = v2z - v0z;
+        var px = rd[1] * e2z - rd[2] * e2y;
+        var py = rd[2] * e2x - rd[0] * e2z;
+        var pz = rd[0] * e2y - rd[1] * e2x;
+        var det = e1x * px + e1y * py + e1z * pz;
+        if (Math.abs(det) < 1e-8) continue;
+
+        var invDet = 1.0 / det;
+        var tx = ro[0] - v0x, ty = ro[1] - v0y, tz = ro[2] - v0z;
+        var u = (tx * px + ty * py + tz * pz) * invDet;
+        if (u < -0.001 || u > 1.001) continue;
+
+        var qx = ty * e1z - tz * e1y;
+        var qy = tz * e1x - tx * e1z;
+        var qz = tx * e1y - ty * e1x;
+        var v = (rd[0] * qx + rd[1] * qy + rd[2] * qz) * invDet;
+        if (v < -0.001 || u + v > 1.001) continue;
+
+        var t = (e2x * qx + e2y * qy + e2z * qz) * invDet;
+        if (t > 0.0 && t < bestT) {
+          bestT = t;
+          var hx = ro[0] + rd[0] * t;
+          var hy = ro[1] + rd[1] * t;
+          var hz = ro[2] + rd[2] * t;
+          // Vertex snap when close to any corner of the hit triangle
+          var d0 = Math.hypot(hx - v0x, hy - v0y, hz - v0z);
+          var d1 = Math.hypot(hx - v1x, hy - v1y, hz - v1z);
+          var d2 = Math.hypot(hx - v2x, hy - v2y, hz - v2z);
+          var minD = Math.min(d0, d1, d2);
+          if (minD <= snapTol) {
+            if (minD === d0) bestLocal = [v0x, v0y, v0z];
+            else if (minD === d1) bestLocal = [v1x, v1y, v1z];
+            else bestLocal = [v2x, v2y, v2z];
+          } else {
+            bestLocal = [hx, hy, hz];
+          }
+        }
+      }
+
+      if (bestLocal) {
+        return [
+          bestLocal[0] + modelBounds.center[0],
+          bestLocal[1] + modelBounds.center[1],
+          bestLocal[2] + modelBounds.center[2]
+        ];
+      }
+      // Fallback: intersect ray with plane through model center perpendicular to view
+      var eyeDx = ro[0] - camera.target[0];
+      var eyeDy = ro[1] - camera.target[1];
+      var eyeDz = ro[2] - camera.target[2];
+      var denom = rd[0] * rd[0] + rd[1] * rd[1] + rd[2] * rd[2] || 1.0;
+      var tFallback = -(eyeDx * rd[0] + eyeDy * rd[1] + eyeDz * rd[2]) / denom;
+      return [
+        ro[0] + rd[0] * tFallback + modelBounds.center[0],
+        ro[1] + rd[1] * tFallback + modelBounds.center[1],
+        ro[2] + rd[2] * tFallback + modelBounds.center[2]
+      ];
     }
 
     // Interactive mouse drag controls
     var isDragging = false;
-    var dragButton = 0;
+    var didDragMove = false;
+    var dragAction = "rotate";
     var lastMouseX = 0;
     var lastMouseY = 0;
+    var downX = 0;
+    var downY = 0;
+
+    function resolveDragAction(e) {
+      var cfg = getControlsConfig();
+      if (e.button === 1) return cfg.middleDrag || "pan";
+      if (e.button === 2) return cfg.rightDrag || "pan";
+      if (e.button === 0) {
+        if (e.shiftKey) return cfg.shiftLeftDrag || "pan";
+        if (e.ctrlKey || e.metaKey) return cfg.ctrlLeftDrag || "zoom";
+        return cfg.leftDrag || "rotate";
+      }
+      return "none";
+    }
+
+    canvas.addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+    });
 
     canvas.addEventListener("mousedown", function (e) {
-      if (e.button !== 0 && e.button !== 2) return;
+      var act = resolveDragAction(e);
+      if (act === "none") return;
+      if (e.button === 1) e.preventDefault();
       isDragging = true;
-      dragButton = e.button;
-      lastMouseX = e.clientX;
-      lastMouseY = e.clientY;
+      didDragMove = false;
+      dragAction = act;
+      downX = lastMouseX = e.clientX;
+      downY = lastMouseY = e.clientY;
       canvas.style.setProperty("cursor", "grabbing");
     });
 
@@ -790,19 +1196,28 @@ window.FOSS = window.FOSS || {};
       if (!isDragging) return;
       var dx = e.clientX - lastMouseX;
       var dy = e.clientY - lastMouseY;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 4) {
+        didDragMove = true;
+      }
       lastMouseX = e.clientX;
       lastMouseY = e.clientY;
 
-      if (dragButton === 0 && !e.shiftKey) {
-        camera.yaw += dx * 0.01;
-        camera.pitch = Math.max(-1.52, Math.min(1.52, camera.pitch + dy * 0.01));
-      } else {
+      var cfg = getControlsConfig();
+      if (dragAction === "rotate") {
+        var sx = cfg.invertX ? -1 : 1;
+        var sy = cfg.invertY ? -1 : 1;
+        camera.yaw -= dx * 0.01 * sx;
+        camera.pitch = Math.max(-1.52, Math.min(1.52, camera.pitch + dy * 0.01 * sy));
+      } else if (dragAction === "pan") {
         var panSpeed = camera.distance * 0.002;
         var cY = Math.cos(camera.yaw);
         var sY = Math.sin(camera.yaw);
         camera.target[0] -= (dx * cY) * panSpeed;
         camera.target[1] += dy * panSpeed;
         camera.target[2] += (dx * sY) * panSpeed;
+      } else if (dragAction === "zoom") {
+        var factor = Math.pow(1.008, dy);
+        camera.distance = Math.max(0.1, Math.min(2000.0, camera.distance * factor));
       }
       render();
     });
@@ -810,11 +1225,13 @@ window.FOSS = window.FOSS || {};
     window.addEventListener("mouseup", function () {
       if (isDragging) {
         isDragging = false;
-        canvas.style.setProperty("cursor", "grab");
+        canvas.style.setProperty("cursor", pickMode ? "crosshair" : "grab");
       }
     });
 
     canvas.addEventListener("wheel", function (e) {
+      var cfg = getControlsConfig();
+      if (cfg.wheel === "none") return;
       e.preventDefault();
       var zoomFactor = e.deltaY > 0 ? 1.1 : 0.9;
       camera.distance = Math.max(0.1, Math.min(2000.0, camera.distance * zoomFactor));
@@ -822,19 +1239,20 @@ window.FOSS = window.FOSS || {};
     }, { passive: false });
 
     canvas.addEventListener("click", function (e) {
+      if (didDragMove) {
+        didDragMove = false;
+        return;
+      }
       if (pickMode && sharedViewportInstance.onPickPoint) {
-        var rect = canvas.getBoundingClientRect();
-        var clickX = e.clientX - rect.left;
-        var clickY = e.clientY - rect.top;
-        var nx = (clickX / rect.width) * 2 - 1;
-        var ny = -(clickY / rect.height) * 2 + 1;
-        var pickedPt = [
-          modelBounds.center[0] + nx * modelBounds.span * 0.5,
-          modelBounds.center[1] + ny * modelBounds.span * 0.5,
-          modelBounds.center[2]
-        ];
+        var pickedPt = pickModelPoint(e.clientX, e.clientY);
+        if (pickMode === "point_a") {
+          measureVisual.a = pickedPt;
+        } else if (pickMode === "point_b") {
+          measureVisual.b = pickedPt;
+        }
         sharedViewportInstance.onPickPoint(pickMode, pickedPt);
         pickMode = null;
+        canvas.style.setProperty("cursor", "grab");
         render();
       }
     });
@@ -850,7 +1268,10 @@ window.FOSS = window.FOSS || {};
       el: container,
       canvas: canvas,
       render: render,
-      setPickMode: function (mode) { pickMode = mode; },
+      setPickMode: function (mode) {
+        pickMode = mode;
+        canvas.style.setProperty("cursor", mode ? "crosshair" : "grab");
+      },
       onPickPoint: null,
       onUnitChange: null
     };
@@ -869,26 +1290,50 @@ window.FOSS = window.FOSS || {};
 
   var activeToolbarSync = null;
 
+  function applyMeshBufferResponse(res) {
+    if (!res || !res.info) return;
+    currentModelInfo = res.info;
+    if (res.vertices && res.faces) {
+      try {
+        currentVertices = base64ToFloat32Array(res.vertices);
+        currentFaces = base64ToUint32Array(res.faces);
+        modelMeshBuffer = buildMeshBuffers(currentVertices, currentFaces);
+        var vp = getSharedViewport();
+        var ov = document.querySelector("[data-testid='model3d-empty-overlay']");
+        if (ov) ov.classList.add("hidden");
+        vp.render();
+      } catch (err) {
+        // Ignore buffer errors
+      }
+    }
+    if (activeToolbarSync) activeToolbarSync();
+  }
+
+  function applyOperationsPreview(onDone) {
+    if (!currentModelPath) return Promise.resolve(null);
+    return window.FOSS.api("model3d_apply_ops", {
+      file_path: currentModelPath,
+      operations: opsQueue
+    }).then(function (res) {
+      if (res && res.ok !== false) {
+        applyMeshBufferResponse(res);
+        if (onDone) onDone(res);
+      }
+      return res;
+    }).catch(function (err) {
+      window.FOSS.toast.show({ message: (err && err.message) || "Failed to apply operation.", type: "error" });
+    });
+  }
+
   // Model Loading helper
   function loadModelGeometry(path, onLoaded) {
     currentModelPath = path;
+    opsQueue = [];
+    measureVisual.a = null;
+    measureVisual.b = null;
     window.FOSS.api("model3d_load", { file_path: path }).then(function (res) {
       if (res && res.info) {
-        currentModelInfo = res.info;
-        if (res.vertices && res.faces) {
-          try {
-            currentVertices = base64ToFloat32Array(res.vertices);
-            currentFaces = base64ToUint32Array(res.faces);
-            modelMeshBuffer = buildMeshBuffers(currentVertices, currentFaces);
-            var vp = getSharedViewport();
-            var ov = document.querySelector("[data-testid='model3d-empty-overlay']");
-            if (ov) ov.classList.add("hidden");
-            vp.render();
-          } catch (err) {
-            // Ignore buffer errors
-          }
-        }
-        if (activeToolbarSync) activeToolbarSync();
+        applyMeshBufferResponse(res);
         if (onLoaded) onLoaded(res);
       }
     }).catch(function (err) {
@@ -940,7 +1385,6 @@ window.FOSS = window.FOSS || {};
     var openBtn = window.FOSS.dom.el("button", {
       className: "btn btn-primary btn-sm",
       "data-testid": "model3d-open-btn",
-      text: "Open 3D Model",
       onClick: function () {
         window.FOSS.api("select_files", {
           title: "Open 3D Model",
@@ -949,10 +1393,10 @@ window.FOSS = window.FOSS || {};
           if (res && res.paths && res.paths.length > 0) {
             loadModelGeometry(res.paths[0], function () {
               updateChips();
-    activeToolbarSync = function () {
-      updateChips();
-      if (onModelChange) onModelChange();
-    };
+              activeToolbarSync = function () {
+                updateChips();
+                if (onModelChange) onModelChange();
+              };
               if (onModelChange) onModelChange();
             });
           }
@@ -963,24 +1407,13 @@ window.FOSS = window.FOSS || {};
     var centerOriginBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
       "data-testid": "model3d-center-origin-btn",
+      title: "Center model bounding box at (0,0,0) in live preview and queue",
       text: "Center Origin",
       onClick: function () {
         if (!currentModelPath) return;
-        pickModelSavePath("Save Centered Model").then(function (outP) {
-          if (!outP) return;
-          window.FOSS.api("model3d_center_origin", { file_path: currentModelPath, output_path: outP }).then(function (res) {
-            if (res && res.output_path) {
-              window.FOSS.toast.show({ message: "Centered mesh saved to " + res.output_path, type: "success" });
-              loadModelGeometry(res.output_path, function () {
-                updateChips();
-    activeToolbarSync = function () {
-      updateChips();
-      if (onModelChange) onModelChange();
-    };
-                if (onModelChange) onModelChange();
-              });
-            }
-          });
+        opsQueue.push({ op: "center_origin", label: "Center Origin" });
+        applyOperationsPreview(function () {
+          window.FOSS.toast.show({ message: "Centered preview updated (queued for save).", type: "info" });
         });
       }
     });
@@ -988,14 +1421,33 @@ window.FOSS = window.FOSS || {};
     var repairBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
       "data-testid": "model3d-repair-btn",
+      title: "Repair holes, duplicate faces, and normals in live preview and queue",
       text: "Repair Mesh",
       onClick: function () {
         if (!currentModelPath) return;
-        pickModelSavePath("Save Repaired Model").then(function (outP) {
+        opsQueue.push({ op: "repair", label: "Repair Mesh" });
+        applyOperationsPreview(function () {
+          window.FOSS.toast.show({ message: "Repaired preview updated (queued for save).", type: "info" });
+        });
+      }
+    });
+
+    var saveModifiedBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-primary btn-sm",
+      "data-testid": "model3d-save-modified-btn",
+      title: "Save current preview with all queued operations applied",
+      text: "Save Model...",
+      onClick: function () {
+        if (!currentModelPath) return;
+        pickModelSavePath("Save Modified 3D Model").then(function (outP) {
           if (!outP) return;
-          window.FOSS.api("model3d_repair", { file_path: currentModelPath, output_path: outP }).then(function (res) {
+          window.FOSS.api("model3d_apply_ops", {
+            file_path: currentModelPath,
+            operations: opsQueue,
+            output_path: outP
+          }).then(function (res) {
             if (res && res.output_path) {
-              window.FOSS.toast.show({ message: "Repaired mesh saved to " + res.output_path, type: "success" });
+              window.FOSS.toast.show({ message: "Saved model to " + res.output_path, type: "success" });
             }
           });
         });
@@ -1010,7 +1462,8 @@ window.FOSS = window.FOSS || {};
 
     var rightGroup = window.FOSS.dom.el("div", { className: "row gap-1 items-center flex-wrap" }, [
       centerOriginBtn,
-      repairBtn
+      repairBtn,
+      saveModifiedBtn
     ]);
 
     toolbar.appendChild(leftGroup);
@@ -1033,10 +1486,11 @@ window.FOSS = window.FOSS || {};
 
     var topbarObj = createModelToolbar(function () {
       updateInspectorData();
+      if (typeof updateOpsQueueUI === "function") updateOpsQueueUI();
     });
 
     var unitSelect = window.FOSS.dom.el("select", {
-      className: "select",
+      className: "select select-sm",
       "data-testid": "model3d-unit-select",
       "aria-label": "Display Unit",
       title: "Display Unit",
@@ -1051,30 +1505,30 @@ window.FOSS = window.FOSS || {};
     ]);
     unitSelect.value = displayUnit;
 
-    // Inspector Cards
+    // Inspector Cards (compact ribbon groups)
     var infoCard = window.FOSS.dom.el("div", {
       className: "card card-compact",
       "data-testid": "model3d-info-card"
     }, [
       window.FOSS.dom.el("div", { className: "row justify-between items-center" }, [
-        window.FOSS.dom.el("div", { className: "card-title text-sm font-semibold", text: "Model Geometry & Topology" }),
+        window.FOSS.dom.el("div", { className: "card-title text-xs font-semibold", text: "Geometry" }),
         unitSelect
       ]),
-      window.FOSS.dom.el("div", { className: "grid grid-cols-2 gap-sm text-xs", "data-testid": "model3d-info-grid" }, [
-        window.FOSS.dom.el("div", {}, [window.FOSS.dom.el("span", { className: "text-muted", text: "Format: " }), window.FOSS.dom.el("span", { "data-testid": "model3d-format", text: currentModelInfo ? currentModelInfo.format || "Mesh" : "N/A" })]),
-        window.FOSS.dom.el("div", {}, [window.FOSS.dom.el("span", { className: "text-muted", text: "Watertight: " }), window.FOSS.dom.el("span", { "data-testid": "model3d-watertight", text: currentModelInfo ? (currentModelInfo.watertight ? "Yes" : "No") : "N/A" })]),
-        window.FOSS.dom.el("div", {}, [window.FOSS.dom.el("span", { className: "text-muted", text: "Vertices: " }), window.FOSS.dom.el("span", { "data-testid": "model3d-vertex-count", text: currentModelInfo ? String(currentModelInfo.vertex_count || 0) : "0" })]),
+      window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1 text-xs", "data-testid": "model3d-info-grid" }, [
+        window.FOSS.dom.el("div", {}, [window.FOSS.dom.el("span", { className: "text-muted", text: "Fmt: " }), window.FOSS.dom.el("span", { "data-testid": "model3d-format", text: currentModelInfo ? currentModelInfo.format || "Mesh" : "N/A" })]),
+        window.FOSS.dom.el("div", {}, [window.FOSS.dom.el("span", { className: "text-muted", text: "WT: " }), window.FOSS.dom.el("span", { "data-testid": "model3d-watertight", text: currentModelInfo ? (currentModelInfo.watertight ? "Yes" : "No") : "N/A" })]),
+        window.FOSS.dom.el("div", {}, [window.FOSS.dom.el("span", { className: "text-muted", text: "Verts: " }), window.FOSS.dom.el("span", { "data-testid": "model3d-vertex-count", text: currentModelInfo ? String(currentModelInfo.vertex_count || 0) : "0" })]),
         window.FOSS.dom.el("div", {}, [window.FOSS.dom.el("span", { className: "text-muted", text: "Faces: " }), window.FOSS.dom.el("span", { "data-testid": "model3d-face-count", text: currentModelInfo ? String(currentModelInfo.triangle_count || 0) : "0" })]),
-        window.FOSS.dom.el("div", {}, [window.FOSS.dom.el("span", { className: "text-muted", text: "Volume: " }), window.FOSS.dom.el("span", { "data-testid": "model3d-volume", text: currentModelInfo ? String(currentModelInfo.volume ? currentModelInfo.volume.toFixed(2) : "0.00") : "0.00" })]),
-        window.FOSS.dom.el("div", {}, [window.FOSS.dom.el("span", { className: "text-muted", text: "Surface Area: " }), window.FOSS.dom.el("span", { text: currentModelInfo ? String(currentModelInfo.surface_area ? currentModelInfo.surface_area.toFixed(2) : "0.00") : "0.00" })]),
-        window.FOSS.dom.el("div", { className: "col-span-2" }, [
-          window.FOSS.dom.el("span", { className: "text-muted", text: "Dimensions (L x W x H): " }),
-          window.FOSS.dom.el("span", {
-            "data-testid": "model3d-bbox-lwh",
-            className: "font-mono font-semibold",
-            text: modelBounds && modelBounds.min ? (modelBounds.max[0] - modelBounds.min[0]).toFixed(2) + " x " + (modelBounds.max[1] - modelBounds.min[1]).toFixed(2) + " x " + (modelBounds.max[2] - modelBounds.min[2]).toFixed(2) + " " + unitLabel() : "--"
-          })
-        ])
+        window.FOSS.dom.el("div", {}, [window.FOSS.dom.el("span", { className: "text-muted", text: "Vol: " }), window.FOSS.dom.el("span", { "data-testid": "model3d-volume", text: currentModelInfo ? String(currentModelInfo.volume ? currentModelInfo.volume.toFixed(2) : "0.00") : "0.00" })]),
+        window.FOSS.dom.el("div", {}, [window.FOSS.dom.el("span", { className: "text-muted", text: "Area: " }), window.FOSS.dom.el("span", { text: currentModelInfo ? String(currentModelInfo.surface_area ? currentModelInfo.surface_area.toFixed(2) : "0.00") : "0.00" })])
+      ]),
+      window.FOSS.dom.el("div", { className: "text-xs" }, [
+        window.FOSS.dom.el("span", { className: "text-muted", text: "Size: " }),
+        window.FOSS.dom.el("span", {
+          "data-testid": "model3d-bbox-lwh",
+          className: "font-mono font-semibold",
+          text: modelBounds && modelBounds.min ? (modelBounds.max[0] - modelBounds.min[0]).toFixed(2) + " x " + (modelBounds.max[1] - modelBounds.min[1]).toFixed(2) + " x " + (modelBounds.max[2] - modelBounds.min[2]).toFixed(2) + " " + unitLabel() : "--"
+        })
       ])
     ]);
 
@@ -1212,6 +1666,7 @@ window.FOSS = window.FOSS || {};
     var applyScaleBtn = window.FOSS.dom.el("button", {
       className: "btn btn-primary btn-sm",
       "data-testid": "model3d-apply-scale-btn",
+      title: "Queue scale factor and update live 3D preview",
       text: "Apply Scale",
       onClick: function () {
         if (!currentModelPath) return;
@@ -1219,31 +1674,23 @@ window.FOSS = window.FOSS || {};
         var fx = uniformCheck.checked ? factor : parseFloat(scaleXInput.value || factorInput.value || "1.0");
         var fy = uniformCheck.checked ? factor : parseFloat(scaleYInput.value || factorInput.value || "1.0");
         var fz = uniformCheck.checked ? factor : parseFloat(scaleZInput.value || factorInput.value || "1.0");
-        pickModelSavePath("Save Scaled Model").then(function (outP) {
-          if (!outP) return;
-          window.FOSS.api("model3d_scale", {
-            file_path: currentModelPath,
-            factor: factor,
-            factor_x: fx,
-            factor_y: fy,
-            factor_z: fz,
-            output_path: outP
-          }).then(function (res) {
-            if (res && res.output_path) {
-              scaleResultHost.replaceChildren();
-              scaleResultHost.appendChild(window.FOSS.components.resultCard({
-                title: "Model Scaled",
-                outputPath: res.output_path
-              }));
-              scaleResultHost.classList.remove("hidden");
-            }
-          });
+        opsQueue.push({
+          op: "scale",
+          factor: factor,
+          factor_x: fx,
+          factor_y: fy,
+          factor_z: fz,
+          label: uniformCheck.checked ? ("Scale x" + fx) : ("Scale (" + fx + ", " + fy + ", " + fz + ")")
+        });
+        applyOperationsPreview(function () {
+          statusBar.textContent = "Queued scale (" + fx + ", " + fy + ", " + fz + ") to live preview.";
         });
       }
     });
 
     var inchToMmBtn = window.FOSS.dom.el("button", {
       className: "btn btn-ghost btn-sm",
+      title: "Set scale multiplier from inches to millimeters (25.4x)",
       text: "In -> Mm (x25.4)",
       onClick: function () {
         factorInput.value = "25.4";
@@ -1256,6 +1703,7 @@ window.FOSS = window.FOSS || {};
 
     var mmToInchBtn = window.FOSS.dom.el("button", {
       className: "btn btn-ghost btn-sm",
+      title: "Set scale multiplier from millimeters to inches (0.03937x)",
       text: "Mm -> In (/25.4)",
       onClick: function () {
         factorInput.value = "0.03937";
@@ -1267,26 +1715,30 @@ window.FOSS = window.FOSS || {};
     });
 
     var scaleCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-2",
+      className: "card card-compact flex-col gap-1",
       "data-testid": "model3d-scale-card"
     }, [
-      window.FOSS.dom.el("div", { className: "card-title text-sm font-semibold", text: "Scale Model Dimensions" }),
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center flex-wrap" }, [
-        window.FOSS.components.field("Uniform Scale", factorInput),
-        applyScaleBtn
+      window.FOSS.dom.el("div", { className: "row justify-between items-center" }, [
+        window.FOSS.dom.el("div", { className: "card-title text-xs font-semibold", text: "Scale" }),
+        window.FOSS.dom.el("div", { className: "row items-center gap-1" }, [
+          factorInput,
+          applyScaleBtn
+        ])
       ]),
-      window.FOSS.dom.el("label", { className: "row gap-2 items-center text-xs" }, [
-        uniformCheck,
-        window.FOSS.dom.el("span", { text: "Uniform scale across axes" })
+      window.FOSS.dom.el("div", { className: "row items-center justify-between flex-wrap gap-1" }, [
+        window.FOSS.dom.el("label", { className: "row gap-1 items-center text-xs" }, [
+          uniformCheck,
+          window.FOSS.dom.el("span", { text: "Uniform" })
+        ]),
+        window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+          inchToMmBtn,
+          mmToInchBtn
+        ])
       ]),
-      window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1", style: "width: 100%;" }, [
-        window.FOSS.components.field("Scale X", window.FOSS.dom.el("div", {}, [scaleXInput, dimXReadout])),
-        window.FOSS.components.field("Scale Y", window.FOSS.dom.el("div", {}, [scaleYInput, dimYReadout])),
-        window.FOSS.components.field("Scale Z", window.FOSS.dom.el("div", {}, [scaleZInput, dimZReadout]))
-      ]),
-      window.FOSS.dom.el("div", { className: "row gap-1 items-center flex-wrap" }, [
-        inchToMmBtn,
-        mmToInchBtn
+      window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1 w-full" }, [
+        window.FOSS.dom.el("div", {}, [scaleXInput, dimXReadout]),
+        window.FOSS.dom.el("div", {}, [scaleYInput, dimYReadout]),
+        window.FOSS.dom.el("div", {}, [scaleZInput, dimZReadout])
       ]),
       scaleResultHost
     ]);
@@ -1303,115 +1755,312 @@ window.FOSS = window.FOSS || {};
     var pickPointABtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
       "data-testid": "model3d-pick-a-btn",
+      title: "Click a point directly on the 3D surface to set Point A (snaps to vertices)",
       text: "Pick Point A",
       onClick: function () {
         viewport.setPickMode("point_a");
-        window.FOSS.toast.show({ message: "Click on 3D model to select Point A.", type: "info" });
+        window.FOSS.toast.show({ message: "Click on 3D model surface to select Point A.", type: "info" });
       }
     });
 
     var pickPointBBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
       "data-testid": "model3d-pick-b-btn",
+      title: "Click a point directly on the 3D surface to set Point B (snaps to vertices)",
       text: "Pick Point B",
       onClick: function () {
         viewport.setPickMode("point_b");
-        window.FOSS.toast.show({ message: "Click on 3D model to select Point B.", type: "info" });
+        window.FOSS.toast.show({ message: "Click on 3D model surface to select Point B.", type: "info" });
       }
     });
 
     viewport.onUnitChange = updateInspectorData;
+
+    function syncMeasureVisualFromInputs() {
+      measureVisual.a = [parseFloat(p1x.value || "0"), parseFloat(p1y.value || "0"), parseFloat(p1z.value || "0")];
+      measureVisual.b = [parseFloat(p2x.value || "0"), parseFloat(p2y.value || "0"), parseFloat(p2z.value || "0")];
+      viewport.render();
+    }
+
+    function computeDistanceNow() {
+      var ptA = [parseFloat(p1x.value || "0"), parseFloat(p1y.value || "0"), parseFloat(p1z.value || "0")];
+      var ptB = [parseFloat(p2x.value || "0"), parseFloat(p2y.value || "0"), parseFloat(p2z.value || "0")];
+      measureVisual.a = ptA;
+      measureVisual.b = ptB;
+      viewport.render();
+      window.FOSS.api("model3d_measure", { p1: ptA, p2: ptB }).then(function (res) {
+        if (res && res.distance !== undefined) {
+          var valEl = distanceDisplay.querySelector("[data-testid='model3d-distance-value']");
+          if (valEl) valEl.textContent = String(res.distance) + " " + unitLabel();
+        }
+      });
+    }
+
+    [p1x, p1y, p1z, p2x, p2y, p2z].forEach(function (inp) {
+      inp.addEventListener("input", syncMeasureVisualFromInputs);
+    });
 
     viewport.onPickPoint = function (mode, pt) {
       if (mode === "point_a") {
         p1x.value = pt[0].toFixed(2);
         p1y.value = pt[1].toFixed(2);
         p1z.value = pt[2].toFixed(2);
+        measureVisual.a = [pt[0], pt[1], pt[2]];
       } else if (mode === "point_b") {
         p2x.value = pt[0].toFixed(2);
         p2y.value = pt[1].toFixed(2);
         p2z.value = pt[2].toFixed(2);
+        measureVisual.b = [pt[0], pt[1], pt[2]];
+      }
+      if (measureVisual.a && measureVisual.b) {
+        computeDistanceNow();
+      } else {
+        viewport.render();
       }
     };
 
-    var distanceDisplay = window.FOSS.dom.el("div", {
-      className: "card card-compact text-center",
+    var distanceDisplay = window.FOSS.dom.el("span", {
+      className: "badge badge-neutral font-mono font-semibold text-xs",
       "data-testid": "model3d-distance-display"
     }, [
-      window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Distance" }),
-      window.FOSS.dom.el("div", { className: "text-lg font-bold font-mono", "data-testid": "model3d-distance-value", text: "--" })
+      window.FOSS.dom.el("span", { "data-testid": "model3d-distance-value", text: "--" })
     ]);
 
     var calcDistanceBtn = window.FOSS.dom.el("button", {
       className: "btn btn-primary btn-sm",
       "data-testid": "model3d-measure-btn",
-      text: "Calculate Distance",
+      title: "Calculate Euclidean 3D distance between Point A and Point B",
+      text: "Calc",
+      onClick: computeDistanceNow
+    });
+
+    // Whole-Model Rotation Card
+    var rotXInput = window.FOSS.dom.el("input", { type: "number", step: "15", value: "0", className: "input", "data-testid": "model3d-rot-x", "aria-label": "Rotate X (deg)", title: "Rotate around X axis (degrees)", style: "min-width: 0; width: 100%;" });
+    var rotYInput = window.FOSS.dom.el("input", { type: "number", step: "15", value: "0", className: "input", "data-testid": "model3d-rot-y", "aria-label": "Rotate Y (deg)", title: "Rotate around Y axis (degrees)", style: "min-width: 0; width: 100%;" });
+    var rotZInput = window.FOSS.dom.el("input", { type: "number", step: "15", value: "0", className: "input", "data-testid": "model3d-rot-z", "aria-label": "Rotate Z (deg)", title: "Rotate around Z axis (degrees)", style: "min-width: 0; width: 100%;" });
+
+    var applyRotateBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "model3d-apply-rotate-btn",
+      title: "Rotate whole model by X/Y/Z degrees in live preview and queue",
+      text: "Rotate Model",
       onClick: function () {
-        var ptA = [parseFloat(p1x.value || "0"), parseFloat(p1y.value || "0"), parseFloat(p1z.value || "0")];
-        var ptB = [parseFloat(p2x.value || "0"), parseFloat(p2y.value || "0"), parseFloat(p2z.value || "0")];
-        window.FOSS.api("model3d_measure", { p1: ptA, p2: ptB }).then(function (res) {
-          if (res && res.distance !== undefined) {
-            var valEl = distanceDisplay.querySelector("[data-testid='model3d-distance-value']");
-            if (valEl) valEl.textContent = String(res.distance) + " " + unitLabel();
+        if (!currentModelPath) return;
+        var rx = parseFloat(rotXInput.value || "0");
+        var ry = parseFloat(rotYInput.value || "0");
+        var rz = parseFloat(rotZInput.value || "0");
+        if (!rx && !ry && !rz) return;
+        opsQueue.push({ op: "rotate", rx: rx, ry: ry, rz: rz, label: "Rotate (" + rx + ", " + ry + ", " + rz + " deg)" });
+        applyOperationsPreview(function () {
+          statusBar.textContent = "Queued rotation (" + rx + ", " + ry + ", " + rz + " deg).";
+        });
+      }
+    });
+
+    var rotateCard = window.FOSS.dom.el("div", {
+      className: "card card-compact flex-col gap-1",
+      "data-testid": "model3d-rotate-card"
+    }, [
+      window.FOSS.dom.el("div", { className: "row justify-between items-center" }, [
+        window.FOSS.dom.el("div", { className: "card-title text-xs font-semibold", text: "Rotate Model (deg)" }),
+        applyRotateBtn
+      ]),
+      window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1 w-full" }, [rotXInput, rotYInput, rotZInput])
+    ]);
+
+    // Simplify Mesh Card
+    var simplifyRatioInput = window.FOSS.dom.el("input", {
+      type: "number",
+      min: "10",
+      max: "95",
+      step: "5",
+      value: "50",
+      className: "input",
+      "data-testid": "model3d-simplify-ratio",
+      "aria-label": "Keep face percentage",
+      title: "Target percentage of triangles to keep (10-95%)",
+      style: "width: 5rem;"
+    });
+
+    var simplifyBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "model3d-simplify-btn",
+      title: "Reduce triangle count cleanly in live preview and queue",
+      text: "Simplify",
+      onClick: function () {
+        if (!currentModelPath) return;
+        var pct = Math.max(5, Math.min(98, parseFloat(simplifyRatioInput.value || "50")));
+        var ratio = Math.round(pct) / 100.0;
+        opsQueue.push({ op: "simplify", ratio: ratio, label: "Simplify (" + Math.round(pct) + "%)" });
+        applyOperationsPreview(function (res) {
+          if (res) {
+            statusBar.textContent = "Simplified mesh preview to " + res.face_count + " faces.";
           }
         });
       }
     });
 
+    var simplifyCard = window.FOSS.dom.el("div", {
+      className: "card card-compact flex-col gap-1",
+      "data-testid": "model3d-simplify-card"
+    }, [
+      window.FOSS.dom.el("div", { className: "row justify-between items-center" }, [
+        window.FOSS.dom.el("div", { className: "card-title text-xs font-semibold", text: "Simplify Mesh (%)" }),
+        window.FOSS.dom.el("div", { className: "row items-center gap-1" }, [simplifyRatioInput, simplifyBtn])
+      ]),
+      window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Reduces triangle count for lighter prints and fast exports." })
+    ]);
+
+    // Operations Queue & Save Card
+    var opsListHost = window.FOSS.dom.el("div", {
+      className: "row flex-wrap gap-1",
+      "data-testid": "model3d-ops-list"
+    });
+    var opsSaveResultHost = window.FOSS.dom.el("div", {
+      className: "hidden",
+      "data-testid": "model3d-save-result",
+      style: "min-width: 0; max-width: 100%; overflow-x: hidden;"
+    });
+
+    var clearOpsBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-ghost btn-xs",
+      type: "button",
+      "data-testid": "model3d-clear-ops-btn",
+      title: "Clear all queued operations and revert preview to original file",
+      text: "Reset Ops",
+      onClick: function () {
+        if (!opsQueue.length) return;
+        opsQueue = [];
+        applyOperationsPreview(function () {
+          statusBar.textContent = "Cleared operation queue; reverted to source model.";
+        });
+      }
+    });
+
+    var saveOpsBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-primary btn-sm",
+      type: "button",
+      "data-testid": "model3d-ops-save-btn",
+      title: "Combine all queued operations and save to a new file",
+      text: "Save Combined...",
+      onClick: function () {
+        if (!currentModelPath) return;
+        pickModelSavePath("Save Combined Model").then(function (outP) {
+          if (!outP) return;
+          window.FOSS.api("model3d_apply_ops", {
+            file_path: currentModelPath,
+            operations: opsQueue,
+            output_path: outP
+          }).then(function (res) {
+            if (res && res.output_path) {
+              opsSaveResultHost.replaceChildren();
+              opsSaveResultHost.appendChild(window.FOSS.components.resultCard({
+                title: "Modified Model Saved",
+                outputPath: res.output_path
+              }));
+              opsSaveResultHost.classList.remove("hidden");
+              statusBar.textContent = "Saved combined model to " + res.output_path;
+            }
+          });
+        });
+      }
+    });
+
+    function updateOpsQueueUI() {
+      opsListHost.replaceChildren();
+      if (!opsQueue.length) {
+        opsListHost.appendChild(window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "No pending operations. Transform or repair to queue edits." }));
+        return;
+      }
+      opsQueue.forEach(function (item, idx) {
+        var chip = window.FOSS.dom.el("span", {
+          className: "model3d-ops-chip",
+          "data-testid": "model3d-op-chip-" + idx
+        }, [
+          window.FOSS.dom.el("span", { text: (idx + 1) + ". " + (item.label || item.op) }),
+          window.FOSS.dom.el("button", {
+            type: "button",
+            className: "btn btn-ghost btn-xs",
+            "data-dense": "true",
+            title: "Remove operation",
+            "aria-label": "Remove operation",
+            text: "x",
+            onClick: function () {
+              opsQueue.splice(idx, 1);
+              applyOperationsPreview();
+            }
+          })
+        ]);
+        opsListHost.appendChild(chip);
+      });
+    }
+    updateOpsQueueUI();
+
+    var opsQueueCard = window.FOSS.dom.el("div", {
+      className: "card card-compact flex-col gap-1",
+      "data-testid": "model3d-ops-card"
+    }, [
+      window.FOSS.dom.el("div", { className: "row justify-between items-center" }, [
+        window.FOSS.dom.el("div", { className: "card-title text-xs font-semibold", text: "Operations Queue" }),
+        window.FOSS.dom.el("div", { className: "row items-center gap-1" }, [clearOpsBtn, saveOpsBtn])
+      ]),
+      opsListHost,
+      opsSaveResultHost
+    ]);
+
     var measureCard = window.FOSS.dom.el("div", {
       className: "card card-compact",
       "data-testid": "model3d-measure-card"
     }, [
-      window.FOSS.dom.el("div", { className: "card-title text-sm font-semibold", text: "Point-to-Point Distance" }),
       window.FOSS.dom.el("div", { className: "row justify-between items-center" }, [
-        window.FOSS.dom.el("span", { className: "text-xs font-semibold", text: "Point A" }),
-        pickPointABtn
+        window.FOSS.dom.el("div", { className: "card-title text-xs font-semibold", text: "Measure" }),
+        window.FOSS.dom.el("div", { className: "row items-center gap-1" }, [
+          distanceDisplay,
+          calcDistanceBtn
+        ])
       ]),
-      window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1" }, [p1x, p1y, p1z]),
-      window.FOSS.dom.el("div", { className: "row justify-between items-center" }, [
-        window.FOSS.dom.el("span", { className: "text-xs font-semibold", text: "Point B" }),
-        pickPointBBtn
+      window.FOSS.dom.el("div", { className: "row items-center gap-1" }, [
+        pickPointABtn,
+        window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1 grow" }, [p1x, p1y, p1z])
       ]),
-      window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1" }, [p2x, p2y, p2z]),
-      calcDistanceBtn,
-      distanceDisplay
+      window.FOSS.dom.el("div", { className: "row items-center gap-1" }, [
+        pickPointBBtn,
+        window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1 grow" }, [p2x, p2y, p2z])
+      ])
     ]);
 
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "model3d-sidebar-pane stack scroll-y",
+    var setupGrid = window.FOSS.dom.el("div", {
+      className: "model3d-setup-grid",
       "data-testid": "model3d-sidebar"
     }, [
       infoCard,
       scaleCard,
-      measureCard
+      rotateCard,
+      simplifyCard,
+      measureCard,
+      opsQueueCard
     ]);
 
-    var divider = window.FOSS.components.splitDivider({ vertical: true, side: "right" });
-    divider.addEventListener("mousedown", function () {
-      if (viewport && viewport.el) {
-        viewport.el.style.setProperty("pointer-events", "none");
-        function onUp() {
-          if (viewport && viewport.el) {
-            viewport.el.style.removeProperty("pointer-events");
-          }
-          window.removeEventListener("mouseup", onUp);
-        }
-        window.addEventListener("mouseup", onUp);
-      }
-    });
+    var setupPanel = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "model3d-setup-panel"
+    }, [
+      topbarObj.el,
+      setupGrid,
+      statusBar
+    ]);
 
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable split-main-first model3d-workbench",
+    var workbench = window.FOSS.dom.el("div", {
+      className: "workbench-panel tool-stack-workbench",
       "data-testid": "model3d-workbench"
     }, [
-      viewport.el,
-      divider,
-      sidebar
+      setupPanel,
+      window.FOSS.dom.el("div", { className: "tool-output-stage" }, [viewport.el])
     ]);
 
-    panel.appendChild(topbarObj.el);
-    panel.appendChild(statusBar);
-    panel.appendChild(split);
+    panel.appendChild(workbench);
 
     viewport.render();
   }
@@ -1440,33 +2089,24 @@ window.FOSS = window.FOSS || {};
     var normY = window.FOSS.dom.el("input", { type: "number", className: "input", "aria-label": "Normal Y", title: "Normal Y", value: "0", style: "min-width: 0; width: 100%;" });
     var normZ = window.FOSS.dom.el("input", { type: "number", className: "input", "aria-label": "Normal Z", title: "Normal Z", value: "1", style: "min-width: 0; width: 100%;" });
 
-    var angleYaw = window.FOSS.dom.el("input", { type: "number", className: "input", "aria-label": "Yaw / Azimuth (deg)", title: "Yaw (deg)", value: "0", min: "-180", max: "180", style: "min-width: 0; width: 100%;" });
-    var anglePitch = window.FOSS.dom.el("input", { type: "number", className: "input", "aria-label": "Pitch / Inclination (deg)", title: "Pitch (deg)", value: "0", min: "-90", max: "90", style: "min-width: 0; width: 100%;" });
-    var modeSelect = window.FOSS.dom.el("select", { className: "select select-sm text-xs", "aria-label": "Plane Orientation Mode" }, [
+    var angleRoll = window.FOSS.dom.el("input", { type: "number", className: "input", "data-testid": "model3d-cut-roll", "aria-label": "Roll X (deg)", title: "Roll X (deg)", value: "0", min: "-180", max: "180", style: "min-width: 0; width: 100%;" });
+    var anglePitch = window.FOSS.dom.el("input", { type: "number", className: "input", "data-testid": "model3d-cut-pitch", "aria-label": "Pitch Y (deg)", title: "Pitch Y (deg)", value: "0", min: "-180", max: "180", style: "min-width: 0; width: 100%;" });
+    var angleYaw = window.FOSS.dom.el("input", { type: "number", className: "input", "data-testid": "model3d-cut-yaw", "aria-label": "Yaw Z (deg)", title: "Yaw Z (deg)", value: "0", min: "-180", max: "180", style: "min-width: 0; width: 100%;" });
+    var modeSelect = window.FOSS.dom.el("select", { className: "select select-sm text-xs", "data-testid": "model3d-cut-orient-mode", "aria-label": "Plane Orientation Mode", title: "Plane Orientation Mode" }, [
       window.FOSS.dom.el("option", { value: "normal", text: "Normal Vectors (X, Y, Z)" }),
-      window.FOSS.dom.el("option", { value: "angles", text: "Euler Angles (Yaw, Pitch)" })
+      window.FOSS.dom.el("option", { value: "angles", text: "Euler Angles (Roll, Pitch, Yaw)" })
     ]);
 
     function normalToAngles(nx, ny, nz) {
       var len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1.0;
       nx /= len; ny /= len; nz /= len;
-      var pitch = Math.asin(Math.max(-1, Math.min(1, ny))) * (180 / Math.PI);
-      var yaw = Math.atan2(nx, nz) * (180 / Math.PI);
-      return { yaw: Math.round(yaw * 10) / 10, pitch: Math.round(pitch * 10) / 10 };
-    }
-
-    function anglesToNormal(yawDeg, pitchDeg) {
-      var yRad = (yawDeg || 0) * (Math.PI / 180);
-      var pRad = (pitchDeg || 0) * (Math.PI / 180);
-      var cosP = Math.cos(pRad);
-      var sinP = Math.sin(pRad);
-      var sinY = Math.sin(yRad);
-      var cosY = Math.cos(yRad);
-      return [
-        Math.round(cosP * sinY * 1000) / 1000,
-        Math.round(sinP * 1000) / 1000,
-        Math.round(cosP * cosY * 1000) / 1000
-      ];
+      var pitch = Math.asin(Math.max(-1, Math.min(1, nx))) * (180 / Math.PI);
+      var roll = Math.atan2(-ny, nz) * (180 / Math.PI);
+      return {
+        roll: Math.round(roll * 10) / 10,
+        pitch: Math.round(pitch * 10) / 10,
+        yaw: 0
+      };
     }
 
     function syncInputsWithCurrentPlane() {
@@ -1478,9 +2118,16 @@ window.FOSS = window.FOSS || {};
       normY.value = String(p.normal[1]);
       normZ.value = String(p.normal[2]);
 
-      var ang = normalToAngles(p.normal[0], p.normal[1], p.normal[2]);
-      angleYaw.value = String(ang.yaw);
-      anglePitch.value = String(ang.pitch);
+      if (p.euler) {
+        angleRoll.value = String(p.euler[0] || 0);
+        anglePitch.value = String(p.euler[1] || 0);
+        angleYaw.value = String(p.euler[2] || 0);
+      } else {
+        var ang = normalToAngles(p.normal[0], p.normal[1], p.normal[2]);
+        angleRoll.value = String(ang.roll);
+        anglePitch.value = String(ang.pitch);
+        angleYaw.value = String(ang.yaw);
+      }
     }
 
     function updateCurrentPlane(fromAngle) {
@@ -1491,28 +2138,39 @@ window.FOSS = window.FOSS || {};
         parseFloat(origZ.value || "0")
       ];
       if (fromAngle) {
-        var norm = anglesToNormal(parseFloat(angleYaw.value || "0"), parseFloat(anglePitch.value || "0"));
-        normX.value = String(norm[0]);
-        normY.value = String(norm[1]);
-        normZ.value = String(norm[2]);
-        cuttingPlanes[selectedPlaneIdx].normal = norm;
+        var rx = parseFloat(angleRoll.value || "0");
+        var ry = parseFloat(anglePitch.value || "0");
+        var rz = parseFloat(angleYaw.value || "0");
+        var basis = eulerDegToBasis(rx, ry, rz);
+        normX.value = String(basis.normal[0]);
+        normY.value = String(basis.normal[1]);
+        normZ.value = String(basis.normal[2]);
+        cuttingPlanes[selectedPlaneIdx].normal = basis.normal;
+        cuttingPlanes[selectedPlaneIdx].uAxis = basis.u;
+        cuttingPlanes[selectedPlaneIdx].vAxis = basis.v;
+        cuttingPlanes[selectedPlaneIdx].euler = [rx, ry, rz];
       } else {
         cuttingPlanes[selectedPlaneIdx].normal = [
           parseFloat(normX.value || "0"),
           parseFloat(normY.value || "0"),
           parseFloat(normZ.value || "1")
         ];
+        cuttingPlanes[selectedPlaneIdx].uAxis = null;
+        cuttingPlanes[selectedPlaneIdx].vAxis = null;
+        cuttingPlanes[selectedPlaneIdx].euler = null;
         var ang = normalToAngles(cuttingPlanes[selectedPlaneIdx].normal[0], cuttingPlanes[selectedPlaneIdx].normal[1], cuttingPlanes[selectedPlaneIdx].normal[2]);
-        angleYaw.value = String(ang.yaw);
+        angleRoll.value = String(ang.roll);
         anglePitch.value = String(ang.pitch);
+        angleYaw.value = String(ang.yaw);
       }
+      if (typeof updatePlanesUI === "function") updatePlanesUI();
       viewport.render();
     }
 
     [origX, origY, origZ, normX, normY, normZ].forEach(function (inp) {
       inp.addEventListener("input", function () { updateCurrentPlane(false); });
     });
-    [angleYaw, anglePitch].forEach(function (inp) {
+    [angleRoll, anglePitch, angleYaw].forEach(function (inp) {
       inp.addEventListener("input", function () { updateCurrentPlane(true); });
     });
 
@@ -1520,6 +2178,7 @@ window.FOSS = window.FOSS || {};
 
     var pickOriginBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
+      title: "Click on 3D model surface to place the cut plane origin",
       text: "Pick Origin",
       onClick: function () {
         viewport.setPickMode("plane_origin");
@@ -1532,12 +2191,13 @@ window.FOSS = window.FOSS || {};
         origX.value = pt[0].toFixed(2);
         origY.value = pt[1].toFixed(2);
         origZ.value = pt[2].toFixed(2);
-        updateCurrentPlane();
+        updateCurrentPlane(false);
       }
     };
 
     var viewDirBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
+      title: "Align plane normal to the current camera viewing angle",
       text: "From View Direction",
       onClick: function () {
         var cosP = Math.cos(camera.pitch);
@@ -1547,7 +2207,7 @@ window.FOSS = window.FOSS || {};
         normX.value = (cosP * sinY).toFixed(3);
         normY.value = sinP.toFixed(3);
         normZ.value = (cosP * cosY).toFixed(3);
-        updateCurrentPlane();
+        updateCurrentPlane(false);
       }
     });
 
@@ -1555,14 +2215,20 @@ window.FOSS = window.FOSS || {};
       className: "flex-col gap-1",
       "data-testid": "model3d-planes-list"
     });
+    var planesTitleEl = window.FOSS.dom.el("span", {
+      className: "card-title text-sm font-semibold",
+      text: "Cutting Planes (" + cuttingPlanes.length + ")"
+    });
 
     function updatePlanesUI() {
+      planesTitleEl.textContent = "Cutting Planes (" + cuttingPlanes.length + ") - Editing #" + (selectedPlaneIdx + 1);
       planesListEl.replaceChildren();
       cuttingPlanes.forEach(function (pl, idx) {
         var isSel = idx === selectedPlaneIdx;
         var pItem = window.FOSS.dom.el("div", {
           className: "row justify-between items-center p-1 cursor-pointer rounded border border-border" + (isSel ? " bg-raised border-accent" : ""),
           "data-testid": "model3d-plane-item-" + idx,
+          title: "Click to edit Plane " + (idx + 1),
           onClick: function () {
             selectedPlaneIdx = idx;
             syncInputsWithCurrentPlane();
@@ -1570,10 +2236,10 @@ window.FOSS = window.FOSS || {};
             viewport.render();
           }
         }, [
-          window.FOSS.dom.el("span", { className: "text-xs font-semibold", text: "Plane " + (idx + 1) }),
+          window.FOSS.dom.el("span", { className: "text-xs font-semibold", text: "Plane " + (idx + 1) + (isSel ? " (Active)" : "") }),
           window.FOSS.dom.el("span", {
             className: "text-xs text-muted font-mono",
-            text: "O:[" + pl.origin.join(",") + "] N:[" + pl.normal.join(",") + "]"
+            text: "O:[" + pl.origin.map(function (v) { return Number(v).toFixed(1); }).join(",") + "] N:[" + pl.normal.map(function (v) { return Number(v).toFixed(2); }).join(",") + "]"
           })
         ]);
         if (cuttingPlanes.length > 1) {
@@ -1598,6 +2264,7 @@ window.FOSS = window.FOSS || {};
     var addPlaneBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
       "data-testid": "model3d-add-plane-btn",
+      title: "Add another cutting plane",
       text: "+ Add Plane",
       onClick: function () {
         var defaultNorm = cuttingPlanes.length === 1 ? [0, 1, 0] : (cuttingPlanes.length === 2 ? [1, 0, 0] : [0, 0, 1]);
@@ -1614,7 +2281,7 @@ window.FOSS = window.FOSS || {};
       "data-testid": "model3d-planes-card"
     }, [
       window.FOSS.dom.el("div", { className: "row justify-between items-center mb-1" }, [
-        window.FOSS.dom.el("span", { className: "card-title text-sm font-semibold", text: "Cutting Planes (" + cuttingPlanes.length + ")" }),
+        planesTitleEl,
         addPlaneBtn
       ]),
       planesListEl
@@ -1627,14 +2294,14 @@ window.FOSS = window.FOSS || {};
       "data-testid": "model3d-origin-card"
     }, [
       window.FOSS.dom.el("div", { className: "row justify-between items-center" }, [
-        window.FOSS.dom.el("span", { className: "card-title text-sm font-semibold", text: "Active Plane Origin" }),
+        window.FOSS.dom.el("span", { className: "card-title text-xs font-semibold", text: "Origin" }),
         pickOriginBtn
       ]),
       window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1" }, [origX, origY, origZ])
     ]);
 
     var normalInputsGrid = window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1" }, [normX, normY, normZ]);
-    var angleInputsGrid = window.FOSS.dom.el("div", { className: "grid grid-cols-2 gap-1 hidden" }, [angleYaw, anglePitch]);
+    var angleInputsGrid = window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1 hidden", "data-testid": "model3d-cut-euler-grid" }, [angleRoll, anglePitch, angleYaw]);
 
     modeSelect.addEventListener("change", function () {
       var isAngle = modeSelect.value === "angles";
@@ -1647,10 +2314,10 @@ window.FOSS = window.FOSS || {};
       "data-testid": "model3d-normal-card"
     }, [
       window.FOSS.dom.el("div", { className: "row justify-between items-center" }, [
-        window.FOSS.dom.el("span", { className: "card-title text-sm font-semibold", text: "Active Plane Orientation" }),
+        window.FOSS.dom.el("span", { className: "card-title text-xs font-semibold", text: "Orientation" }),
+        modeSelect,
         viewDirBtn
       ]),
-      window.FOSS.dom.el("div", { className: "mb-1" }, [modeSelect]),
       normalInputsGrid,
       angleInputsGrid
     ]);
@@ -1688,6 +2355,7 @@ window.FOSS = window.FOSS || {};
       cutPiecesListEl,
       window.FOSS.dom.el("div", { className: "row gap-1 items-center flex-wrap" }, [
         window.FOSS.dom.el("button", {
+          title: "Export Piece",
           className: "btn btn-secondary btn-sm",
           "data-testid": "model3d-export-piece-btn",
           text: "Export Piece",
@@ -1720,6 +2388,7 @@ window.FOSS = window.FOSS || {};
           }
         }),
         window.FOSS.dom.el("button", {
+          title: "Cut Piece Again",
           className: "btn btn-secondary btn-sm",
           "data-testid": "model3d-recut-piece-btn",
           text: "Cut Piece Again",
@@ -1739,7 +2408,7 @@ window.FOSS = window.FOSS || {};
         cutPieces.forEach(function (pPath, idx) {
           var row = window.FOSS.dom.el("div", {
             className: "row justify-between items-center p-1",
-            style: "cursor: pointer; border-radius: var(--radius-sm); border: thin solid var(--border); min-width: 0; max-width: 100%; overflow-x: hidden;" + (idx === selectedPieceIdx ? " background: var(--bg-raised); border-color: var(--accent);" : ""),
+            style: "cursor: pointer; border-radius: var(--radius-sm); border: var(--border-w) solid var(--border); min-width: 0; max-width: 100%; overflow-x: hidden;" + (idx === selectedPieceIdx ? " background: var(--bg-raised); border-color: var(--accent);" : ""),
             "data-testid": "model3d-piece-item-" + idx,
             onClick: function () {
               selectedPieceIdx = idx;
@@ -1776,7 +2445,8 @@ window.FOSS = window.FOSS || {};
           statusBar.textContent = "Slicing 3D model...";
           window.FOSS.api("model3d_cut", {
             file_path: currentModelPath,
-            planes: cuttingPlanes,
+            planes: cuttingPlanes.map(function (pl) { return { origin: pl.origin, normal: pl.normal }; }),
+            operations: opsQueue,
             output_dir: outDir,
             cap: solidCapCheck.checked
           }).then(function (res) {
@@ -1795,45 +2465,39 @@ window.FOSS = window.FOSS || {};
       }
     });
 
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "model3d-sidebar-pane stack",
+    var setupGridCut = window.FOSS.dom.el("div", {
+      className: "model3d-setup-grid",
       "data-testid": "model3d-cut-sidebar"
     }, [
       planesCard,
       originCard,
       normalCard,
-      solidCapLabel,
-      cutBtn,
-      resultHost,
-      cutPiecesCard
+      window.FOSS.dom.el("div", { className: "card card-compact flex-col gap-2" }, [
+        solidCapLabel,
+        cutBtn,
+        resultHost,
+        cutPiecesCard
+      ])
     ]);
 
-    var dividerCut = window.FOSS.components.splitDivider({ vertical: true, side: "right" });
-    dividerCut.addEventListener("mousedown", function () {
-      if (viewport && viewport.el) {
-        viewport.el.style.setProperty("pointer-events", "none");
-        function onUp() {
-          if (viewport && viewport.el) {
-            viewport.el.style.removeProperty("pointer-events");
-          }
-          window.removeEventListener("mouseup", onUp);
-        }
-        window.addEventListener("mouseup", onUp);
-      }
-    });
+    var setupPanelCut = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "model3d-setup-panel"
+    }, [
+      topbarObj.el,
+      setupGridCut,
+      statusBar
+    ]);
 
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable split-main-first model3d-workbench",
+    var workbenchCut = window.FOSS.dom.el("div", {
+      className: "workbench-panel tool-stack-workbench",
       "data-testid": "model3d-workbench"
     }, [
-      viewport.el,
-      dividerCut,
-      sidebar
+      setupPanelCut,
+      window.FOSS.dom.el("div", { className: "tool-output-stage" }, [viewport.el])
     ]);
 
-    panel.appendChild(topbarObj.el);
-    panel.appendChild(statusBar);
-    panel.appendChild(split);
+    panel.appendChild(workbenchCut);
 
     viewport.render();
   }
@@ -1884,7 +2548,11 @@ window.FOSS = window.FOSS || {};
         window.FOSS.api("select_save_path", { title: "Export 3D Model", default_name: "model", file_types: types }).then(function (saveRes) {
           var outP = (saveRes && (saveRes.path || (saveRes.paths && saveRes.paths[0]))) || "";
           if (!outP) return;
-          window.FOSS.api("model3d_export", { file_path: currentModelPath, output_path: outP }).then(function (res) {
+          window.FOSS.api("model3d_export", {
+            file_path: currentModelPath,
+            output_path: outP,
+            operations: opsQueue
+          }).then(function (res) {
             if (res && res.output_path) {
               window.FOSS.toast.show({ message: "Exported to " + res.output_path, type: "success" });
             }
@@ -1893,48 +2561,31 @@ window.FOSS = window.FOSS || {};
       }
     });
 
-    var exportCard = window.FOSS.dom.el("div", {
-      className: "card card-compact",
-      style: "width: 100%;"
+    var setupPanelExport = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "model3d-setup-panel"
     }, [
-      window.FOSS.dom.el("div", { className: "card-title text-sm font-semibold", text: "Export Format" }),
-      window.FOSS.components.field("Target Format", formatSelect),
-      exportBtn
+      topbarObj.el,
+      window.FOSS.dom.el("div", {
+        className: "tool-setup-bar",
+        "data-testid": "model3d-export-sidebar"
+      }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Target Format:" }),
+        formatSelect,
+        exportBtn
+      ]),
+      statusBar
     ]);
 
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "model3d-sidebar-pane stack",
-      "data-testid": "model3d-export-sidebar"
-    }, [
-      exportCard
-    ]);
-
-    var dividerExport = window.FOSS.components.splitDivider({ vertical: true, side: "right" });
-    dividerExport.addEventListener("mousedown", function () {
-      if (viewport && viewport.el) {
-        viewport.el.style.setProperty("pointer-events", "none");
-        function onUp() {
-          if (viewport && viewport.el) {
-            viewport.el.style.removeProperty("pointer-events");
-          }
-          window.removeEventListener("mouseup", onUp);
-        }
-        window.addEventListener("mouseup", onUp);
-      }
-    });
-
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable split-main-first model3d-workbench",
+    var workbenchExport = window.FOSS.dom.el("div", {
+      className: "workbench-panel tool-stack-workbench",
       "data-testid": "model3d-workbench"
     }, [
-      viewport.el,
-      dividerExport,
-      sidebar
+      setupPanelExport,
+      window.FOSS.dom.el("div", { className: "tool-output-stage" }, [viewport.el])
     ]);
 
-    panel.appendChild(topbarObj.el);
-    panel.appendChild(statusBar);
-    panel.appendChild(split);
+    panel.appendChild(workbenchExport);
 
     viewport.render();
   }

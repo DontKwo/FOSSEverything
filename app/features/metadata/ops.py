@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import re
 import shutil
+import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
 from typing import Any
 
 import pymupdf
@@ -27,6 +31,8 @@ import xml.etree.ElementTree as ET
 
 
 IMAGE_EXTENSIONS = {".bmp", ".gif", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
+RAW_IMAGE_EXTENSIONS = {".dng", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2", ".raf", ".pef", ".srw"}
+SIDECAR_EXTENSIONS = {".xmp", ".xml", ".mie", ".exif"}
 PDF_EXTENSION = ".pdf"
 PDF_METADATA_KEYS = (
     "title",
@@ -55,6 +61,26 @@ OFFICE_EXTENSIONS = {
 MEDIA_EXTENSIONS = AUDIO_EXTENSIONS | VIDEO_EXTENSIONS
 MEDIA_TAG_KEYS = ("title", "artist", "album", "year", "genre", "track", "comment")
 
+XMP_NAMESPACES: dict[str, str] = {
+    "x": "adobe:ns:meta/",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "dc": "http://purl.org/dc/elements/1.1/",
+    "xmp": "http://ns.adobe.com/xap/1.0/",
+    "xmpRights": "http://ns.adobe.com/xap/1.0/rights/",
+    "xmpMM": "http://ns.adobe.com/xap/1.0/mm/",
+    "photoshop": "http://ns.adobe.com/photoshop/1.0/",
+    "exif": "http://ns.adobe.com/exif/1.0/",
+    "tiff": "http://ns.adobe.com/tiff/1.0/",
+    "crs": "http://ns.adobe.com/camera-raw-settings/1.0/",
+    "iptcCore": "http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/",
+    "aux": "http://ns.adobe.com/exif/1.0/aux/",
+    "lr": "http://ns.adobe.com/lightroom/1.0/",
+    "pdf": "http://ns.adobe.com/pdf/1.3/",
+}
+XMP_URI_TO_PREFIX: dict[str, str] = {uri: prefix for prefix, uri in XMP_NAMESPACES.items()}
+
+READONLY_IMAGE_KEYS = {"File format", "Dimensions", "Color mode"}
+
 
 class DimensionText(str):
     """A display-safe dimension string that compares reliably across character encodings."""
@@ -78,6 +104,10 @@ def file_kind(path: str) -> str | None:
         return "PDF"
     if extension in IMAGE_EXTENSIONS:
         return "Image"
+    if extension in RAW_IMAGE_EXTENSIONS:
+        return "RAW"
+    if extension in SIDECAR_EXTENSIONS:
+        return "Sidecar"
     if extension in AUDIO_EXTENSIONS:
         return "Audio"
     if extension in VIDEO_EXTENSIONS:
@@ -107,12 +137,27 @@ def inspect_metadata(path: str) -> dict[str, str]:
                 if key not in {"exif", "icc_profile"}:
                     metadata[f"Image info: {key}"] = str(value)
             return metadata
+    if kind == "Sidecar":
+        return read_sidecar_metadata(path)
+    if kind == "RAW":
+        meta: dict[str, str] = {"File format": os.path.splitext(path)[1].lstrip(".").upper() + " RAW"}
+        try:
+            with Image.open(path) as image:
+                meta["Dimensions"] = DimensionText(image.width, image.height)
+                for tag, value in image.getexif().items():
+                    name = ExifTags.TAGS.get(tag, f"EXIF {tag}")
+                    meta[name] = str(value)
+        except Exception:  # noqa: 10 (best-effort RAW EXIF preview; base metadata still returned)
+            pass
+        return meta
     if kind == "Office":
         meta = get_office_metadata(path)
         if not meta:
             meta["Status"] = "No standard metadata found in this Office file."
         return meta
     if kind in ("Audio", "Video"):
+        from app.features.media import ops as media_ops  # noqa: 13
+
         info = media_ops.get_media_info(path)
         meta = {
             "Kind": kind,
@@ -165,7 +210,12 @@ def editable_keys(path: str) -> set[str]:
     if kind == "PDF":
         return set(PDF_METADATA_KEYS)
     if kind == "Image":
-        return set(ExifTags.TAGS.values())
+        return set(ExifTags.TAGS.values()) | {"title", "author", "subject", "keywords"}
+    if kind == "Sidecar":
+        return set(read_sidecar_metadata(path).keys()) | {
+            "dc:title", "dc:creator", "dc:description", "dc:subject", "dc:rights",
+            "xmp:Rating", "xmp:Label", "xmp:CreatorTool", "photoshop:Headline", "photoshop:Credit",
+        }
     if kind in ("Audio", "Video"):
         return set(MEDIA_TAG_KEYS)
     if kind == "Office":
@@ -194,17 +244,39 @@ def save_edited_metadata(
             document.set_metadata(metadata)
             document.save(output_path)
         return output_path
+    if kind == "Sidecar":
+        return write_sidecar_metadata(input_path, output_path, edits)
     if kind == "Image":
         with Image.open(input_path) as source:
             image = source.copy()
             exif = source.getexif()
             name_to_tag = {name: tag for tag, name in ExifTags.TAGS.items()}
+            lower_to_tag = {name.lower(): tag for tag, name in ExifTags.TAGS.items()}
+            alias_to_tag = {
+                "title": name_to_tag.get("ImageDescription"),
+                "author": name_to_tag.get("Artist"),
+                "creator": name_to_tag.get("Artist"),
+                "description": name_to_tag.get("ImageDescription"),
+                "subject": name_to_tag.get("XPSubject") or name_to_tag.get("ImageDescription"),
+                "keywords": name_to_tag.get("XPKeywords") or name_to_tag.get("UserComment"),
+            }
             for name, value in edits.items():
-                if name in name_to_tag:
+                if name in READONLY_IMAGE_KEYS or str(name).startswith("Image info: "):
+                    continue
+                tag_id = name_to_tag.get(name) or lower_to_tag.get(str(name).lower()) or alias_to_tag.get(str(name).lower())
+                if tag_id is None and str(name).upper().startswith("EXIF "):
+                    try:
+                        tag_id = int(str(name).split(" ", 1)[1])
+                    except ValueError:
+                        tag_id = None
+                if tag_id is not None:
                     if value in (None, ""):
-                        exif.pop(name_to_tag[name], None)
+                        exif.pop(tag_id, None)
                     else:
-                        exif[name_to_tag[name]] = value
+                        if tag_id in (0x9C9B, 0x9C9C, 0x9C9D, 0x9C9E, 0x9C9F):
+                            exif[tag_id] = str(value).encode("utf-16le")
+                        else:
+                            exif[tag_id] = value
             image_ops.save_image(
                 image,
                 output_path,
@@ -220,6 +292,9 @@ def save_edited_metadata(
         shutil.copy2(input_path, temp_path)
         try:
             if ext == ".mp3":
+                from mutagen.easyid3 import EasyID3  # noqa: 13, 22
+                from mutagen.mp3 import MP3  # noqa: 13, 22
+
                 mp3 = MP3(temp_path)
                 if mp3.tags is None:
                     mp3.add_tags()
@@ -240,6 +315,8 @@ def save_edited_metadata(
                         ez["date"] = [v]
                 ez.save()
             elif ext in (".mp4", ".m4a", ".mov"):
+                from mutagen.mp4 import MP4  # noqa: 13, 22
+
                 mp4 = MP4(temp_path)
                 if mp4.tags is None:
                     mp4.add_tags()
@@ -280,7 +357,6 @@ def save_edited_metadata(
 
 def strip_metadata(input_path: str, output_path: str) -> str:
     """Write a clean output copy without standard metadata."""
-
     kind = file_kind(input_path)
     if kind == "PDF":
         with pymupdf.open(input_path) as document:
@@ -296,6 +372,8 @@ def strip_metadata(input_path: str, output_path: str) -> str:
             )
         return output_path
     if kind in ("Audio", "Video"):
+        from app.features.media import ops as media_ops  # noqa: 13
+
         ffmpeg = media_ops.get_ffmpeg_path()
         os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
         cmd = [
@@ -322,6 +400,8 @@ def strip_metadata(input_path: str, output_path: str) -> str:
         return output_path
     if kind == "Office":
         return strip_office_metadata(input_path, output_path)
+    if kind == "Sidecar":
+        return strip_sidecar_metadata(input_path, output_path)
 
     raise ValueError(
         f"Metadata Tools does not support this file format ({os.path.splitext(input_path)[1]})."
@@ -561,7 +641,6 @@ def batch_metadata_cleanup(
     so a caller (e.g. a worker thread) can report progress to the UI.
     Returns: {"processed": int, "errors": int, "skipped": int, "files": [list of cleaned paths]}.
     """
-
     os.makedirs(output_dir, exist_ok=True)
     results = {"processed": 0, "errors": 0, "skipped": 0, "files": []}
 
@@ -616,7 +695,6 @@ NS_CUSTOM = "http://schemas.openxmlformats.org/officeDocument/2006/custom-proper
 
 def get_office_metadata(path: str) -> dict[str, str]:
     # Extract metadata properties from Office documents (OOXML and OpenDocument).
-
     meta: dict[str, str] = {}
     if not os.path.exists(path):
         return meta
@@ -724,7 +802,6 @@ def get_office_metadata(path: str) -> dict[str, str]:
 
 def strip_office_metadata(input_path: str, output_path: str) -> str:
     # Strip author data, comments, and revisions from Office documents.
-
     ext = os.path.splitext(input_path)[1].lower()
     if ext in ooxml_clean.OOXML_EXTENSIONS:
         ooxml_clean.sanitize_ooxml(input_path, output_path)
@@ -785,7 +862,6 @@ def save_office_metadata(
     input_path: str, output_path: str, edits: dict[str, str]
 ) -> str:
     # Update core metadata fields in OOXML and ODF archives.
-
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     with zipfile.ZipFile(input_path, "r") as zin:
         with zipfile.ZipFile(
@@ -827,3 +903,494 @@ def save_office_metadata(
                     zout.writestr(item, zin.read(fname))
 
     return output_path
+
+
+# Sidecar Metadata (XMP / XML / EXIF / MIE) and Auto-Pairing
+
+
+def _safe_xml_parser() -> Any:
+    from lxml import etree  # noqa: 13
+
+    return etree.XMLParser(resolve_entities=False, no_network=True, remove_blank_text=False)
+
+
+def _qname_to_key(tag_or_attr: str, nsmap: dict[str | None, str] | None = None) -> str:
+    if not tag_or_attr.startswith("{"):
+        return tag_or_attr
+    uri, local = tag_or_attr[1:].split("}", 1)
+    if nsmap:
+        for pfx, ns_uri in nsmap.items():
+            if pfx and ns_uri == uri:
+                return f"{pfx}:{local}"
+    pfx = XMP_URI_TO_PREFIX.get(uri)
+    if pfx:
+        return f"{pfx}:{local}"
+    return local
+
+
+def _key_to_qname(key: str, nsmap: dict[str | None, str] | None = None) -> tuple[str, str, str | None]:
+    if ":" in key:
+        pfx, local = key.split(":", 1)
+        uri = None
+        if nsmap and pfx in nsmap:
+            uri = nsmap[pfx]
+        if not uri:
+            uri = XMP_NAMESPACES.get(pfx, XMP_NAMESPACES["xmp"])
+        return f"{{{uri}}}{local}", pfx, uri
+    return f"{{{XMP_NAMESPACES['xmp']}}}{key}", "xmp", XMP_NAMESPACES["xmp"]
+
+
+def _is_xmp_root(root: Any) -> bool:
+    tag = str(root.tag)
+    if tag.endswith("xmpmeta") or tag.endswith("RDF"):
+        return True
+    for child in root.iter():
+        ctag = str(child.tag)
+        if ctag.endswith("}RDF") or ctag.endswith("}Description"):
+            return True
+    return False
+
+
+def _extract_xmp_value(elem: Any) -> str:
+    rdf_ns = XMP_NAMESPACES["rdf"]
+    items: list[str] = []
+    for container_name in ("Seq", "Bag", "Alt"):
+        container = elem.find(f"{{{rdf_ns}}}{container_name}")
+        if container is not None:
+            for li in container.findall(f"{{{rdf_ns}}}li"):
+                txt = (li.text or "").strip()
+                if txt:
+                    items.append(txt)
+    if items:
+        return "; ".join(items)
+    if elem.text and elem.text.strip():
+        return elem.text.strip()
+    nested = [((c.text or "").strip()) for c in elem if (c.text or "").strip()]
+    return "; ".join(nested)
+
+
+def read_sidecar_metadata(path: str) -> dict[str, str]:
+    """Read key-value metadata from an Adobe XMP, XML, or JSON sidecar file."""
+    from lxml import etree  # noqa: 13
+
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"Sidecar file not found: {path}")
+
+    if path.lower().endswith(".json"):
+        data = json.loads(open(path, "r", encoding="utf-8").read() or "{}")
+        flat: dict[str, str] = {}
+
+        def _flat_json(obj: Any, prefix: str) -> None:
+            if isinstance(obj, dict):
+                for jk, jv in obj.items():
+                    _flat_json(jv, f"{prefix}.{jk}" if prefix else str(jk))
+            elif isinstance(obj, list):
+                flat[prefix] = "; ".join(str(x) for x in obj)
+            elif prefix:
+                flat[prefix] = "" if obj is None else str(obj)
+
+        _flat_json(data, "")
+        return flat
+
+    raw_bytes = open(path, "rb").read()
+    root = etree.fromstring(raw_bytes, parser=_safe_xml_parser())
+    meta: dict[str, str] = {}
+
+    if _is_xmp_root(root):
+        rdf_ns = XMP_NAMESPACES["rdf"]
+        descriptions = list(root.findall(f".//{{{rdf_ns}}}Description"))
+        if not descriptions and str(root.tag).endswith("Description"):
+            descriptions = [root]
+        for desc in descriptions:
+            for attr_k, attr_v in desc.attrib.items():
+                if attr_k.startswith(f"{{{rdf_ns}}}") and attr_k.endswith("about"):
+                    continue
+                meta[_qname_to_key(attr_k, desc.nsmap)] = str(attr_v)
+            for child in desc:
+                if not isinstance(child.tag, str):
+                    continue
+                k = _qname_to_key(child.tag, child.nsmap)
+                meta[k] = _extract_xmp_value(child)
+        return meta
+
+    # Generic XML sidecar: flatten leaf elements and attributes
+    def _walk(node: Any, prefix: str) -> None:
+        for ak, av in node.attrib.items():
+            ak_clean = _qname_to_key(ak, node.nsmap)
+            meta[f"{prefix}@{ak_clean}" if prefix else f"@{ak_clean}"] = str(av)
+        children = [c for c in node if isinstance(c.tag, str)]
+        if not children:
+            txt = (node.text or "").strip()
+            if prefix and (txt or not node.attrib):
+                meta[prefix] = txt
+            return
+        counts: dict[str, int] = {}
+        for c in children:
+            cname = _qname_to_key(c.tag, c.nsmap)
+            counts[cname] = counts.get(cname, 0) + 1
+        seen: dict[str, int] = {}
+        for c in children:
+            cname = _qname_to_key(c.tag, c.nsmap)
+            if counts[cname] > 1:
+                idx = seen.get(cname, 0)
+                seen[cname] = idx + 1
+                seg = f"{cname}[{idx}]"
+            else:
+                seg = cname
+            _walk(c, f"{prefix}/{seg}" if prefix else seg)
+
+    root_name = _qname_to_key(root.tag, root.nsmap)
+    _walk(root, root_name)
+    return meta
+
+
+def create_xmp_sidecar(sidecar_path: str, edits: dict[str, str] | None = None) -> str:
+    """Create a fresh Adobe XMP sidecar file with optional initial tags."""
+    from lxml import etree  # noqa: 13
+
+    nsmap = {k: v for k, v in XMP_NAMESPACES.items() if k != "x"}
+    xmpmeta = etree.Element(f"{{{XMP_NAMESPACES['x']}}}xmpmeta", nsmap={"x": XMP_NAMESPACES["x"]})
+    rdf = etree.SubElement(xmpmeta, f"{{{XMP_NAMESPACES['rdf']}}}RDF", nsmap=nsmap)
+    desc = etree.SubElement(rdf, f"{{{XMP_NAMESPACES['rdf']}}}Description")
+    desc.set(f"{{{XMP_NAMESPACES['rdf']}}}about", "")
+    if edits:
+        for k, v in edits.items():
+            if v in (None, ""):
+                continue
+            qn, _pfx, _uri = _key_to_qname(k, nsmap)
+            child = etree.SubElement(desc, qn)
+            child.text = str(v)
+    os.makedirs(os.path.dirname(os.path.abspath(sidecar_path)), exist_ok=True)
+    xml_bytes = etree.tostring(xmpmeta, encoding="utf-8", xml_declaration=True, pretty_print=True)
+    with open(sidecar_path, "wb") as fh:
+        fh.write(xml_bytes)
+    return sidecar_path
+
+
+def write_sidecar_metadata(
+    input_path: str,
+    output_path: str,
+    edits: dict[str, str],
+    deletions: list[str] | set[str] | None = None,
+) -> str:
+    """Update, add, or delete metadata tags in an XMP, XML, or JSON sidecar file."""
+    from lxml import etree  # noqa: 13
+
+    if not os.path.exists(input_path):
+        return create_xmp_sidecar(output_path, edits)
+
+    del_set = {str(k) for k in (deletions or ())}
+    for k, v in edits.items():
+        if v in (None, ""):
+            del_set.add(str(k))
+
+    if input_path.lower().endswith(".json"):
+        data = json.loads(open(input_path, "r", encoding="utf-8").read() or "{}")
+        if not isinstance(data, dict):
+            data = {}
+        for dk in del_set:
+            data.pop(dk, None)
+        for k, v in edits.items():
+            if k not in del_set and v is not None:
+                data[k] = v
+        os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+        with open(output_path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+        return output_path
+
+    raw_bytes = open(input_path, "rb").read()
+    root = etree.fromstring(raw_bytes, parser=_safe_xml_parser())
+
+    if _is_xmp_root(root):
+        rdf_ns = XMP_NAMESPACES["rdf"]
+        descriptions = list(root.findall(f".//{{{rdf_ns}}}Description"))
+        if not descriptions:
+            rdf = root.find(f".//{{{rdf_ns}}}RDF")
+            if rdf is None:
+                rdf = etree.SubElement(root, f"{{{rdf_ns}}}RDF")
+            desc = etree.SubElement(rdf, f"{{{rdf_ns}}}Description")
+            desc.set(f"{{{rdf_ns}}}about", "")
+            descriptions = [desc]
+
+        primary_desc = descriptions[0]
+        # Delete requested tags across descriptions
+        for desc in descriptions:
+            for attr_k in list(desc.attrib.keys()):
+                if _qname_to_key(attr_k, desc.nsmap) in del_set:
+                    del desc.attrib[attr_k]
+            for child in list(desc):
+                if isinstance(child.tag, str) and _qname_to_key(child.tag, child.nsmap) in del_set:
+                    desc.remove(child)
+
+        # Apply edits
+        for k, v in edits.items():
+            if k in del_set or v is None:
+                continue
+            val_str = str(v)
+            updated = False
+            for desc in descriptions:
+                for attr_k in list(desc.attrib.keys()):
+                    if _qname_to_key(attr_k, desc.nsmap) == k:
+                        desc.attrib[attr_k] = val_str
+                        updated = True
+                        break
+                if updated:
+                    break
+                for child in desc:
+                    if isinstance(child.tag, str) and _qname_to_key(child.tag, child.nsmap) == k:
+                        # Update existing Seq/Bag/Alt list or direct text
+                        seq_or_bag = None
+                        for cname in ("Seq", "Bag", "Alt"):
+                            seq_or_bag = child.find(f"{{{rdf_ns}}}{cname}")
+                            if seq_or_bag is not None:
+                                break
+                        if seq_or_bag is not None:
+                            for li in list(seq_or_bag):
+                                seq_or_bag.remove(li)
+                            parts = [p.strip() for p in val_str.split(";") if p.strip()] or [val_str]
+                            for part in parts:
+                                li = etree.SubElement(seq_or_bag, f"{{{rdf_ns}}}li")
+                                li.text = part
+                        else:
+                            child.text = val_str
+                        updated = True
+                        break
+                if updated:
+                    break
+            if not updated:
+                qn, pfx, uri = _key_to_qname(k, primary_desc.nsmap)
+                if uri and pfx not in (primary_desc.nsmap or {}):
+                    etree.register_namespace(pfx, uri)
+                new_elem = etree.SubElement(primary_desc, qn)
+                new_elem.text = val_str
+    else:
+        # Generic XML update/delete/add
+        root_name = _qname_to_key(root.tag, root.nsmap)
+
+        def _find_target(path_str: str) -> tuple[Any, str | None]:
+            if "@" in path_str:
+                elem_path, attr_name = path_str.rsplit("@", 1)
+            else:
+                elem_path, attr_name = path_str, None
+            segs = [s for s in elem_path.split("/") if s]
+            if not segs or segs[0] != root_name:
+                return None, attr_name
+            cur = root
+            for seg in segs[1:]:
+                idx = 0
+                name_part = seg
+                if "[" in seg and seg.endswith("]"):
+                    name_part, idx_str = seg[:-1].rsplit("[", 1)
+                    idx = int(idx_str)
+                matches = [c for c in cur if isinstance(c.tag, str) and _qname_to_key(c.tag, c.nsmap) == name_part]
+                if idx >= len(matches):
+                    return None, attr_name
+                cur = matches[idx]
+            return cur, attr_name
+
+        for dk in del_set:
+            node, attr_name = _find_target(dk)
+            if node is None:
+                continue
+            if attr_name:
+                for ak in list(node.attrib.keys()):
+                    if _qname_to_key(ak, node.nsmap) == attr_name:
+                        del node.attrib[ak]
+            elif node is not root and node.getparent() is not None:
+                node.getparent().remove(node)
+
+        for k, v in edits.items():
+            if k in del_set or v is None:
+                continue
+            node, attr_name = _find_target(k)
+            if node is not None:
+                if attr_name:
+                    node.attrib[attr_name] = str(v)
+                else:
+                    node.text = str(v)
+            else:
+                tag_name = k.split("/")[-1].split("@")[0].replace(":", "_") or "tag"
+                clean_tag = re.sub(r"[^A-Za-z0-9_.-]", "_", tag_name)
+                if not clean_tag[0].isalpha():
+                    clean_tag = "tag_" + clean_tag
+                child = etree.SubElement(root, clean_tag)
+                child.text = str(v)
+
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    xml_bytes = etree.tostring(root, encoding="utf-8", xml_declaration=True, pretty_print=True)
+    with open(output_path, "wb") as fh:
+        fh.write(xml_bytes)
+    return output_path
+
+
+def strip_sidecar_metadata(input_path: str, output_path: str) -> str:
+    """Remove all metadata tags from an XMP or XML sidecar while preserving valid envelope."""
+    existing = read_sidecar_metadata(input_path)
+    return write_sidecar_metadata(input_path, output_path, {}, deletions=list(existing.keys()))
+
+
+def _find_matching_sidecar(primary_path: str) -> str:
+    parent = os.path.dirname(os.path.abspath(primary_path))
+    if not os.path.isdir(parent):
+        return ""
+    base = os.path.basename(primary_path)
+    stem = os.path.splitext(base)[0]
+    preferred = [
+        f"{base}.xmp",
+        f"{stem}.xmp",
+        f"{base}.xml",
+        f"{stem}.xml",
+        f"{base}.xmp.xml",
+        f"{base}.json",
+    ]
+    entries = {name.lower(): os.path.join(parent, name) for name in os.listdir(parent) if os.path.isfile(os.path.join(parent, name))}
+    for cand in preferred:
+        hit = entries.get(cand.lower())
+        if hit:
+            return hit
+    return ""
+
+
+def _find_matching_primary(sidecar_path: str) -> str:
+    parent = os.path.dirname(os.path.abspath(sidecar_path))
+    if not os.path.isdir(parent):
+        return ""
+    base = os.path.basename(sidecar_path)
+    stem = os.path.splitext(base)[0]
+    # Handle double extensions like photo.jpg.xmp or photo.CR2.xmp
+    candidates = [stem, os.path.splitext(stem)[0]]
+    entries = [
+        name for name in os.listdir(parent)
+        if os.path.isfile(os.path.join(parent, name))
+        and os.path.join(parent, name) != os.path.abspath(sidecar_path)
+        and file_kind(os.path.join(parent, name)) in ("Image", "RAW", "PDF", "Audio", "Video", "Office")
+    ]
+    for cand in candidates:
+        for name in entries:
+            if name.lower() == cand.lower():
+                return os.path.join(parent, name)
+    for cand in candidates:
+        for name in entries:
+            if os.path.splitext(name)[0].lower() == cand.lower():
+                return os.path.join(parent, name)
+    return ""
+
+
+def resolve_metadata_pair(paths: list[str]) -> dict[str, Any]:
+    """Resolve 1 or 2 paths into paired (primary_path, sidecar_path, pairing_mode)."""
+    clean_paths = [str(p) for p in paths if str(p).strip()]
+    if not clean_paths:
+        return {"primary_path": "", "sidecar_path": "", "pairing_mode": "none"}
+
+    if len(clean_paths) >= 2:
+        p0, p1 = clean_paths[0], clean_paths[1]
+        k0, k1 = file_kind(p0), file_kind(p1)
+        is_sidecar_0 = k0 == "Sidecar" or p0.lower().endswith(".json")
+        is_sidecar_1 = k1 == "Sidecar" or p1.lower().endswith(".json")
+        if is_sidecar_0 and not is_sidecar_1:
+            return {"primary_path": p1, "sidecar_path": p0, "pairing_mode": "explicit"}
+        if is_sidecar_1 and not is_sidecar_0:
+            return {"primary_path": p0, "sidecar_path": p1, "pairing_mode": "explicit"}
+        return {"primary_path": p0, "sidecar_path": p1 if is_sidecar_1 else "", "pairing_mode": "explicit" if is_sidecar_1 else "single"}
+
+    single = clean_paths[0]
+    kind = file_kind(single)
+    if kind == "Sidecar":
+        primary = _find_matching_primary(single)
+        return {
+            "primary_path": primary,
+            "sidecar_path": single,
+            "pairing_mode": "auto" if primary else "sidecar_only",
+        }
+    sidecar = _find_matching_sidecar(single)
+    return {
+        "primary_path": single,
+        "sidecar_path": sidecar,
+        "pairing_mode": "auto" if sidecar else "single",
+    }
+
+
+def inspect_paired_metadata(paths: list[str]) -> dict[str, Any]:
+    """Inspect a primary file, a sidecar file, or an auto/explicitly paired set."""
+    pair = resolve_metadata_pair(paths)
+    primary = pair["primary_path"]
+    sidecar = pair["sidecar_path"]
+    embedded_meta: dict[str, str] = {}
+    sidecar_meta: dict[str, str] = {}
+
+    if primary and os.path.exists(primary):
+        embedded_meta = inspect_metadata(primary)
+    if sidecar and os.path.exists(sidecar):
+        sidecar_meta = read_sidecar_metadata(sidecar)
+
+    entries: list[dict[str, Any]] = []
+    combined: dict[str, str] = {}
+    for k, v in embedded_meta.items():
+        combined[k] = v
+        entries.append({
+            "key": k,
+            "value": v,
+            "source": "embedded",
+            "readonly": k in READONLY_IMAGE_KEYS or k.startswith("Image info: "),
+        })
+    for k, v in sidecar_meta.items():
+        if k not in combined:
+            combined[k] = v
+        entries.append({
+            "key": k,
+            "value": v,
+            "source": "sidecar",
+            "readonly": False,
+        })
+
+    category = file_kind(primary) if primary else ("Sidecar" if sidecar else "")
+    gps = gps_preview_for_metadata(combined, file_path=primary)
+    return {
+        "primary_path": primary,
+        "sidecar_path": sidecar,
+        "pairing_mode": pair["pairing_mode"],
+        "category": category or "Unknown",
+        "metadata": combined,
+        "embedded_metadata": embedded_meta,
+        "sidecar_metadata": sidecar_meta,
+        "entries": entries,
+        "gps": gps,
+    }
+
+
+def save_paired_metadata(
+    primary_path: str = "",
+    sidecar_path: str = "",
+    embedded_updates: dict[str, str] | None = None,
+    embedded_deletions: list[str] | None = None,
+    sidecar_updates: dict[str, str] | None = None,
+    sidecar_deletions: list[str] | None = None,
+    primary_output_path: str = "",
+    sidecar_output_path: str = "",
+    create_sidecar: bool = False,
+) -> dict[str, Any]:
+    """Save edits and deletions to embedded metadata, sidecar XMP/XML, or both."""
+    out_primary = ""
+    out_sidecar = ""
+
+    if primary_path and (embedded_updates or embedded_deletions or (primary_output_path and primary_output_path != primary_path)):
+        edits = dict(embedded_updates or {})
+        for dk in embedded_deletions or []:
+            edits[dk] = ""
+        target_p = primary_output_path or primary_path
+        if file_kind(primary_path) != "RAW":
+            out_primary = save_edited_metadata(primary_path, target_p, edits)
+
+    if (sidecar_path or create_sidecar) and (sidecar_updates is not None or sidecar_deletions or create_sidecar):
+        if sidecar_path and os.path.exists(sidecar_path):
+            target_s = sidecar_output_path or sidecar_path
+            out_sidecar = write_sidecar_metadata(sidecar_path, target_s, dict(sidecar_updates or {}), deletions=sidecar_deletions)
+        elif create_sidecar and primary_path:
+            target_s = sidecar_output_path or f"{os.path.splitext(primary_path)[0]}.xmp"
+            out_sidecar = create_xmp_sidecar(target_s, dict(sidecar_updates or {}))
+
+    return {
+        "output_path": out_primary or out_sidecar,
+        "primary_output_path": out_primary,
+        "sidecar_output_path": out_sidecar,
+    }

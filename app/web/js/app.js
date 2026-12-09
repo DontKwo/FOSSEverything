@@ -9,10 +9,15 @@ window.FOSS = window.FOSS || {};
     window.FOSS.tooltips.init();
     if (window.FOSS.resizer) window.FOSS.resizer.init();
 
-    // Check collapsed sidebar setting
-    if (window.FOSS.store.get("sidebar_collapsed", false)) {
-      var appEl = document.querySelector(".app");
-      if (appEl) appEl.classList.add("sidebar-rail");
+    // Check collapsed sidebar and minimized topbar settings
+    var initAppEl = document.querySelector(".app");
+    if (initAppEl) {
+      if (window.FOSS.store.get("sidebar_collapsed", false)) {
+        initAppEl.classList.add("sidebar-rail");
+      }
+      if (window.FOSS.store.get("topbar_minimized", false)) {
+        initAppEl.classList.add("topbar-minimized");
+      }
     }
 
     // Initial route: render configured startup workspace immediately on DOM ready
@@ -25,6 +30,7 @@ window.FOSS = window.FOSS || {};
       var rootEl = document.querySelector(".app");
       if (rootEl) {
         rootEl.classList.toggle("sidebar-rail", Boolean(window.FOSS.store.get("sidebar_collapsed", false)));
+        rootEl.classList.toggle("topbar-minimized", Boolean(window.FOSS.store.get("topbar_minimized", false)));
       }
       var loadedStartup = window.FOSS.store.get("startup_view", "home") || "home";
       if (loadedStartup !== "home" && window.FOSS.router.getActiveView() === "home") {

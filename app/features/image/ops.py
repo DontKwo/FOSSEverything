@@ -491,12 +491,37 @@ def save_image(img: Image.Image, output_path: Union[str, Path], format: Optional
     img.save(output_path, format=fmt, **save_kwargs)
 
 
-def resize_image(img: Image.Image, width: int, height: int, keep_aspect: bool = True) -> Image.Image:
+_RESAMPLE_FILTERS = {
+    "lanczos": Image.Resampling.LANCZOS,
+    "bicubic": Image.Resampling.BICUBIC,
+    "bilinear": Image.Resampling.BILINEAR,
+    "nearest": Image.Resampling.NEAREST,
+}
+
+
+def resize_image_resampled(
+    img: Image.Image,
+    width: int,
+    height: int,
+    keep_aspect: bool = True,
+    resample: str = "lanczos",
+) -> Image.Image:
+    """Resize *img* to target pixel dimensions with the chosen resampling filter."""
+    target_w = max(1, int(width))
+    target_h = max(1, int(height))
+    filt = _RESAMPLE_FILTERS.get(str(resample or "lanczos").strip().lower(), Image.Resampling.LANCZOS)
     if keep_aspect:
-        img = img.copy()
-        img.thumbnail((width, height), Image.LANCZOS)
-        return img
-    return img.resize((width, height), Image.LANCZOS)
+        src_w, src_h = max(1, img.width), max(1, img.height)
+        ratio = min(target_w / float(src_w), target_h / float(src_h))
+        fit_w = max(1, int(round(src_w * ratio)))
+        fit_h = max(1, int(round(src_h * ratio)))
+        return img.resize((fit_w, fit_h), filt)
+    return img.resize((target_w, target_h), filt)
+
+
+def resize_image(img: Image.Image, width: int, height: int, keep_aspect: bool = True) -> Image.Image:
+    """Resize *img* to target pixel dimensions, optionally preserving aspect ratio."""
+    return resize_image_resampled(img, width, height, keep_aspect=keep_aspect, resample="lanczos")
 
 
 def crop_image(img: Image.Image, box: Tuple[int, int, int, int]) -> Image.Image:

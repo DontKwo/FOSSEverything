@@ -560,48 +560,70 @@ def fetch_spotify_playlist(url: str, progress_cb: Callable[[int, int, str], None
         raise RuntimeError(message) from exc
 
 
+def _fetch_youtube_entries_in_process(url: str) -> list[dict[str, Any]]:
+    # Extract flat playlist entries via bundled yt_dlp Python API.
+    import yt_dlp  # noqa: 13 (heavy yt_dlp extractor loaded on demand)
+
+    ydl_opts = {
+        "extract_flat": True,
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+    }
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+    if not isinstance(info, dict):
+        return []
+    entries = info.get("entries")
+    if entries is None:
+        return [info]
+    return [dict(item) for item in entries if isinstance(item, dict)]
+
+
 def fetch_youtube_playlist(url: str, progress_cb: Callable[[int, int, str], None] | None = None) -> list[PlaylistTrack]:
-    """Fetch tracks from a YouTube or YouTube Music playlist URL using yt-dlp.
+    """Fetch tracks from a YouTube or YouTube Music playlist URL using yt-dlp."""
+    import importlib.util  # noqa: 13 (deferred module probe)
+    import shutil  # noqa: 13 (deferred executable probe)
+    import sys  # noqa: 13 (deferred fallback runner)
 
-    yt-dlp must be installed (pip install yt-dlp). No authentication required
-    for public playlists.
-    """
-    ytdlp = shutil.which("yt-dlp") or shutil.which("yt_dlp")
-    if not ytdlp:
-        # Try as a Python module
-        ytdlp = None
+    entries: list[dict[str, Any]] = []
+    if importlib.util.find_spec("yt_dlp") is not None:
+        try:
+            entries = _fetch_youtube_entries_in_process(url)
+        except Exception as exc:
+            raise RuntimeError(f"yt-dlp failed:\n{str(exc)[:500]}") from exc
+    else:
+        ytdlp = shutil.which("yt-dlp") or shutil.which("yt_dlp")
+        cmd_base = [ytdlp] if ytdlp else [sys.executable, "-m", "yt_dlp"]
+        cmd_args = ["--flat-playlist", "--dump-json", "--no-warnings", "--quiet", url]
+        cmd = cmd_base + cmd_args
 
-    cmd_base = [ytdlp or "yt-dlp"] if ytdlp else ["python", "-m", "yt_dlp"]
-    cmd_args = ["--flat-playlist", "--dump-json", "--no-warnings", "--quiet", url]
-    cmd = cmd_base + cmd_args
+        try:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+        except FileNotFoundError as exc:
+            raise RuntimeError("yt-dlp executable was not found in this environment.") from exc
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError("yt-dlp timed out. The playlist may be very large or the network is slow.") from exc
 
-    try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-    except FileNotFoundError as exc:
-        raise RuntimeError(
-            "yt-dlp is not installed or not on PATH.\n"
-            "Install it with:  pip install yt-dlp\n"
-            "or:               uv pip install yt-dlp"
-        ) from exc
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("yt-dlp timed out. The playlist may be very large or the network is slow.") from exc
+        if result.returncode not in (0, 1):  # yt-dlp returns 1 on partial success
+            raise RuntimeError(f"yt-dlp failed:\n{result.stderr[:500]}")
 
-    if result.returncode not in (0, 1):  # yt-dlp returns 1 on partial success
-        raise RuntimeError(f"yt-dlp failed:\n{result.stderr[:500]}")
+        for ln in result.stdout.splitlines():
+            if not ln.strip().startswith("{"):
+                continue
+            try:
+                entries.append(json.loads(ln))
+            except json.JSONDecodeError:
+                continue
 
     tracks = []
-    lines = [ln for ln in result.stdout.splitlines() if ln.strip().startswith("{")]
-    total = len(lines)
-    for i, line in enumerate(lines):
-        try:
-            entry = json.loads(line)
-        except json.JSONDecodeError:
-            continue
+    total = len(entries)
+    for i, entry in enumerate(entries):
 
         raw_title = entry.get("title", "")
         raw_channel = entry.get("channel") or entry.get("uploader", "")

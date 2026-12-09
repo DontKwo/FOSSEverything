@@ -20,23 +20,9 @@ window.FOSS = window.FOSS || {};
   var tokenColor = window.FOSS.theme.tokenColor;
 
   function copyTextToClipboard(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () { return undefined; });
-      return;
-    }
-    var ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.setProperty("position", "fixed");
-    ta.style.setProperty("opacity", "0");
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand("copy");
-    } catch (e) {
-      ta.remove();
-      return;
-    }
-    document.body.removeChild(ta);
+    window.FOSS.dom.copyText(text).catch(function () {
+      showToast("Clipboard copy unavailable in this context.", "warning");
+    });
   }
 
   function showToast(message, type) {
@@ -310,24 +296,6 @@ window.FOSS = window.FOSS || {};
       }
     }, [window.FOSS.icons.el("download", 14), window.FOSS.dom.el("span", { text: "Save File" })]);
 
-    var trySampleBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      type: "button",
-      "data-testid": "data-try-sample-btn",
-      "aria-label": "Try Sample JSON",
-      title: "Load a sample JSON document",
-      onClick: function () {
-        clearError();
-        window.FOSS.api("get_sample_file", { studio: "data" }).then(function (res) {
-          if (res && res.content) {
-            langSelect.value = "json";
-            inputEditor.setValue(res.content);
-            statusBar.textContent = "Loaded sample JSON: " + (res.filename || "sample_config.json");
-          }
-        });
-      }
-    }, [window.FOSS.icons.el("file-text", 14), window.FOSS.dom.el("span", { text: "Try Sample" })]);
-
     var topBar = window.FOSS.dom.el("div", { className: "wb-toolbar" }, [
       langSelect,
       indentSelect,
@@ -338,8 +306,7 @@ window.FOSS = window.FOSS || {};
       convertBtn,
       convertYamlBtn,
       saveBtn,
-      copyOutBtn,
-      trySampleBtn
+      copyOutBtn
     ]);
 
     var inputEditor = window.FOSS.components.codeEditor({
@@ -444,7 +411,8 @@ window.FOSS = window.FOSS || {};
 
     var searchInput = window.FOSS.dom.el("input", {
       type: "text",
-      className: "input input-sm wb-flow",
+      className: "input input-sm",
+      style: "flex: 0 0 auto; width: 100%;",
       "data-testid": "data-hdf5-search",
       placeholder: "Filter members by path...",
       "aria-label": "Filter HDF5 members by path"
@@ -475,18 +443,18 @@ window.FOSS = window.FOSS || {};
       "data-testid": "data-hdf5-details"
     }, [window.FOSS.dom.el("div", { className: "text-sm text-muted text-center", text: "Select a group or dataset to see its details." })]);
 
-    var grid = window.FOSS.dom.el("div", { className: "split resizable", style: "--split-left: 20rem; min-height: 0; flex: 1 1 0%;" }, [
-      window.FOSS.dom.el("div", { className: "flex-col", style: "width: 100%; min-width: 0;" }, [
-        window.FOSS.dom.el("div", { className: "row items-center flex-wrap gap-2 mb-2" }, [searchInput]),
+    var grid = window.FOSS.dom.el("div", { className: "split resizable", style: "--split-left: 22rem; min-height: 0; flex: 1 1 auto; align-items: stretch;" }, [
+      window.FOSS.dom.el("div", { className: "flex-col gap-2", style: "width: 100%; min-width: 0; max-height: 36rem;" }, [
+        searchInput,
         treeFrame,
         resultsFrame
       ]),
       window.FOSS.components.splitDivider({ side: "left" }),
-      window.FOSS.dom.el("div", { className: "flex-col grow", style: "width: 100%; min-width: 0;" }, [detailsHost])
+      window.FOSS.dom.el("div", { className: "flex-col grow gap-2", style: "width: 100%; min-width: 0;" }, [detailsHost])
     ]);
 
     var card = window.FOSS.dom.el("div", {
-      className: "card flex-col gap-3 wb-card-fill hidden",
+      className: "card card-compact flex-col gap-2 hidden",
       "data-testid": "data-hdf5-explorer"
     }, [
       summaryEl,
@@ -527,6 +495,7 @@ window.FOSS = window.FOSS || {};
       if (page.has_more) {
         var remaining = page.total - page.offset - page.children.length;
         var moreBtn = window.FOSS.dom.el("button", {
+          title: "Load more (",
           className: "btn btn-ghost btn-sm",
           "data-testid": "data-hdf5-load-more",
           text: "Load more (" + remaining + " remaining)",
@@ -709,6 +678,7 @@ window.FOSS = window.FOSS || {};
       if (node.kind === "dataset") {
         detailsHost.appendChild(buildPreview(node));
         var toggleDetailsBtn = window.FOSS.dom.el("button", {
+          title: "[+] View Dataset Details & Attributes",
           className: "btn btn-secondary btn-sm text-xs mt-2 self-start",
           "data-testid": "data-hdf5-toggle-details",
           type: "button",
@@ -905,105 +875,170 @@ window.FOSS = window.FOSS || {};
         controls.appendChild(pageButton("data-hdf5-cols-next", "Next Cols", "cols", 1));
       }
       var plotterCanvas = window.FOSS.dom.el("canvas", {
-        style: "width: 100%; height: 10rem; background: var(--bg-sunken); border-radius: var(--radius-sm); border: thin solid var(--border);",
+        style: "width: 100%; height: 14rem; background: var(--bg-surface-sunken); border-radius: var(--radius-sm); border: var(--border-w) solid var(--border);",
         "data-testid": "data-hdf5-plotter"
       });
 
-      var plotModeSelect = window.FOSS.dom.el("select", { className: "select select-sm text-xs", "aria-label": "Plot Mode" }, [
+      var plotModeSelect = window.FOSS.dom.el("select", {
+        className: "select select-sm text-xs",
+        "data-testid": "data-hdf5-plot-mode",
+        "aria-label": "Plot Mode",
+        title: "Choose how to plot rows or columns from this HDF5 dataset"
+      }, [
         window.FOSS.dom.el("option", { value: "none", text: "Hide Plotter" }),
-        window.FOSS.dom.el("option", { value: "col_vs_col", text: "Plot Column 1 vs Column 2" }),
-        window.FOSS.dom.el("option", { value: "row_vs_row", text: "Plot Row 1 vs Row 2" }),
-        window.FOSS.dom.el("option", { value: "series", text: "Plot All Columns as Series" })
+        window.FOSS.dom.el("option", { value: "col", text: "Plot Single Column (by Index)" }),
+        window.FOSS.dom.el("option", { value: "row", text: "Plot Single Row (by Index)" }),
+        window.FOSS.dom.el("option", { value: "col_vs_col", text: "Plot Column X vs Column Y" }),
+        window.FOSS.dom.el("option", { value: "row_vs_row", text: "Plot Row X vs Row Y" })
       ]);
 
-      var plotterWrap = window.FOSS.dom.el("div", { className: "flex-col gap-1 hidden mt-2" }, [
-        plotterCanvas
-      ]);
-
-      plotModeSelect.addEventListener("change", function () {
-        var isHidden = plotModeSelect.value === "none";
-        plotterWrap.classList.toggle("hidden", isHidden);
-        if (!isHidden && last) {
-          drawPlot(last, plotModeSelect.value);
-        }
+      var plotXInput = numberInput("data-hdf5-plot-x", "X column or row index", 0);
+      var plotYInput = numberInput("data-hdf5-plot-y", "Y column or row index", ndim >= 2 ? 1 : 0);
+      var plotXLabel = window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "X Idx:" });
+      var plotYLabel = window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Y Idx:" });
+      var plotStatusEl = window.FOSS.dom.el("span", { className: "text-xs text-muted font-mono", "data-testid": "data-hdf5-plot-info", text: "" });
+      var plotBtn = window.FOSS.dom.el("button", {
+        className: "btn btn-secondary btn-sm",
+        type: "button",
+        "data-testid": "data-hdf5-plot-btn",
+        title: "Fetch selected row/column indices and redraw chart",
+        text: "Plot",
+        onClick: function () { runPlotFetch(); }
       });
 
-      function drawPlot(res, mode) {
-        if (!res || !res.rows || !res.rows.length) return;
-        var ctx = plotterCanvas.getContext("2d");
-        var w = plotterCanvas.width = plotterCanvas.clientWidth || 400;
-        var h = plotterCanvas.height = plotterCanvas.clientHeight || 160;
-        ctx.clearRect(0, 0, w, h);
+      var plotterWrap = window.FOSS.dom.el("div", { className: "flex-col gap-1 hidden mt-1" }, [
+        plotterCanvas,
+        plotStatusEl
+      ]);
 
-        var pad = 24;
-        ctx.strokeStyle = tokenColor("--border-strong");
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(pad, pad);
-        ctx.lineTo(pad, h - pad);
-        ctx.lineTo(w - pad, h - pad);
-        ctx.stroke();
-
-        if (mode === "col_vs_col" && res.rows.length > 0 && res.rows[0].length >= 2) {
-          var pts = [];
-          var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-          res.rows.forEach(function (r) {
-            var x = parseFloat(r[0]);
-            var y = parseFloat(r[1]);
-            if (!isNaN(x) && !isNaN(y)) {
-              pts.push({ x: x, y: y });
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
-            }
-          });
-          if (pts.length > 1 && maxX > minX && maxY > minY) {
-            ctx.strokeStyle = tokenColor("--info-text");
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            pts.forEach(function (p, idx) {
-              var px = pad + ((p.x - minX) / (maxX - minX)) * (w - 2 * pad);
-              var py = (h - pad) - ((p.y - minY) / (maxY - minY)) * (h - 2 * pad);
-              if (idx === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
-            });
-            ctx.stroke();
-          }
+      function syncPlotAxisVisibility() {
+        var mode = plotModeSelect.value;
+        var isPair = mode === "col_vs_col" || mode === "row_vs_row";
+        plotXLabel.classList.toggle("hidden", mode === "none" || !isPair);
+        plotXInput.classList.toggle("hidden", mode === "none" || !isPair);
+        plotYLabel.classList.toggle("hidden", mode === "none");
+        plotYInput.classList.toggle("hidden", mode === "none");
+        plotBtn.classList.toggle("hidden", mode === "none");
+        if (mode === "row" || mode === "row_vs_row") {
+          plotXLabel.textContent = "X Row:";
+          plotYLabel.textContent = "Y Row:";
         } else {
-          var rowsToPlot = res.rows.slice(0, 5);
-          var colors = ["--info-text", "--success-text", "--warning-text", "--danger-text", "--accent-text"].map(tokenColor);
-          rowsToPlot.forEach(function (r, rIdx) {
-            var pts = [];
-            var minY = Infinity, maxY = -Infinity;
-            r.forEach(function (v) {
-              var y = parseFloat(v);
-              if (!isNaN(y)) {
-                pts.push(y);
-                if (y < minY) minY = y;
-                if (y > maxY) maxY = y;
-              }
-            });
-            if (pts.length > 1) {
-              var span = (maxY > minY) ? (maxY - minY) : 1;
-              ctx.strokeStyle = colors[rIdx % colors.length];
-              ctx.lineWidth = 1.5;
-              ctx.beginPath();
-              pts.forEach(function (yVal, idx) {
-                var px = pad + (idx / (pts.length - 1)) * (w - 2 * pad);
-                var py = (h - pad) - ((yVal - minY) / span) * (h - 2 * pad);
-                if (idx === 0) ctx.moveTo(px, py);
-                else ctx.lineTo(px, py);
-              });
-              ctx.stroke();
-            }
-          });
+          plotXLabel.textContent = "X Col:";
+          plotYLabel.textContent = "Y Col:";
         }
       }
+
+      function drawPlotSeries(seriesRes) {
+        if (!seriesRes || !seriesRes.points || !seriesRes.points.length) {
+          plotStatusEl.textContent = "No finite numeric points found for this selection.";
+          return;
+        }
+        var pts = seriesRes.points;
+        var ctx = plotterCanvas.getContext("2d");
+        var w = plotterCanvas.width = plotterCanvas.clientWidth || 480;
+        var h = plotterCanvas.height = plotterCanvas.clientHeight || 220;
+        ctx.clearRect(0, 0, w, h);
+
+        var rootStyle = getComputedStyle(document.documentElement);
+        var accentCol = rootStyle.getPropertyValue("--info-text").trim() || rootStyle.getPropertyValue("--accent-text").trim();
+        var axisCol = rootStyle.getPropertyValue("--text-dim").trim() || rootStyle.getPropertyValue("--text-muted").trim();
+        var textCol = rootStyle.getPropertyValue("--text-muted").trim() || rootStyle.getPropertyValue("--text").trim();
+
+        var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        pts.forEach(function (p) {
+          if (p[0] < minX) minX = p[0];
+          if (p[0] > maxX) maxX = p[0];
+          if (p[1] < minY) minY = p[1];
+          if (p[1] > maxY) maxY = p[1];
+        });
+        var spanX = (maxX > minX) ? (maxX - minX) : 1.0;
+        var spanY = (maxY > minY) ? (maxY - minY) : 1.0;
+        var padL = 48, padR = 16, padT = 18, padB = 26;
+        var plotW = Math.max(10, w - padL - padR);
+        var plotH = Math.max(10, h - padT - padB);
+
+        // Subtle horizontal gridlines
+        ctx.strokeStyle = axisCol;
+        ctx.globalAlpha = 0.25;
+        ctx.lineWidth = 1;
+        for (var gi = 0; gi <= 4; gi++) {
+          var gy = padT + (gi / 4) * plotH;
+          ctx.beginPath();
+          ctx.moveTo(padL, gy);
+          ctx.lineTo(w - padR, gy);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1.0;
+
+        // Axes
+        ctx.strokeStyle = axisCol;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(padL, padT);
+        ctx.lineTo(padL, h - padB);
+        ctx.lineTo(w - padR, h - padB);
+        ctx.stroke();
+
+        // Series line
+        ctx.strokeStyle = accentCol;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        pts.forEach(function (p, idx) {
+          var px = padL + ((p[0] - minX) / spanX) * plotW;
+          var py = (h - padB) - ((p[1] - minY) / spanY) * plotH;
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        // Axis min/max labels
+        ctx.fillStyle = textCol;
+        ctx.font = "0.6875rem monospace";
+        ctx.fillText(maxY.toPrecision(4), 4, padT + 8);
+        ctx.fillText(minY.toPrecision(4), 4, h - padB);
+        ctx.fillText(minX.toPrecision(4), padL, h - 8);
+        var maxXStr = maxX.toPrecision(4);
+        ctx.fillText(maxXStr, Math.max(padL + 30, w - padR - maxXStr.length * 7), h - 8);
+        plotStatusEl.textContent = (seriesRes.y_label || "Y") + " vs " + (seriesRes.x_label || "X") + " (" + pts.length + " pts)";
+      }
+
+      function runPlotFetch() {
+        var mode = plotModeSelect.value;
+        var isHidden = mode === "none";
+        plotterWrap.classList.toggle("hidden", isHidden);
+        syncPlotAxisVisibility();
+        if (isHidden) return;
+        window.FOSS.api("data_hdf5_plot_series", {
+          file_path: filePath,
+          path: node.path,
+          mode: mode,
+          x_index: parseInt(plotXInput.value, 10) || 0,
+          y_index: parseInt(plotYInput.value, 10) || 0,
+          index: leadingInputs.map(function (inp) { return parseInt(inp.value, 10) || 0; })
+        }).then(function (sRes) {
+          if (sRes && sRes.ok === false) {
+            plotStatusEl.textContent = "Plot error: " + sRes.error;
+            return;
+          }
+          drawPlotSeries(sRes);
+        }).catch(function (err) {
+          plotStatusEl.textContent = "Plot error: " + errorText(err);
+        });
+      }
+
+      plotModeSelect.addEventListener("change", runPlotFetch);
+      plotXInput.addEventListener("change", runPlotFetch);
+      plotYInput.addEventListener("change", runPlotFetch);
+      syncPlotAxisVisibility();
 
       controls.appendChild(exportBtn);
       controls.appendChild(window.FOSS.dom.el("span", { className: "text-xs ml-2 text-muted", text: "Plot:" }));
       controls.appendChild(plotModeSelect);
+      controls.appendChild(plotXLabel);
+      controls.appendChild(plotXInput);
+      controls.appendChild(plotYLabel);
+      controls.appendChild(plotYInput);
+      controls.appendChild(plotBtn);
 
       var wrap = window.FOSS.dom.el("div", { className: "flex-col gap-2 wb-field-full", "data-testid": "data-hdf5-preview" }, [
         sectionTitle("Data preview"),
@@ -1135,28 +1170,10 @@ window.FOSS = window.FOSS || {};
     textEditorDrawer.appendChild(codeEditor.el);
     textEditorDrawer.appendChild(inspectTextBtn);
 
-    var sampleH5Btn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      type: "button",
-      "data-testid": "data-structure-try-sample-btn",
-      "aria-label": "Try Sample HDF5",
-      title: "Generate and inspect a sample HDF5 file",
-      onClick: function () {
-        window.FOSS.api("get_sample_file", { studio: "hdf5" }).then(function (res) {
-          if (res && res.path) {
-            filePicker.setPath(res.path);
-            showGenericTree(false);
-            statusBar.textContent = "Opening sample HDF5 file...";
-            hdf5Explorer.open(res.path);
-          }
-        });
-      }
-    }, [window.FOSS.icons.el("file-text", 14), window.FOSS.dom.el("span", { text: "Try Sample HDF5" })]);
-
     var topToolbar = window.FOSS.dom.el("div", { className: "card card-compact flex-col gap-2 mb-2" }, [
       window.FOSS.dom.el("div", { className: "row items-center justify-between gap-3 flex-wrap" }, [
         window.FOSS.dom.el("div", { className: "grow min-w-0" }, [filePicker.el]),
-        window.FOSS.dom.el("div", { className: "row gap-2 items-center flex-shrink-0" }, [sampleH5Btn, toggleTextBtn])
+        window.FOSS.dom.el("div", { className: "row gap-2 items-center flex-shrink-0" }, [toggleTextBtn])
       ]),
       textEditorDrawer
     ]);
@@ -1609,9 +1626,9 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Copy generated value",
       title: "Copy",
       onClick: function () {
-        var copied = randOutput.textContent;
-        if (copied && copied !== "-") {
-          copyTextToClipboard(copied);
+        var generatedText = randOutput.textContent;
+        if (generatedText && generatedText !== "-") {
+          copyTextToClipboard(generatedText);
           showToast("Copied random value to clipboard", "success");
         }
       }
@@ -1731,13 +1748,14 @@ window.FOSS = window.FOSS || {};
     stageCol.appendChild(cronCard);
     stageCol.appendChild(icsCard);
 
-    var workbench = window.FOSS.dom.el("div", { className: "split resizable data-workbench" }, [
+    sidebarCol.className = "tool-setup-panel grid grid-cols-1 gap-sm";
+    stageCol.className = "grid grid-cols-2 gap-sm tool-output-stage";
+    var workbench = window.FOSS.dom.el("div", { className: "workbench-panel tool-stack-workbench" }, [
       sidebarCol,
-      window.FOSS.components.splitDivider({ side: "left" }),
+      statusBar,
       stageCol
     ]);
 
-    panel.appendChild(statusBar);
     panel.appendChild(workbench);
   }
 

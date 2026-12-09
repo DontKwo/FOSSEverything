@@ -170,9 +170,9 @@ window.FOSS = window.FOSS || {};
       var itemMap = {};
       items.forEach(function (it) { itemMap[it.id] = it; });
 
-      order.forEach(function (k) {
-        if (itemMap[k] && itemMap[k].el) {
-          container.appendChild(itemMap[k].el);
+      order.forEach(function (itemKey) {
+        if (itemMap[itemKey] && itemMap[itemKey].el) {
+          container.appendChild(itemMap[itemKey].el);
         }
       });
 
@@ -205,33 +205,35 @@ window.FOSS = window.FOSS || {};
 
     function renderList() {
       listEl.replaceChildren();
-      currentOrder.forEach(function (k, idx) {
-        var it = items.find(function (i) { return i.id === k; });
-        var label = (it && it.label) || k;
+      currentOrder.forEach(function (itemKey, idx) {
+        var it = items.find(function (i) { return i.id === itemKey; });
+        var label = (it && it.label) || itemKey;
 
         var upBtn = window.FOSS.dom.el("button", {
+          title: "\u25b2",
           className: "btn btn-ghost btn-sm",
           disabled: idx === 0,
           text: "\u25b2",
           onClick: function () {
             if (idx > 0) {
-              var swapped = currentOrder[idx - 1];
+              var swapKey = currentOrder[idx - 1];
               currentOrder[idx - 1] = currentOrder[idx];
-              currentOrder[idx] = swapped;
+              currentOrder[idx] = swapKey;
               renderList();
             }
           }
         });
 
         var downBtn = window.FOSS.dom.el("button", {
+          title: "\u25bc",
           className: "btn btn-ghost btn-sm",
           disabled: idx === currentOrder.length - 1,
           text: "\u25bc",
           onClick: function () {
             if (idx < currentOrder.length - 1) {
-              var swapped = currentOrder[idx + 1];
+              var swapKey = currentOrder[idx + 1];
               currentOrder[idx + 1] = currentOrder[idx];
-              currentOrder[idx] = swapped;
+              currentOrder[idx] = swapKey;
               renderList();
             }
           }

@@ -49,6 +49,20 @@ setattr(WebApi, "compressor_compress_items", LazyMethod("compressor_compress_ite
 setattr(WebApi, "compressor_estimate_savings", LazyMethod("compressor_estimate_savings", "app.web.api.tool_compressor", "CompressorApiMixin"))
 setattr(WebApi, "compressor_scan_inputs", LazyMethod("compressor_scan_inputs", "app.web.api.tool_compressor", "CompressorApiMixin"))
 setattr(WebApi, "conversion_summary", LazyMethod("conversion_summary", "app.web.api.tool_converter", "ConverterApiMixin"))
+setattr(WebApi, "data_brokers_build_send_page", LazyMethod("data_brokers_build_send_page", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_check_replies", LazyMethod("data_brokers_check_replies", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_export_report", LazyMethod("data_brokers_export_report", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_generate_chases", LazyMethod("data_brokers_generate_chases", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_generate_letters", LazyMethod("data_brokers_generate_letters", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_list_brokers", LazyMethod("data_brokers_list_brokers", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_list_requests", LazyMethod("data_brokers_list_requests", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_mark_state", LazyMethod("data_brokers_mark_state", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_refresh_registry", LazyMethod("data_brokers_refresh_registry", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_save_profile", LazyMethod("data_brokers_save_profile", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_send_smtp", LazyMethod("data_brokers_send_smtp", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_set_business", LazyMethod("data_brokers_set_business", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_summary", LazyMethod("data_brokers_summary", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_toggle_skip", LazyMethod("data_brokers_toggle_skip", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
 setattr(WebApi, "convert_data_format", LazyMethod("convert_data_format", "app.web.api.tool_data", "DataApiMixin"))
 setattr(WebApi, "convert_file", LazyMethod("convert_file", "app.web.api.tool_converter", "ConverterApiMixin"))
 setattr(WebApi, "converter_available_targets", LazyMethod("converter_available_targets", "app.web.api.tool_converter", "ConverterApiMixin"))
@@ -76,6 +90,7 @@ setattr(WebApi, "data_hdf5_children", LazyMethod("data_hdf5_children", "app.web.
 setattr(WebApi, "data_hdf5_export_slice", LazyMethod("data_hdf5_export_slice", "app.web.api.tool_data", "DataApiMixin"))
 setattr(WebApi, "data_hdf5_node", LazyMethod("data_hdf5_node", "app.web.api.tool_data", "DataApiMixin"))
 setattr(WebApi, "data_hdf5_open", LazyMethod("data_hdf5_open", "app.web.api.tool_data", "DataApiMixin"))
+setattr(WebApi, "data_hdf5_plot_series", LazyMethod("data_hdf5_plot_series", "app.web.api.tool_data", "DataApiMixin"))
 setattr(WebApi, "data_hdf5_preview", LazyMethod("data_hdf5_preview", "app.web.api.tool_data", "DataApiMixin"))
 setattr(WebApi, "data_hdf5_search", LazyMethod("data_hdf5_search", "app.web.api.tool_data", "DataApiMixin"))
 setattr(WebApi, "data_ics_generate", LazyMethod("data_ics_generate", "app.web.api.tool_data", "DataApiMixin"))
@@ -191,16 +206,20 @@ setattr(WebApi, "media_trim", LazyMethod("media_trim", "app.web.api.tool_media",
 setattr(WebApi, "media_video_to_gif", LazyMethod("media_video_to_gif", "app.web.api.tool_media", "MediaApiMixin"))
 setattr(WebApi, "metadata_batch_cleanup", LazyMethod("metadata_batch_cleanup", "app.web.api.tool_metadata", "MetadataApiMixin"))
 setattr(WebApi, "metadata_compare", LazyMethod("metadata_compare", "app.web.api.tool_metadata", "MetadataApiMixin"))
+setattr(WebApi, "metadata_create_sidecar", LazyMethod("metadata_create_sidecar", "app.web.api.tool_metadata", "MetadataApiMixin"))
 setattr(WebApi, "metadata_editable_keys", LazyMethod("metadata_editable_keys", "app.web.api.tool_metadata", "MetadataApiMixin"))
 setattr(WebApi, "metadata_export", LazyMethod("metadata_export", "app.web.api.tool_metadata", "MetadataApiMixin"))
 setattr(WebApi, "metadata_gps_preview", LazyMethod("metadata_gps_preview", "app.web.api.tool_metadata", "MetadataApiMixin"))
 setattr(WebApi, "metadata_inspect", LazyMethod("metadata_inspect", "app.web.api.tool_metadata", "MetadataApiMixin"))
+setattr(WebApi, "metadata_inspect_pair", LazyMethod("metadata_inspect_pair", "app.web.api.tool_metadata", "MetadataApiMixin"))
 setattr(WebApi, "metadata_presets", LazyMethod("metadata_presets", "app.web.api.tool_metadata", "MetadataApiMixin"))
 setattr(WebApi, "metadata_save", LazyMethod("metadata_save", "app.web.api.tool_metadata", "MetadataApiMixin"))
+setattr(WebApi, "metadata_save_pair", LazyMethod("metadata_save_pair", "app.web.api.tool_metadata", "MetadataApiMixin"))
 setattr(WebApi, "metadata_strip", LazyMethod("metadata_strip", "app.web.api.tool_metadata", "MetadataApiMixin"))
 setattr(WebApi, "metadata_strip_any", LazyMethod("metadata_strip_any", "app.web.api.tool_metadata", "MetadataApiMixin"))
 setattr(WebApi, "metadata_support_report", LazyMethod("metadata_support_report", "app.web.api.tool_metadata", "MetadataApiMixin"))
 setattr(WebApi, "minify_json", LazyMethod("minify_json", "app.web.api.tool_data", "DataApiMixin"))
+setattr(WebApi, "model3d_apply_ops", LazyMethod("model3d_apply_ops", "app.web.api.tool_model3d", "Model3dApiMixin"))
 setattr(WebApi, "model3d_center_origin", LazyMethod("model3d_center_origin", "app.web.api.tool_model3d", "Model3dApiMixin"))
 setattr(WebApi, "model3d_cut", LazyMethod("model3d_cut", "app.web.api.tool_model3d", "Model3dApiMixin"))
 setattr(WebApi, "model3d_cut_mesh", LazyMethod("model3d_cut_mesh", "app.web.api.tool_model3d", "Model3dApiMixin"))
@@ -320,6 +339,10 @@ setattr(WebApi, "sherlock_export", LazyMethod("sherlock_export", "app.web.api.to
 setattr(WebApi, "sherlock_get_sites", LazyMethod("sherlock_get_sites", "app.web.api.tool_sherlock", "SherlockApiMixin"))
 setattr(WebApi, "sherlock_search", LazyMethod("sherlock_search", "app.web.api.tool_sherlock", "SherlockApiMixin"))
 setattr(WebApi, "sherlock_update_database", LazyMethod("sherlock_update_database", "app.web.api.tool_sherlock", "SherlockApiMixin"))
+setattr(WebApi, "svg_converter_analyze", LazyMethod("svg_converter_analyze", "app.web.api.tool_svg_converter", "SvgConverterApiMixin"))
+setattr(WebApi, "svg_converter_batch", LazyMethod("svg_converter_batch", "app.web.api.tool_svg_converter", "SvgConverterApiMixin"))
+setattr(WebApi, "svg_converter_export", LazyMethod("svg_converter_export", "app.web.api.tool_svg_converter", "SvgConverterApiMixin"))
+setattr(WebApi, "svg_converter_vectorize", LazyMethod("svg_converter_vectorize", "app.web.api.tool_svg_converter", "SvgConverterApiMixin"))
 setattr(WebApi, "text_case_transform", LazyMethod("text_case_transform", "app.web.api.tool_text_tools", "TextToolsApiMixin"))
 setattr(WebApi, "text_diff", LazyMethod("text_diff", "app.web.api.tool_text_tools", "TextToolsApiMixin"))
 setattr(WebApi, "text_line_ops", LazyMethod("text_line_ops", "app.web.api.tool_text_tools", "TextToolsApiMixin"))
@@ -352,6 +375,8 @@ def __getattr__(name: str) -> Any:
         return getattr(importlib.import_module("app.web.api.tool_converter"), "ConverterApiMixin")
     if name == "DataApiMixin":
         return getattr(importlib.import_module("app.web.api.tool_data"), "DataApiMixin")
+    if name == "DataBrokersApiMixin":
+        return getattr(importlib.import_module("app.web.api.tool_data_brokers"), "DataBrokersApiMixin")
     if name == "EncodingApiMixin":
         return getattr(importlib.import_module("app.web.api.tool_encoding"), "EncodingApiMixin")
     if name == "ImagesApiMixin":
@@ -382,6 +407,8 @@ def __getattr__(name: str) -> Any:
         return getattr(importlib.import_module("app.web.api.tool_resume"), "ResumeApiMixin")
     if name == "SherlockApiMixin":
         return getattr(importlib.import_module("app.web.api.tool_sherlock"), "SherlockApiMixin")
+    if name == "SvgConverterApiMixin":
+        return getattr(importlib.import_module("app.web.api.tool_svg_converter"), "SvgConverterApiMixin")
     if name == "TextToolsApiMixin":
         return getattr(importlib.import_module("app.web.api.tool_text_tools"), "TextToolsApiMixin")
     if name == "UnitConverterApiMixin":
@@ -391,7 +418,7 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 def __dir__() -> list[str]:
-    return ["WebApi", "ArchiveApiMixin", "CollageApiMixin", "CompressorApiMixin", "ConverterApiMixin", "DataApiMixin", "EncodingApiMixin", "ImagesApiMixin", "MarkdownApiMixin", "MediaApiMixin", "MetadataApiMixin", "Model3dApiMixin", "NetworkMonitorApiMixin", "OcrApiMixin", "PaletteApiMixin", "PdfApiMixin", "PlaylistApiMixin", "QrApiMixin", "RenamerApiMixin", "ResumeApiMixin", "SherlockApiMixin", "TextToolsApiMixin", "UnitConverterApiMixin", "WordCounterApiMixin", ]
+    return ["WebApi", "ArchiveApiMixin", "CollageApiMixin", "CompressorApiMixin", "ConverterApiMixin", "DataApiMixin", "DataBrokersApiMixin", "EncodingApiMixin", "ImagesApiMixin", "MarkdownApiMixin", "MediaApiMixin", "MetadataApiMixin", "Model3dApiMixin", "NetworkMonitorApiMixin", "OcrApiMixin", "PaletteApiMixin", "PdfApiMixin", "PlaylistApiMixin", "QrApiMixin", "RenamerApiMixin", "ResumeApiMixin", "SherlockApiMixin", "SvgConverterApiMixin", "TextToolsApiMixin", "UnitConverterApiMixin", "WordCounterApiMixin", ]
 
 __all__ = ["WebApi", "ArchiveApiMixin", "CollageApiMixin", "CompressorApiMixin", "ConverterApiMixin", "DataApiMixin", "EncodingApiMixin", "ImagesApiMixin", "MarkdownApiMixin", "MediaApiMixin", "MetadataApiMixin", "Model3dApiMixin", "NetworkMonitorApiMixin", "OcrApiMixin", "PaletteApiMixin", "PdfApiMixin", "PlaylistApiMixin", "QrApiMixin", "RenamerApiMixin", "ResumeApiMixin", "SherlockApiMixin", "TextToolsApiMixin", "UnitConverterApiMixin", "WordCounterApiMixin", ]
 

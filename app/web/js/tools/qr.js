@@ -115,8 +115,8 @@ window.FOSS = window.FOSS || {};
 
   var sharedState = {
     payloadType: "url",
-    fgColor: window.FOSS.theme.COLORS.black,
-    bgColor: window.FOSS.theme.COLORS.white,
+    fgColor: window.FOSS.dom.cssColorHex("--page-paper-fg"),
+    bgColor: window.FOSS.dom.cssColorHex("--page-paper-bg"),
     logoPath: "",
     lastDecodedItems: []
   };
@@ -161,20 +161,9 @@ window.FOSS = window.FOSS || {};
   }
 
   function copyTextToClipboard(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () { return false; });
-      return;
-    }
-    var ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.setProperty("position", "fixed");
-    ta.style.setProperty("opacity", "0");
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand("copy");
-    } catch (err) { return; }
-    document.body.removeChild(ta);
+    window.FOSS.dom.copyText(text).catch(function () {
+      window.FOSS.toast.show({ message: "Clipboard copy unavailable in this context.", type: "warning" });
+    });
   }
 
   function copyImageToClipboard(dataUrl) {
@@ -236,9 +225,10 @@ window.FOSS = window.FOSS || {};
   }
 
   function makeWorkbench(sidebar, stage) {
-    return window.FOSS.dom.el("div", { className: "split resizable qr-workbench" }, [
+    sidebar.className = "card card-compact tool-setup-panel qr-setup-grid";
+    stage.classList.add("tool-output-stage");
+    return window.FOSS.dom.el("div", { className: "workbench-panel tool-stack-workbench" }, [
       sidebar,
-      window.FOSS.components.splitDivider({ vertical: true }),
       stage
     ]);
   }
@@ -307,7 +297,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function buildFieldInput(def) {
-      var attrs = { "aria-label": def.label, title: def.label };
+      var attrs = { "aria-label": def.label, title: def.value || def.label, "data-truncate-ok": "true" };
       if (def.testid) attrs["data-testid"] = def.testid;
       if (def.placeholder) attrs.placeholder = def.placeholder;
       var input;
@@ -369,6 +359,7 @@ window.FOSS = window.FOSS || {};
 
     QUICK_TYPES.forEach(function (qt) {
       var btn = window.FOSS.dom.el("button", {
+        title: qt.label,
         className: "btn btn-sm btn-secondary",
         type: "button",
         "data-testid": "qr-type-" + qt.id,
@@ -511,7 +502,7 @@ window.FOSS = window.FOSS || {};
       logoStatusLabel
     ]);
 
-    var sidebarCol = window.FOSS.dom.el("div", { className: "qr-sidebar-pane" }, [typeCard, contentCard, styleCard, logoCard]);
+    var sidebarCol = window.FOSS.dom.el("div", { className: "qr-setup-grid" }, [typeCard, contentCard, styleCard, logoCard]);
 
     var preview = makePreviewBox("qr-preview-img", "Generated QR Code");
     var infoLabel = window.FOSS.dom.el("div", { className: "text-xs text-muted font-mono", text: "" });
@@ -1031,7 +1022,7 @@ window.FOSS = window.FOSS || {};
         webcamStopBtn.classList.remove("hidden");
         webcamCaptureBtn.classList.remove("hidden");
         var playing = video.play();
-        if (playing && playing.catch) playing.catch(function () { return false; });
+        if (playing && playing.catch) playing.catch(function (playErr) { return playErr; });
         chrome.statusBar.textContent = "Webcam running. Hold a code in view to scan it.";
         webcamTimer = setInterval(function () { decodeWebcamFrame(false); }, 900);
       }).catch(function (err) {

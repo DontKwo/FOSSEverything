@@ -85,6 +85,8 @@ window.FOSS = window.FOSS || {};
     var nsfwCheck = window.FOSS.dom.el("input", {
       type: "checkbox",
       "data-testid": "sherlock-nsfw-check",
+      "aria-label": "Include NSFW platforms",
+      title: "Include NSFW platforms",
       checked: defaultNsfw
     });
     nsfwLabel.appendChild(nsfwCheck);

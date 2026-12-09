@@ -291,6 +291,8 @@ TOOLTIP_DICTIONARY: dict[str, TooltipEntry] = {
     "Decode to File": TooltipEntry("Decode to File", "Decode to File", "Decode Base64, hex, or binary text back to a saved local file.", ("decode", "file", "base64", "hex", "binary")),
     "Cron": TooltipEntry("Cron", "Cron", "Parse a cron expression into a human-readable description and preview its next run times.", ("cron", "schedule", "crontab", "job scheduler")),
     "Sherlock Search": TooltipEntry("Sherlock Search", "Sherlock Search", "Search for accounts registered with a target username across 400+ online platforms.", ("sherlock", "username", "osint", "social", "search")),
+    "SVG Vectorizer": TooltipEntry("SVG Vectorizer", "SVG Vectorizer", "Convert raster images and PDFs into multi-color SVG, AI, EPS, PDF, and DXF vectors offline.", ("svg", "vector", "trace", "vectorizer", "eps", "ai")),
+    "Data Broker Remover": TooltipEntry("Data Broker Remover", "Data Broker Remover", "Draft legal privacy deletion and opt-out requests for registered data brokers locally.", ("data brokers", "privacy", "opt-out", "gdpr", "ccpa", "deletion")),
     "Save network log": TooltipEntry("Save network log", "Save network log", "Export active or historical connection logs to JSON, CSV, or text file.", ("network", "export", "log", "save", "connections")),
 }
 

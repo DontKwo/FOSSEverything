@@ -120,6 +120,21 @@ def test_export_pdf_groups(tmp_path: Path) -> None:
     assert (tmp_path / "exported_groups" / "Appendix.pdf").exists()
 
 
+def test_export_pdf_groups_deduplicates_colliding_group_names(tmp_path: Path) -> None:
+    """Duplicated groups with identical names must export as distinct non-overwriting PDFs."""
+    doc_path = create_sample_pdf(tmp_path / "dup_source.pdf", 2, "Section")
+    sources = {"src_1": doc_path}
+    groups = [
+        {"name": "Chapter", "pages": [{"source_id": "src_1", "page": 1, "rotation": 0}]},
+        {"name": "Chapter", "pages": [{"source_id": "src_1", "page": 2, "rotation": 0}]},
+    ]
+    out_dir = str(tmp_path / "dup_groups")
+    exported = export_pdf_groups(sources, groups, out_dir)
+    assert len(exported) == 2
+    assert len({Path(p).name for p in exported}) == 2
+    assert all(os.path.exists(p) for p in exported)
+
+
 def test_pdf_protect_and_unlock_arguments(tmp_path: Path) -> None:
     # Verify pdf_protect and pdf_unlock write to expected file path with correct password.
     src_path = create_sample_pdf(tmp_path / "to_protect.pdf", 2, "Secure")

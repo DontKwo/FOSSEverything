@@ -1,12 +1,15 @@
-// Metadata Tools workspace: inspect, edit, strip, GPS extraction, diffing, and batch cleanup.
+// Metadata Tools workspace: inspect, edit, strip, GPS extraction, XMP/XML sidecar pairing, and batch cleanup.
 window.FOSS = window.FOSS || {};
 
 (function () {
-  var globalCurrentFile = "";
+  var globalSelectedPaths = [];
 
   var TYPE_LABELS = {
     jpg: "JPEG Image", jpeg: "JPEG Image", png: "PNG Image", webp: "WebP Image", gif: "GIF Image",
     bmp: "Bitmap Image", tif: "TIFF Image", tiff: "TIFF Image", pdf: "PDF Document",
+    xmp: "Adobe XMP Sidecar", xml: "XML Metadata Sidecar", json: "JSON Metadata Sidecar",
+    dng: "Digital Negative RAW", cr2: "Canon RAW", cr3: "Canon RAW", nef: "Nikon RAW",
+    arw: "Sony RAW", orf: "Olympus RAW", rw2: "Panasonic RAW", raf: "Fujifilm RAW",
     docx: "Microsoft Word Document", docm: "Microsoft Word Macro Document",
     xlsx: "Microsoft Excel Workbook", xlsm: "Microsoft Excel Macro Workbook",
     pptx: "Microsoft PowerPoint Presentation", pptm: "Microsoft PowerPoint Macro Presentation",
@@ -24,10 +27,16 @@ window.FOSS = window.FOSS || {};
     return [{ name: label + " (*." + ext + ")", extensions: [ext] }];
   }
 
-  function savePathFor(filePath, title, baseName) {
+  function stemOf(filePath) {
+    var base = String(filePath || "").split(/[/\\]/).pop() || "file";
+    var dot = base.lastIndexOf(".");
+    return dot > 0 ? base.substring(0, dot) : base;
+  }
+
+  function savePathFor(filePath, title, defaultBaseName) {
     return window.FOSS.api("select_save_path", {
       title: title,
-      default_name: baseName,
+      default_name: defaultBaseName,
       file_types: matchedFileTypes(filePath)
     }).then(function (res) {
       if (!res || res.cancelled) return "";
@@ -35,22 +44,30 @@ window.FOSS = window.FOSS || {};
     });
   }
 
-  function renderInspectTab(panel, ctx) {
+  function renderInspectTab(panel) {
     panel.replaceChildren();
     panel.setAttribute("data-testid", "metadata-inspect-page");
 
-    var currentFilePath = globalCurrentFile || "";
-    var currentMetadata = {};
+    var currentPrimaryPath = "";
+    var currentSidecarPath = "";
+    var currentPairingMode = "none";
+    var pendingBrowsePromise = null;
+    var embeddedMeta = {};
+    var sidecarMeta = {};
+    var embeddedDeletions = {};
+    var sidecarDeletions = {};
     var currentGps = null;
+    var filterQuery = "";
+    var sourceFilter = "all";
 
     var statusBar = window.FOSS.dom.el("div", {
-      className: "text-xs text-muted mb-sm",
+      className: "text-xs text-muted",
       "data-testid": "metadata-status",
       text: "Ready"
     });
 
     var errorBanner = window.FOSS.dom.el("div", {
-      className: "banner danger hidden mb-sm",
+      className: "banner danger hidden",
       "data-testid": "metadata-error"
     }, [
       window.FOSS.icons.el("alert", 18),
@@ -69,7 +86,7 @@ window.FOSS = window.FOSS || {};
     }
 
     var resultHost = window.FOSS.dom.el("div", {
-      className: "hidden mb-sm",
+      className: "hidden",
       "data-testid": "metadata-result-host"
     });
 
@@ -84,18 +101,6 @@ window.FOSS = window.FOSS || {};
       resultHost.classList.remove("hidden");
     }
 
-    var warningBanner = window.FOSS.dom.el("div", {
-      className: "banner info",
-      "data-testid": "metadata-warning-banner"
-    }, [
-      window.FOSS.icons.el("info", 18),
-      window.FOSS.dom.el("span", {
-        className: "banner-msg",
-        text: "Notice: Metadata removal strips headers and tags, but does not remove visible page content or annotations."
-      })
-    ]);
-
-    // Left Column: Dropzone, Privacy Assessment, Editable Form, Actions
     var pathDisplay = window.FOSS.dom.el("div", {
       className: "font-mono text-xs text-muted grow metadata-ellipsis",
       "data-testid": "metadata-file-display",
@@ -104,46 +109,109 @@ window.FOSS = window.FOSS || {};
       text: "No file selected"
     });
 
+    var sidecarDisplay = window.FOSS.dom.el("span", {
+      className: "badge badge-neutral text-xs",
+      "data-testid": "metadata-sidecar-badge",
+      text: "No sidecar paired"
+    });
+
     var chooseBtn = window.FOSS.dom.el("button", {
       className: "btn btn-primary btn-sm",
       "data-testid": "metadata-choose-file",
-      "aria-label": "Choose file",
-      title: "Choose file",
+      "aria-label": "Choose file or file and sidecar",
+      title: "Select 1 file (auto-pairs XMP/XML in same folder) or 2 files (image + XMP/XML)",
       type: "button",
       onClick: function () {
         browseAction();
       }
     }, [
       window.FOSS.icons.el("folder", 16),
-      window.FOSS.dom.el("span", { text: "Choose File" })
+      window.FOSS.dom.el("span", { text: "Choose File(s)" })
     ]);
 
-    var fileCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-2"
+    var pairSidecarBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      "data-testid": "metadata-pair-sidecar-btn",
+      type: "button",
+      title: "Pair an existing .xmp or .xml sidecar file",
+      onClick: function () {
+        clearError();
+        window.FOSS.api("select_file", { file_types: ["xmp", "xml", "json", "mie", "exif"] }).then(function (res) {
+          if (!res || res.cancelled || !res.paths || !res.paths.length) return;
+          var sc = res.paths[0];
+          if (currentPrimaryPath) {
+            loadFiles([currentPrimaryPath, sc]);
+          } else {
+            loadFiles([sc]);
+          }
+        });
+      }
     }, [
-      window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Target File" }),
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center" }, [chooseBtn, pathDisplay])
+      window.FOSS.icons.el("link", 14),
+      window.FOSS.dom.el("span", { text: "Pair Sidecar" })
     ]);
 
-    // Privacy Assessment Card
-    var privacyBadge = window.FOSS.dom.el("div", {
+    var createSidecarBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm hidden",
+      "data-testid": "metadata-create-sidecar-btn",
+      type: "button",
+      title: "Create a new Adobe XMP sidecar next to this file",
+      onClick: function () {
+        if (!currentPrimaryPath) return;
+        clearError();
+        window.FOSS.api("metadata_create_sidecar", {
+          primary_path: currentPrimaryPath,
+          updates: { "xmp:CreatorTool": "FOSSEverything" }
+        }).then(function (res) {
+          if (res && res.ok === false) {
+            showError(res.error || "Could not create XMP sidecar");
+            return;
+          }
+          var createdPath = (res && (res.sidecar_path || res.output_path)) || "";
+          if (createdPath) {
+            loadFiles([currentPrimaryPath, createdPath]);
+          }
+        });
+      }
+    }, [
+      window.FOSS.icons.el("plus", 14),
+      window.FOSS.dom.el("span", { text: "Create XMP" })
+    ]);
+
+    var unpairBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-ghost btn-sm hidden",
+      "data-testid": "metadata-unpair-btn",
+      type: "button",
+      title: "Unpair sidecar from view",
+      onClick: function () {
+        currentSidecarPath = "";
+        sidecarMeta = {};
+        sidecarDeletions = {};
+        currentPairingMode = currentPrimaryPath ? "single" : "none";
+        updatePairBadges();
+        renderInspectTable();
+      }
+    }, [window.FOSS.icons.el("close", 14), window.FOSS.dom.el("span", { text: "Unpair" })]);
+
+    var privacyBadge = window.FOSS.dom.el("span", {
       className: "badge badge-neutral text-xs",
       "data-testid": "metadata-privacy-badge",
       text: "No file inspected"
     });
 
     var gpsBanner = window.FOSS.dom.el("div", {
-      className: "banner danger hidden flex-col gap-2",
+      className: "banner danger hidden row items-center justify-between gap-2",
       "data-testid": "metadata-gps-warning"
     }, [
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center font-semibold text-xs" }, [
+      window.FOSS.dom.el("div", { className: "row gap-2 items-center text-xs" }, [
         window.FOSS.icons.el("alert", 16),
-        window.FOSS.dom.el("span", { text: "EXIF GPS Coordinates Found!" })
-      ]),
-      window.FOSS.dom.el("div", { className: "text-xs font-mono", id: "metadata-gps-coords", text: "" })
+        window.FOSS.dom.el("span", { className: "font-semibold", text: "GPS Coordinates Found:" }),
+        window.FOSS.dom.el("span", { className: "font-mono", id: "metadata-gps-coords", text: "" })
+      ])
     ]);
 
     var openMapBtn = window.FOSS.dom.el("button", {
+      title: "Open in Map",
       className: "btn btn-secondary btn-sm",
       "data-testid": "metadata-open-map-btn",
       type: "button",
@@ -154,53 +222,46 @@ window.FOSS = window.FOSS || {};
       }
     }, [
       window.FOSS.icons.el("link", 14),
-      window.FOSS.dom.el("span", { text: "Open Exact Location in Map" })
+      window.FOSS.dom.el("span", { text: "Open in Map" })
     ]);
+    gpsBanner.appendChild(openMapBtn);
 
-    var privacyCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-2"
+    var warningBanner = window.FOSS.dom.el("div", {
+      className: "banner info",
+      "data-testid": "metadata-warning-banner"
     }, [
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center justify-between" }, [
-        window.FOSS.dom.el("span", { className: "font-semibold text-sm", text: "Privacy Assessment" }),
-        privacyBadge
-      ]),
-      gpsBanner
+      window.FOSS.icons.el("info", 16),
+      window.FOSS.dom.el("span", {
+        className: "banner-msg text-xs",
+        text: "Metadata removal strips headers and sidecar tags, without altering visible page content. Select 1 file to auto-pair same-folder XMP/XML, or select 2 files together."
+      })
     ]);
 
-    // Editable Metadata Form
-    var titleInput = window.FOSS.dom.el("input", {
-      type: "text",
-      className: "input input-sm text-xs",
-      "data-testid": "metadata-input-title",
-      "aria-label": "Document Title",
-      placeholder: "Document title..."
+    var backupSwitch = window.FOSS.components.switch({
+      testid: "metadata-backup-toggle",
+      label: "Backup original",
+      checked: !!window.FOSS.toolDefaults.get("metadata", "create_backup", false)
     });
 
-    var authorInput = window.FOSS.dom.el("input", {
-      type: "text",
-      className: "input input-sm text-xs",
-      "data-testid": "metadata-input-author",
-      "aria-label": "Author or Creator",
-      placeholder: "Author name..."
+    var stripSidecarSwitch = window.FOSS.components.switch({
+      testid: "metadata-strip-sidecar-toggle",
+      label: "Also strip paired sidecar",
+      checked: true
     });
+    stripSidecarSwitch.el.classList.add("hidden");
 
-    var subjectInput = window.FOSS.dom.el("input", {
-      type: "text",
-      className: "input input-sm text-xs",
-      "data-testid": "metadata-input-subject",
-      "aria-label": "Subject",
-      placeholder: "Subject description..."
-    });
-
-    var keywordsInput = window.FOSS.dom.el("input", {
-      type: "text",
-      className: "input input-sm text-xs",
-      "data-testid": "metadata-input-keywords",
-      "aria-label": "Keywords",
-      placeholder: "Keywords (comma separated)..."
-    });
+    var saveTargetSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm metadata-select-compact",
+      "data-testid": "metadata-save-target",
+      "aria-label": "Save target"
+    }, [
+      window.FOSS.dom.el("option", { value: "both", text: "Save: Embedded + Sidecar" }),
+      window.FOSS.dom.el("option", { value: "embedded", text: "Save: Embedded Only" }),
+      window.FOSS.dom.el("option", { value: "sidecar", text: "Save: Sidecar Only" })
+    ]);
 
     var saveBtn = window.FOSS.dom.el("button", {
+      title: "Save Changes",
       className: "btn btn-secondary btn-sm",
       "data-testid": "metadata-save-btn",
       type: "button",
@@ -208,61 +269,49 @@ window.FOSS = window.FOSS || {};
         saveEditsAction();
       }
     }, [
-      window.FOSS.icons.el("check", 14),
-      window.FOSS.dom.el("span", { text: "Save Metadata Changes" })
+      window.FOSS.icons.el("save", 14),
+      window.FOSS.dom.el("span", { text: "Save Changes" })
     ]);
 
-    var editCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-2"
-    }, [
-      window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Edit Document Properties" }),
-      window.FOSS.components.field("Title", titleInput),
-      window.FOSS.components.field("Author / Creator", authorInput),
-      window.FOSS.components.field("Subject", subjectInput),
-      window.FOSS.components.field("Keywords", keywordsInput),
-      saveBtn
-    ]);
-
-    var backupSwitch = window.FOSS.components.switch({
-      testid: "metadata-backup-toggle",
-      label: "Create a backup copy of the original file",
-      checked: !!window.FOSS.toolDefaults.get("metadata", "create_backup", false)
-    });
-
-    // Primary Strip Button
     var stripBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-primary w-full",
+      title: "Save Clean Copy (Strip All)...",
+      className: "btn btn-primary btn-sm",
       "data-testid": "metadata-strip-btn",
       type: "button",
       onClick: function () {
         stripAction();
       }
     }, [
-      window.FOSS.icons.el("trash", 16),
-      window.FOSS.dom.el("span", { text: "Save Clean Copy (Strip All Metadata)..." })
+      window.FOSS.icons.el("trash", 14),
+      window.FOSS.dom.el("span", { text: "Save Clean Copy (Strip All)..." })
     ]);
 
-    // Safety and capability details host (kept for scenario compatibility)
-    var diffTableHost = window.FOSS.dom.el("div", {
-      className: "text-xs",
-      "data-testid": "metadata-diff-table"
-    });
-
-    editCard.classList.add("hidden");
-
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "metadata-sidebar-pane"
+    // Top Setup Panel
+    var setupCard = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "metadata-setup-panel"
     }, [
-      fileCard,
-      privacyCard,
-      warningBanner,
-      backupSwitch.el,
-      stripBtn,
-      editCard,
-      diffTableHost
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        chooseBtn,
+        pairSidecarBtn,
+        createSidecarBtn,
+        unpairBtn,
+        pathDisplay,
+        sidecarDisplay,
+        privacyBadge
+      ]),
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        backupSwitch.el,
+        stripSidecarSwitch.el,
+        saveTargetSelect,
+        saveBtn,
+        stripBtn
+      ]),
+      gpsBanner,
+      warningBanner
     ]);
 
-    // Right Column: Filterable grouped Metadata Table
+    // Bottom Output Stage: Filterable Editable Metadata Table
     var tableFilterInput = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm text-xs grow",
@@ -270,144 +319,239 @@ window.FOSS = window.FOSS || {};
       placeholder: "Filter metadata tags or values...",
       "aria-label": "Filter metadata tags"
     });
-
-    var inspectTableHost = window.FOSS.dom.el("div", {
-      className: "table-wrap grow metadata-min-h-12",
-      "data-testid": "metadata-table"
-    });
-
-    var filterQuery = "";
     tableFilterInput.addEventListener("input", function () {
       filterQuery = tableFilterInput.value.trim().toLowerCase();
-      renderInspectTable(currentMetadata);
+      renderInspectTable();
     });
 
-    var saveTableEditsBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      "data-testid": "metadata-save-table-btn",
-      type: "button",
-      onClick: function () {
-        saveEditsAction();
+    var sourceFilterSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm metadata-select-compact",
+      "data-testid": "metadata-source-filter",
+      "aria-label": "Filter by metadata source",
+      onChange: function () {
+        sourceFilter = sourceFilterSelect.value;
+        renderInspectTable();
       }
-    }, [window.FOSS.icons.el("save", 14), window.FOSS.dom.el("span", { text: "Save All Changes" })]);
+    }, [
+      window.FOSS.dom.el("option", { value: "all", text: "All Sources" }),
+      window.FOSS.dom.el("option", { value: "embedded", text: "Embedded Only" }),
+      window.FOSS.dom.el("option", { value: "sidecar", text: "Sidecar (XMP/XML)" })
+    ]);
+
+    var addTargetSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm metadata-select-compact",
+      "data-testid": "metadata-add-target",
+      "aria-label": "New tag destination"
+    }, [
+      window.FOSS.dom.el("option", { value: "embedded", text: "Add to Embedded" }),
+      window.FOSS.dom.el("option", { value: "sidecar", text: "Add to Sidecar" })
+    ]);
 
     var addTagBtn = window.FOSS.dom.el("button", {
+      title: "Add Tag",
       className: "btn btn-secondary btn-sm",
       "data-testid": "metadata-add-tag-btn",
       type: "button",
       onClick: function () {
-        var key = window.prompt("Enter new metadata tag name:");
-        if (!key || !key.trim()) return;
-        currentMetadata[key.trim()] = "";
-        renderInspectTable(currentMetadata);
+        if (!currentPrimaryPath && !currentSidecarPath) {
+          showError("Choose a file first before adding metadata tags.");
+          return;
+        }
+        var target = addTargetSelect.value;
+        if (target === "sidecar" && !currentSidecarPath) {
+          target = "embedded";
+        }
+        if (target === "embedded" && !currentPrimaryPath && currentSidecarPath) {
+          target = "sidecar";
+        }
+        window.FOSS.dialogs.prompt("Enter new metadata tag name (e.g. Artist, title, dc:creator, xmp:Rating):").then(function (key) {
+          if (!key || !key.trim()) return;
+          var cleanKey = key.trim();
+          if (target === "sidecar") {
+            sidecarMeta[cleanKey] = "";
+            delete sidecarDeletions[cleanKey];
+          } else {
+            embeddedMeta[cleanKey] = "";
+            delete embeddedDeletions[cleanKey];
+          }
+          renderInspectTable();
+        });
       }
     }, [window.FOSS.icons.el("plus", 14), window.FOSS.dom.el("span", { text: "Add Tag" })]);
 
-    var stageCard = window.FOSS.dom.el("div", {
+    var inspectTableHost = window.FOSS.dom.el("div", {
+      className: "table-wrap scroll-y scroll-x",
+      "data-testid": "metadata-table"
+    }, [
+      window.FOSS.dom.el("div", { className: "text-xs text-muted p-3", text: "Select a file (or image + XMP/XML sidecar) above to inspect and edit tags." })
+    ]);
+
+    var outputCard = window.FOSS.dom.el("div", {
       className: "card card-compact flex-col gap-3 grow metadata-box-bound"
     }, [
       window.FOSS.dom.el("div", { className: "row gap-2 items-center justify-between flex-wrap" }, [
-        window.FOSS.dom.el("span", { className: "font-semibold text-sm", text: "Editable Metadata Fields" }),
-        window.FOSS.dom.el("div", { className: "row gap-2 items-center" }, [
+        window.FOSS.dom.el("span", { className: "font-semibold text-sm", text: "Metadata Fields (Embedded & Sidecar)" }),
+        window.FOSS.dom.el("div", { className: "row gap-2 items-center flex-wrap grow" }, [
           tableFilterInput,
-          addTagBtn,
-          saveTableEditsBtn
+          sourceFilterSelect,
+          addTargetSelect,
+          addTagBtn
         ])
       ]),
       inspectTableHost
     ]);
 
-    var stageWrapper = window.FOSS.dom.el("div", {
-      className: "metadata-stage-pane grow"
-    }, [stageCard]);
-
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable metadata-workbench"
+    var workbench = window.FOSS.dom.el("div", {
+      className: "tool-stack-workbench"
     }, [
-      sidebar,
-      window.FOSS.components.splitDivider({ vertical: true }),
-      stageWrapper
+      statusBar,
+      errorBanner,
+      resultHost,
+      setupCard,
+      window.FOSS.dom.el("div", { className: "tool-output-stage" }, [outputCard])
     ]);
 
-    panel.appendChild(statusBar);
-    panel.appendChild(errorBanner);
-    panel.appendChild(resultHost);
-    panel.appendChild(split);
+    panel.appendChild(workbench);
+    panel._loadFile = function (p) { loadFiles([p]); };
+    panel._loadFiles = loadFiles;
 
-    panel._loadFile = loadFile;
+    function updatePairBadges() {
+      if (currentPrimaryPath && currentSidecarPath) {
+        pathDisplay.textContent = currentPrimaryPath;
+        pathDisplay.title = currentPrimaryPath;
+        var scBase = currentSidecarPath.split(/[/\\]/).pop();
+        sidecarDisplay.className = "badge badge-success text-xs";
+        sidecarDisplay.textContent = (currentPairingMode === "auto" ? "Auto-paired: " : "Paired: ") + scBase;
+        sidecarDisplay.title = currentSidecarPath;
+        createSidecarBtn.classList.add("hidden");
+        unpairBtn.classList.remove("hidden");
+        stripSidecarSwitch.el.classList.remove("hidden");
+      } else if (currentSidecarPath) {
+        pathDisplay.textContent = currentSidecarPath;
+        pathDisplay.title = currentSidecarPath;
+        sidecarDisplay.className = "badge badge-info text-xs";
+        sidecarDisplay.textContent = "Sidecar XMP/XML";
+        createSidecarBtn.classList.add("hidden");
+        unpairBtn.classList.add("hidden");
+        stripSidecarSwitch.el.classList.add("hidden");
+      } else if (currentPrimaryPath) {
+        pathDisplay.textContent = currentPrimaryPath;
+        pathDisplay.title = currentPrimaryPath;
+        sidecarDisplay.className = "badge badge-neutral text-xs";
+        sidecarDisplay.textContent = "No sidecar paired";
+        createSidecarBtn.classList.remove("hidden");
+        unpairBtn.classList.add("hidden");
+        stripSidecarSwitch.el.classList.add("hidden");
+      } else {
+        pathDisplay.textContent = "No file selected";
+        pathDisplay.title = "No file selected";
+        sidecarDisplay.className = "badge badge-neutral text-xs";
+        sidecarDisplay.textContent = "No sidecar paired";
+        createSidecarBtn.classList.add("hidden");
+        unpairBtn.classList.add("hidden");
+        stripSidecarSwitch.el.classList.add("hidden");
+      }
+    }
 
     function browseAction() {
       clearError();
-      window.FOSS.api("select_file", {}).then(function (res) {
+      pendingBrowsePromise = window.FOSS.api("select_files", {}).then(function (res) {
+        pendingBrowsePromise = null;
         if (!res || res.cancelled || !res.paths || !res.paths.length) return;
-        loadFile(res.paths[0]);
+        loadFiles(res.paths.slice(0, 2));
       });
+      return pendingBrowsePromise;
     }
 
-    function loadFile(filePath) {
-      if (!filePath) return;
-      currentFilePath = filePath;
-      globalCurrentFile = filePath;
-      pathDisplay.textContent = filePath;
-      pathDisplay.title = filePath;
-      statusBar.textContent = "Inspecting metadata: " + filePath;
+    function loadFiles(paths) {
+      var clean = (paths || []).filter(Boolean);
+      if (!clean.length) return;
+      globalSelectedPaths = clean.slice(0, 2);
+      currentPrimaryPath = clean[0];
+      statusBar.textContent = "Inspecting metadata...";
       clearError();
       resultHost.classList.add("hidden");
 
-      window.FOSS.api("metadata_inspect", { file_path: filePath }).then(function (res) {
+      window.FOSS.api("metadata_inspect_pair", { file_paths: globalSelectedPaths }).then(function (res) {
         if (res.ok === false) {
           showError(res.error || "Inspect failed");
           return;
         }
-        currentMetadata = res.metadata || {};
-        renderInspectTable(currentMetadata);
-        populateEditForm(currentMetadata);
-        checkGps(filePath, currentMetadata);
-        renderDiffTable(currentMetadata);
-        statusBar.textContent = "[OK] Inspected: " + filePath;
+        currentPrimaryPath = res.primary_path || "";
+        currentSidecarPath = res.sidecar_path || "";
+        currentPairingMode = res.pairing_mode || "single";
+        embeddedMeta = Object.assign({}, res.embedded_metadata || {});
+        sidecarMeta = Object.assign({}, res.sidecar_metadata || {});
+        embeddedDeletions = {};
+        sidecarDeletions = {};
+
+        updatePairBadges();
+        renderInspectTable();
+        updateGpsAndPrivacy(res.gps, Object.assign({}, embeddedMeta, sidecarMeta));
+        var label = currentPrimaryPath || currentSidecarPath;
+        statusBar.textContent = "[OK] Inspected: " + label + (currentPrimaryPath && currentSidecarPath ? " + " + currentSidecarPath.split(/[/\\]/).pop() : "");
       }).catch(function (err) {
         showError("Inspect failed: " + (err && err.message ? err.message : String(err)));
       });
     }
 
-    function renderInspectTable(meta) {
+    function allEntries() {
+      var list = [];
+      Object.keys(embeddedMeta).forEach(function (k) {
+        list.push({
+          key: k,
+          value: embeddedMeta[k],
+          source: "embedded",
+          readonly: k === "File format" || k === "Dimensions" || k === "Color mode" || k.indexOf("Image info: ") === 0
+        });
+      });
+      Object.keys(sidecarMeta).forEach(function (k) {
+        list.push({
+          key: k,
+          value: sidecarMeta[k],
+          source: "sidecar",
+          readonly: false
+        });
+      });
+      return list;
+    }
+
+    function renderInspectTable() {
       inspectTableHost.replaceChildren();
-      var entries = Object.entries(meta || {});
+      var entries = allEntries();
+      if (sourceFilter !== "all") {
+        entries = entries.filter(function (item) { return item.source === sourceFilter; });
+      }
       if (filterQuery) {
-        entries = entries.filter(function (e) {
-          return e[0].toLowerCase().indexOf(filterQuery) !== -1 || String(e[1]).toLowerCase().indexOf(filterQuery) !== -1;
+        entries = entries.filter(function (item) {
+          return item.key.toLowerCase().indexOf(filterQuery) !== -1 || String(item.value).toLowerCase().indexOf(filterQuery) !== -1;
         });
       }
 
       if (!entries.length) {
-        inspectTableHost.replaceChildren(window.FOSS.dom.el("div", { className: "text-xs text-muted p-3", text: "No matching metadata tags found." }));
+        inspectTableHost.replaceChildren(window.FOSS.dom.el("div", {
+          className: "text-xs text-muted p-3",
+          text: "No matching metadata tags found."
+        }));
         return;
       }
 
-      var rows = entries.map(function (e) {
-        var key = e[0];
+      var rows = entries.map(function (item) {
+        var key = item.key;
+        var sourceMap = item.source === "sidecar" ? sidecarMeta : embeddedMeta;
+        var deletionMap = item.source === "sidecar" ? sidecarDeletions : embeddedDeletions;
+
         var valInput = window.FOSS.dom.el("input", {
           type: "text",
           className: "input input-sm text-xs font-mono w-full",
-          value: String(e[1]),
+          value: String(item.value),
+          disabled: item.readonly,
           "aria-label": "Value for " + key,
           onInput: function () {
-            currentMetadata[key] = valInput.value;
-            syncInputsFromMetadata(currentMetadata);
+            sourceMap[key] = valInput.value;
+            delete deletionMap[key];
           }
         });
-
-        var deleteBtn = window.FOSS.dom.el("button", {
-          className: "btn btn-ghost btn-sm text-danger",
-          type: "button",
-          title: "Delete Tag",
-          "aria-label": "Delete tag " + key,
-          onClick: function () {
-            delete currentMetadata[key];
-            renderInspectTable(currentMetadata);
-            syncInputsFromMetadata(currentMetadata);
-          }
-        }, [window.FOSS.icons.el("trash", 12)]);
 
         var copyBtn = window.FOSS.dom.el("button", {
           className: "btn btn-ghost btn-sm",
@@ -415,13 +559,29 @@ window.FOSS = window.FOSS || {};
           title: "Copy Value",
           "aria-label": "Copy tag value",
           onClick: function () {
-            if (navigator.clipboard) {
-              navigator.clipboard.writeText(String(currentMetadata[key] || "")).then(function () {
-                if (window.FOSS.toast) window.FOSS.toast.show("Copied value", "info");
-              });
-            }
+            window.FOSS.api("copy_to_clipboard", { text: String(sourceMap[key] || "") }).then(function () {
+              if (window.FOSS.toast) window.FOSS.toast.show("Copied value", "info");
+            });
           }
         }, [window.FOSS.icons.el("copy", 12)]);
+
+        var deleteBtn = window.FOSS.dom.el("button", {
+          className: "btn btn-ghost btn-sm text-danger",
+          type: "button",
+          title: "Delete Tag",
+          disabled: item.readonly,
+          "aria-label": "Delete tag " + key,
+          onClick: function () {
+            delete sourceMap[key];
+            deletionMap[key] = true;
+            renderInspectTable();
+          }
+        }, [window.FOSS.icons.el("trash", 12)]);
+
+        var sourceBadge = window.FOSS.dom.el("span", {
+          className: "badge text-xs " + (item.source === "sidecar" ? "badge-info" : "badge-neutral"),
+          text: item.source === "sidecar" ? "Sidecar" : "Embedded"
+        });
 
         return window.FOSS.dom.el("tr", {}, [
           window.FOSS.dom.el("td", {
@@ -430,10 +590,11 @@ window.FOSS = window.FOSS || {};
             title: String(key),
             text: String(key)
           }),
-          window.FOSS.dom.el("td", {
-            className: "text-xs font-mono metadata-cell-compact"
-          }, [valInput]),
-          window.FOSS.dom.el("td", { className: "metadata-cell-actions" }, [copyBtn, deleteBtn])
+          window.FOSS.dom.el("td", {}, [sourceBadge]),
+          window.FOSS.dom.el("td", { className: "text-xs font-mono metadata-cell-compact" }, [valInput]),
+          window.FOSS.dom.el("td", { className: "metadata-cell-actions" }, [
+            window.FOSS.dom.el("div", { className: "row gap-1 justify-end flex-nowrap" }, [copyBtn, deleteBtn])
+          ])
         ]);
       });
 
@@ -441,6 +602,7 @@ window.FOSS = window.FOSS || {};
         window.FOSS.dom.el("thead", {}, [
           window.FOSS.dom.el("tr", {}, [
             window.FOSS.dom.el("th", { className: "metadata-th-tag", text: "Tag Name" }),
+            window.FOSS.dom.el("th", { className: "metadata-th-source", text: "Source" }),
             window.FOSS.dom.el("th", { text: "Value" }),
             window.FOSS.dom.el("th", { className: "metadata-th-action", text: "" })
           ])
@@ -450,97 +612,71 @@ window.FOSS = window.FOSS || {};
       inspectTableHost.appendChild(tbl);
     }
 
-    function populateEditForm(meta) {
-      syncInputsFromMetadata(meta);
-    }
-
-    function syncInputsFromMetadata(meta) {
-      titleInput.value = meta.Title || meta.title || meta["PDF:Title"] || "";
-      authorInput.value = meta["Author / Creator"] || meta.Author || meta.author || meta.Artist || "";
-      subjectInput.value = meta.Subject || meta.subject || meta["PDF:Subject"] || "";
-      keywordsInput.value = meta.Keywords || meta.keywords || meta["PDF:Keywords"] || "";
-    }
-
-    function checkGps(filePath, meta) {
-      window.FOSS.api("metadata_gps_preview", { file_path: filePath, metadata: meta }).then(function (res) {
-        var gps = res && res.gps;
-        currentGps = gps;
-        var coordsEl = document.getElementById("metadata-gps-coords");
-        if (gps && gps.has_gps) {
-          if (coordsEl) coordsEl.textContent = "Lat: " + gps.lat + ", Lon: " + gps.lon + " (" + gps.formatted + ")";
-          gpsBanner.classList.remove("hidden");
-          if (!gpsBanner.contains(openMapBtn)) {
-            gpsBanner.appendChild(openMapBtn);
-          }
-          privacyBadge.className = "badge badge-danger text-xs";
-          privacyBadge.textContent = "GPS Location Tags Found";
+    function updateGpsAndPrivacy(gps, combinedMeta) {
+      currentGps = gps;
+      var coordsEl = document.getElementById("metadata-gps-coords");
+      if (gps && gps.has_gps) {
+        if (coordsEl) coordsEl.textContent = gps.lat + ", " + gps.lon + " (" + gps.formatted + ")";
+        gpsBanner.classList.remove("hidden");
+        privacyBadge.className = "badge badge-danger text-xs";
+        privacyBadge.textContent = "GPS Location Tags Found";
+      } else {
+        gpsBanner.classList.add("hidden");
+        var tagCount = Object.keys(combinedMeta || {}).length;
+        if (tagCount === 0) {
+          privacyBadge.className = "badge badge-success text-xs";
+          privacyBadge.textContent = "Clean (Zero Tags)";
         } else {
-          gpsBanner.classList.add("hidden");
-          var tagCount = Object.keys(meta || {}).length;
-          if (tagCount === 0) {
-            privacyBadge.className = "badge badge-success text-xs";
-            privacyBadge.textContent = "Clean (Zero Tags)";
-          } else {
-            privacyBadge.className = "badge badge-neutral text-xs";
-            privacyBadge.textContent = tagCount + " Metadata Tags Found";
-          }
+          privacyBadge.className = "badge badge-neutral text-xs";
+          privacyBadge.textContent = tagCount + " Metadata Tags Found";
         }
-      });
-    }
-
-    function renderDiffTable(meta) {
-      diffTableHost.replaceChildren();
-      var keys = Object.keys(meta || {});
-      if (keys.length === 0) {
-        diffTableHost.replaceChildren(window.FOSS.dom.el("div", { className: "text-xs text-muted p-3", text: "No metadata detected." }));
-        return;
       }
-      var rows = keys.map(function (k) {
-        return window.FOSS.dom.el("tr", {}, [
-          window.FOSS.dom.el("td", { className: "font-mono text-xs", text: k }),
-          window.FOSS.dom.el("td", { className: "text-xs metadata-break-all", text: String(meta[k]) }),
-          window.FOSS.dom.el("td", { className: "text-xs text-success font-mono", text: "[Stripped]" })
-        ]);
-      });
-      var tbl = window.FOSS.dom.el("table", { className: "table" }, [
-        window.FOSS.dom.el("thead", {}, [
-          window.FOSS.dom.el("tr", {}, [
-            window.FOSS.dom.el("th", { text: "Field" }),
-            window.FOSS.dom.el("th", { text: "Detected" }),
-            window.FOSS.dom.el("th", { text: "Sanitized Output" })
-          ])
-        ]),
-        window.FOSS.dom.el("tbody", {}, rows)
-      ]);
-      var wrap = window.FOSS.dom.el("div", { className: "table-wrap scroll-x" }, [tbl]);
-      diffTableHost.appendChild(wrap);
     }
 
     function saveEditsAction() {
-      if (!currentFilePath) {
+      if (!currentPrimaryPath && !currentSidecarPath) {
         statusBar.textContent = "Ready";
         return;
       }
       clearError();
-      var edits = {};
-      if (titleInput.value.trim()) edits.title = titleInput.value.trim();
-      if (authorInput.value.trim()) edits.author = authorInput.value.trim();
-      if (subjectInput.value.trim()) edits.subject = subjectInput.value.trim();
-      if (keywordsInput.value.trim()) edits.keywords = keywordsInput.value.trim();
+      var targetMode = saveTargetSelect.value;
+      var wantEmbedded = !!currentPrimaryPath && (targetMode === "embedded" || targetMode === "both");
+      var wantSidecar = !!currentSidecarPath && (targetMode === "sidecar" || targetMode === "both");
+      if (!wantEmbedded && !wantSidecar) {
+        if (currentSidecarPath) wantSidecar = true;
+        else wantEmbedded = true;
+      }
 
-      savePathFor(currentFilePath, "Save Edited File", "edited").then(function (destPath) {
-        if (!destPath) {
+      var primaryPrompt = wantEmbedded
+        ? savePathFor(currentPrimaryPath, "Save Edited File", stemOf(currentPrimaryPath) + "_edited")
+        : Promise.resolve("");
+
+      primaryPrompt.then(function (destPrimary) {
+        if (wantEmbedded && !destPrimary) {
           statusBar.textContent = "Save cancelled";
           return;
         }
+        var payload = {
+          primary_path: currentPrimaryPath,
+          sidecar_path: currentSidecarPath,
+          embedded_updates: wantEmbedded ? Object.assign({}, embeddedMeta) : {},
+          embedded_deletions: wantEmbedded ? Object.keys(embeddedDeletions) : [],
+          sidecar_updates: wantSidecar ? Object.assign({}, sidecarMeta) : null,
+          sidecar_deletions: wantSidecar ? Object.keys(sidecarDeletions) : [],
+          primary_output_path: destPrimary || "",
+          sidecar_output_path: wantSidecar ? currentSidecarPath : ""
+        };
         statusBar.textContent = "Saving metadata edits...";
-        return window.FOSS.api("metadata_save", { file_path: currentFilePath, updates: edits, output_path: destPath }).then(function (res) {
+        return window.FOSS.api("metadata_save_pair", payload).then(function (res) {
           if (res.ok === false) {
             showError(res.error || "Save edits failed");
             return;
           }
-          showResult(res.output_path, "Saved Edited File");
-          statusBar.textContent = "[OK] Saved edits to: " + res.output_path;
+          var out = res.output_path || res.primary_output_path || res.sidecar_output_path;
+          showResult(out, "Saved Edited Metadata");
+          statusBar.textContent = "[OK] Saved edits to: " + out;
+          embeddedDeletions = {};
+          sidecarDeletions = {};
         });
       }).catch(function (err) {
         showError("Save edits failed: " + (err && err.message ? err.message : String(err)));
@@ -548,18 +684,29 @@ window.FOSS = window.FOSS || {};
     }
 
     function stripAction() {
-      if (!currentFilePath) {
+      if (pendingBrowsePromise) {
+        pendingBrowsePromise.then(function () { stripAction(); });
+        return;
+      }
+      var targetFile = currentPrimaryPath || currentSidecarPath || (globalSelectedPaths && globalSelectedPaths[0]) || "";
+      if (!targetFile) {
         showError("Please choose a file to strip metadata from.");
         return;
       }
       clearError();
 
-      function doStrip(destPath) {
+      savePathFor(targetFile, "Save Clean Copy (Metadata Stripped)", stemOf(targetFile) + "_clean").then(function (destPath) {
+        if (!destPath) {
+          statusBar.textContent = "Save cancelled";
+          return;
+        }
         statusBar.textContent = "Stripping all metadata...";
         return window.FOSS.api("metadata_strip_any", {
-          file_path: currentFilePath,
+          file_path: targetFile,
           output_path: destPath,
-          backup: backupSwitch.isChecked()
+          backup: backupSwitch.isChecked(),
+          sidecar_path: currentPrimaryPath ? currentSidecarPath : "",
+          strip_sidecar: Boolean(currentPrimaryPath && currentSidecarPath && stripSidecarSwitch.isChecked())
         }).then(function (res) {
           if (res.ok === false) {
             showError(res.error || "Stripping metadata failed");
@@ -567,45 +714,42 @@ window.FOSS = window.FOSS || {};
           }
           showResult(res.output_path, "Clean Copy Saved (All Metadata Stripped)");
           var backupNote = res.backup_path ? " Backup: " + res.backup_path : "";
-          statusBar.textContent = "[OK] Clean copy written: " + res.output_path + "." + backupNote;
-          return window.FOSS.api("metadata_inspect", { file_path: res.output_path }).then(function (after) {
-            var cleaned = (after && after.metadata) || {};
-            renderInspectTable(Object.keys(cleaned).length ? cleaned : { "Status": "Sanitized (no metadata fields remain)" });
+          var scNote = res.sidecar_output_path ? " Sidecar: " + res.sidecar_output_path : "";
+          statusBar.textContent = "[OK] Clean copy written: " + res.output_path + "." + backupNote + scNote;
+          return window.FOSS.api("metadata_inspect_pair", { file_paths: [res.output_path] }).then(function (after) {
+            embeddedMeta = (after && after.embedded_metadata) || {};
+            sidecarMeta = (after && after.sidecar_metadata) || {};
+            if (!Object.keys(embeddedMeta).length && !Object.keys(sidecarMeta).length) {
+              embeddedMeta = { "Status": "Sanitized (no metadata fields remain)" };
+            }
+            renderInspectTable();
           });
         });
-      }
-
-      savePathFor(currentFilePath, "Save Clean Copy (Metadata Stripped)", "clean").then(function (destPath) {
-        if (!destPath) {
-          statusBar.textContent = "Save cancelled";
-          return;
-        }
-        return doStrip(destPath);
       }).catch(function (err) {
         showError("Stripping failed: " + (err && err.message ? err.message : String(err)));
       });
     }
 
-    if (currentFilePath) {
-      loadFile(currentFilePath);
+    if (globalSelectedPaths.length) {
+      loadFiles(globalSelectedPaths);
     }
   }
 
-  // TAB 2: Batch Folder Scrub
-  function renderBatchTab(panel, ctx) {
+  // TAB 2: Batch Folder Scrub (Top Setup + Bottom Full-Width Table)
+  function renderBatchTab(panel) {
     panel.replaceChildren();
     panel.setAttribute("data-testid", "metadata-batch-page");
 
     var selectedFolder = "";
 
     var statusBar = window.FOSS.dom.el("div", {
-      className: "text-xs text-muted mb-sm",
+      className: "text-xs text-muted",
       "data-testid": "metadata-batch-status",
       text: "Select a folder to batch strip metadata"
     });
 
     var errorBanner = window.FOSS.dom.el("div", {
-      className: "banner danger hidden mb-sm",
+      className: "banner danger hidden",
       "data-testid": "metadata-batch-error"
     }, [
       window.FOSS.icons.el("alert", 18),
@@ -631,6 +775,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var folderBtn = window.FOSS.dom.el("button", {
+      title: "Choose Folder",
       className: "btn btn-primary btn-sm",
       "data-testid": "metadata-batch-folder-btn",
       type: "button",
@@ -659,6 +804,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var scanBtn = window.FOSS.dom.el("button", {
+      title: "Scan Folder (Dry Run)",
       className: "btn btn-secondary btn-sm",
       "data-testid": "metadata-batch-scan-btn",
       type: "button",
@@ -671,6 +817,7 @@ window.FOSS = window.FOSS || {};
     ]);
 
     var scrubBtn = window.FOSS.dom.el("button", {
+      title: "Scrub Metadata",
       className: "btn btn-primary btn-sm",
       "data-testid": "metadata-batch-scrub-btn",
       type: "button",
@@ -682,21 +829,20 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("span", { text: "Scrub Metadata" })
     ]);
 
-    var leftCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3 metadata-box-full"
+    var setupCard = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel"
     }, [
-      window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Batch Scrub Settings" }),
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center" }, [folderBtn, folderDisplay]),
-      window.FOSS.dom.el("label", { className: "row gap-2 items-center text-xs" }, [
-        recursiveCheck,
-        window.FOSS.dom.el("span", { text: "Include Subfolders" })
-      ]),
-      window.FOSS.dom.el("div", { className: "row gap-2 pt-sm" }, [scanBtn, scrubBtn])
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        folderBtn,
+        folderDisplay,
+        window.FOSS.dom.el("label", { className: "row gap-2 items-center text-xs" }, [
+          recursiveCheck,
+          window.FOSS.dom.el("span", { text: "Include Subfolders" })
+        ]),
+        scanBtn,
+        scrubBtn
+      ])
     ]);
-
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "metadata-sidebar-pane"
-    }, [leftCard]);
 
     var tableHost = window.FOSS.dom.el("div", {
       className: "table-wrap grow metadata-min-h-12",
@@ -706,27 +852,18 @@ window.FOSS = window.FOSS || {};
     ]);
 
     var stageCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3 grow metadata-box-bound"
+      className: "card card-compact flex-col gap-2 grow metadata-box-bound tool-output-scroll"
     }, [
       window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Batch Scan & Scrub Results" }),
       tableHost
     ]);
 
-    var stageWrapper = window.FOSS.dom.el("div", {
-      className: "metadata-stage-pane grow"
-    }, [stageCard]);
-
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable metadata-workbench"
-    }, [
-      sidebar,
-      window.FOSS.components.splitDivider({ vertical: true }),
-      stageWrapper
-    ]);
-
-    panel.appendChild(statusBar);
-    panel.appendChild(errorBanner);
-    panel.appendChild(split);
+    panel.appendChild(window.FOSS.dom.el("div", { className: "tool-stack-workbench" }, [
+      statusBar,
+      errorBanner,
+      setupCard,
+      window.FOSS.dom.el("div", { className: "tool-output-stage" }, [stageCard])
+    ]));
 
     function runBatch(preview) {
       if (!selectedFolder) {
@@ -750,7 +887,10 @@ window.FOSS = window.FOSS || {};
 
         tableHost.replaceChildren();
         if (!fileList.length) {
-          tableHost.replaceChildren(window.FOSS.dom.el("div", { className: "text-xs text-muted p-3", text: "No files processed in selected folder." }));
+          tableHost.appendChild(window.FOSS.dom.el("div", {
+            className: "text-xs text-muted p-3",
+            text: "No files processed in selected folder."
+          }));
           return;
         }
 
@@ -799,10 +939,11 @@ window.FOSS = window.FOSS || {};
     ],
     onFiles: function (paths) {
       if (!paths || !paths.length) return;
+      globalSelectedPaths = paths.slice(0, 2);
       window.FOSS.router.open("metadata", "inspect");
       var inspectPanel = document.querySelector("[data-testid='metadata-inspect-page']");
-      if (inspectPanel && inspectPanel._loadFile) {
-        inspectPanel._loadFile(paths[0]);
+      if (inspectPanel && inspectPanel._loadFiles) {
+        inspectPanel._loadFiles(globalSelectedPaths);
       }
     },
     tabs: [

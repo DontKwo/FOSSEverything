@@ -1118,13 +1118,20 @@ def export_pdf_groups(
     output_dir: str,
     page_numbers: dict[str, Any] | None = None,
 ) -> list[str]:
-    # Export named PDF groups into separate files.
+    # Export named PDF groups into separate files without colliding on duplicate names.
     os.makedirs(output_dir, exist_ok=True)
     exported: list[str] = []
+    used_names: set[str] = set()
     for idx, grp in enumerate(groups):
         grp_name = str(grp.get("name", f"Group_{idx + 1}")).strip() or f"Group_{idx + 1}"
-        safe_name = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in grp_name)
-        target_path = os.path.join(output_dir, f"{safe_name}.pdf")
+        safe_name = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in grp_name).strip("_") or f"Group_{idx + 1}"
+        candidate = safe_name
+        suffix_num = 2
+        while candidate.lower() in used_names or os.path.exists(os.path.join(output_dir, f"{candidate}.pdf")):
+            candidate = f"{safe_name}_{suffix_num}"
+            suffix_num += 1
+        used_names.add(candidate.lower())
+        target_path = os.path.join(output_dir, f"{candidate}.pdf")
         pages_list = grp.get("pages", [])
         assemble_pdf_workspace(sources, pages_list, target_path, page_numbers=page_numbers)
         exported.append(target_path)

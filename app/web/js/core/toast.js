@@ -35,6 +35,7 @@ window.FOSS = window.FOSS || {};
     var children = [iconNode, textNode];
     if (action && action.label && action.onClick) {
       var actBtn = window.FOSS.dom.el("button", {
+        title: action.label,
         className: "btn btn-sm btn-secondary",
         text: action.label,
         onClick: action.onClick,

@@ -39,10 +39,10 @@ Themes: `dark`, `light`, `solarized`, `monokai`, `cyberpunk`, `burnt_orange`, `b
 
 ## Tool Suites
 
-- **Documents**: PDF Studio (merge, split, reorder, compress, encrypt, redact), Offline OCR, Markdown Studio, Resume Studio.
-- **Visuals & 3D**: Image Studio, Photo Collage, Color Palette Extractor, 3D Mesh & STEP Viewer.
-- **Media**: Audio/Video Studio, Trim/Stream Copy, Playlist Manager, Batch Compressor.
-- **Data & Security**: Data Studio (JSON/YAML/TOML/CSV/XML), Text Tools, Encoding/Hashing, Unit Converter, Local Network Monitor, Metadata Stripper, QR & Barcode Tools.
+- **Documents**: PDF Studio (merge, split, reorder, duplicate groups, compress, encrypt, redact), Unified OCR Studio (with naming schemes), Markdown Studio, Resume Studio.
+- **Visuals & 3D**: SVG Vectorizer Studio (raster/PDF to SVG, AI, EPS, PDF, DXF), Image Studio, Photo Collage, Color Palette Extractor, 3D Mesh & Built-in STEP/IGES CAD Viewer.
+- **Media**: Audio/Video Studio, Trim/Stream Copy, Playlist Manager (with built-in `yt-dlp`), Universal Converter & Batch Compressor with selectable output naming schemes.
+- **Data, Privacy & Security**: Data Studio (JSON/YAML/TOML/CSV/XML), Text Tools, Encoding/Hashing, Unit Converter, Local Network Monitor, Metadata & Adobe XMP/XML Sidecar Editor/Stripper, Data Broker Remover, QR & Barcode Tools, and GUI Updater under Settings -> Updates & About (auto-detects existing installs or accepts a custom path).
 
 ---
 

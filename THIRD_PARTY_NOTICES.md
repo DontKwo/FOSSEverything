@@ -38,6 +38,10 @@ FOSSEverything is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026
 | google-api-python-client | Apache-2.0 | Google client library. |
 | psutil | BSD-3-Clause | System metrics and socket connection inspection. |
 | matplotlib | PSF | Color palette visualization and plotting. |
+| cadquery-ocp | Apache-2.0 | OpenCASCADE (OCCT) CAD kernel for STEP/IGES geometry. |
+| yt-dlp | Unlicense | YouTube playlist metadata extraction. |
+| gary23w/f-ck_data_brokers | MIT | Local-first data broker opt-out and deletion request engine (`app/features/data_brokers/vendor`). |
+| sherlock-project/sherlock | MIT | Public website username lookup definitions (`app/features/sherlock/data.json`). |
 | Feather Icons | MIT | UI iconography used in the web portal. |
 
 ## Optional External Tools

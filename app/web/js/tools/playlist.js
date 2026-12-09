@@ -389,8 +389,7 @@ window.FOSS = window.FOSS || {};
       youtubeBadge.textContent = "YouTube: Not Configured";
     });
 
-    var onlineSyncSection = D.el("details", {
-      className: "card card-compact",
+    var onlineSyncDetails = D.el("details", {
       "data-testid": "playlist-online-sync-details"
     }, [
       D.el("summary", {
@@ -400,6 +399,7 @@ window.FOSS = window.FOSS || {};
       }),
       D.el("div", { className: "flex-col gap-3 mt-3" }, [syncStatusRow, privacyNotice, fetchCard, spotifyCard, ytCard])
     ]);
+    var onlineSyncSection = D.el("div", { className: "card card-compact" }, [onlineSyncDetails]);
 
     D.append(panel, statusBar);
     D.append(panel, banner.el);

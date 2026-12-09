@@ -1,4 +1,4 @@
-// Centralized File Compressor: compress PDF documents, images, audio, video, and archives.
+// Centralized File Compressor: top setup bar, naming schemes, and unified 1-to-N queue output.
 window.FOSS = window.FOSS || {};
 
 (function () {
@@ -6,21 +6,21 @@ window.FOSS = window.FOSS || {};
 
   var pendingPaths = [];
 
-  function renderCompressor(panel, ctx) {
+  function renderCompressor(panel) {
     panel.replaceChildren();
     panel.setAttribute("data-testid", "compressor-page");
 
     var queueItems = [];
     var isCompressing = false;
 
-    var statusBar = window.FOSS.dom.el("div", {
-      className: "text-xs text-muted mb-sm",
+    var statusBar = window.FOSS.dom.el("span", {
+      className: "text-xs text-muted",
       "data-testid": "compressor-status",
       text: "Ready"
     });
 
     var errorBanner = window.FOSS.dom.el("div", {
-      className: "banner danger hidden mb-sm",
+      className: "banner danger hidden",
       "data-testid": "compressor-error-banner"
     }, [
       window.FOSS.icons.el("alert", 18),
@@ -38,22 +38,20 @@ window.FOSS = window.FOSS || {};
     }
 
     var resultHost = window.FOSS.dom.el("div", {
-      className: "hidden mb-sm",
+      className: "hidden",
       "data-testid": "compressor-result"
     });
 
     function showResult(path, titleText) {
       resultHost.replaceChildren();
-      var card = window.FOSS.components.resultCard({
+      resultHost.appendChild(window.FOSS.components.resultCard({
         testid: "compressor-result-card",
         title: titleText || "Compression Complete",
         outputPath: path
-      });
-      resultHost.appendChild(card);
+      }));
       resultHost.classList.remove("hidden");
     }
 
-    // Left Column: Compression Settings
     var PROFILE_LABELS = {
       light: "Low (Fast)",
       balanced: "Medium (Balanced)",
@@ -61,7 +59,7 @@ window.FOSS = window.FOSS || {};
     };
 
     var presetSelect = window.FOSS.dom.el("select", {
-      className: "input",
+      className: "select select-sm",
       "data-testid": "compressor-preset-select",
       "aria-label": "Compression Profile",
       title: "Compression Profile",
@@ -74,14 +72,14 @@ window.FOSS = window.FOSS || {};
     }));
     presetSelect.value = window.FOSS.toolDefaults.get("compressor", "profile", "balanced");
 
-    var ratioEstimateReadout = window.FOSS.dom.el("div", {
-      className: "text-xs font-mono text-muted p-2 rounded bg-neutral",
+    var ratioEstimateReadout = window.FOSS.dom.el("span", {
+      className: "text-xs font-mono text-muted",
       "data-testid": "compressor-ratio-estimate",
       text: ""
     });
 
-    var estimateReadout = window.FOSS.dom.el("div", {
-      className: "text-xs font-mono p-2 rounded bg-neutral",
+    var estimateReadout = window.FOSS.dom.el("span", {
+      className: "text-xs font-mono text-muted",
       "data-testid": "compressor-estimate-readout",
       text: "Estimated savings: add files to see an estimate"
     });
@@ -132,93 +130,101 @@ window.FOSS = window.FOSS || {};
 
     var maxDimInput = window.FOSS.dom.el("input", {
       type: "number",
-      className: "input font-mono text-xs",
+      className: "input input-sm input-compact font-mono text-xs",
       "data-testid": "compressor-max-dim",
-      placeholder: "e.g. 1920 (optional)",
+      placeholder: "e.g. 1920",
       "aria-label": "Max Image Dimension",
       title: "Max Image Dimension"
     });
 
     var targetMbInput = window.FOSS.dom.el("input", {
       type: "number",
-      className: "input font-mono text-xs",
+      className: "input input-sm input-compact font-mono text-xs",
       "data-testid": "compressor-target-mb",
-      placeholder: "e.g. 25 (optional)",
+      placeholder: "e.g. 25",
       "aria-label": "Target Video Size MB",
       title: "Target Video Size MB"
     });
 
     var pngColorsInput = window.FOSS.dom.el("input", {
       type: "number",
-      className: "input font-mono text-xs",
+      className: "input input-sm input-compact font-mono text-xs",
       "data-testid": "compressor-png-colors",
-      placeholder: "128 (16-256)",
+      placeholder: "128",
       value: "128",
       min: "16",
       max: "256",
-      "aria-label": "PNG Palette Colors",
-      title: "PNG Palette Colors"
+      "aria-label": "PNG Palette Colors"
     });
 
     var jpegQualityInput = window.FOSS.dom.el("input", {
       type: "number",
-      className: "input font-mono text-xs",
+      className: "input input-sm input-compact font-mono text-xs",
       "data-testid": "compressor-jpeg-quality",
-      placeholder: "75 (10-100)",
+      placeholder: "75",
       value: "75",
       min: "10",
       max: "100",
-      "aria-label": "JPEG / WebP Quality",
-      title: "JPEG / WebP Quality"
+      "aria-label": "JPEG / WebP Quality"
     });
 
     var audioBitrateInput = window.FOSS.dom.el("select", {
       className: "select select-sm text-xs font-mono",
       "data-testid": "compressor-audio-bitrate",
-      "aria-label": "Audio Bitrate",
-      title: "Audio Bitrate"
+      "aria-label": "Audio Bitrate"
     }, [
       window.FOSS.dom.el("option", { value: "auto", text: "Default (Auto Profile)" }),
-      window.FOSS.dom.el("option", { value: "96k", text: "96 kbps (Voice/Compact)" }),
+      window.FOSS.dom.el("option", { value: "96k", text: "96 kbps (Voice)" }),
       window.FOSS.dom.el("option", { value: "128k", text: "128 kbps (Standard)" }),
-      window.FOSS.dom.el("option", { value: "192k", text: "192 kbps (High Quality)" })
+      window.FOSS.dom.el("option", { value: "192k", text: "192 kbps (High)" })
     ]);
 
     var advancedDetails = window.FOSS.dom.el("div", {
-      className: "flex-col gap-2 pt-2 border-t border-border hidden",
+      className: "tool-setup-bar hidden",
       "data-testid": "compressor-advanced-panel"
     }, [
-      window.FOSS.components.field("PNG Palette Colors (16 - 256)", pngColorsInput),
-      window.FOSS.components.field("JPEG / WebP Quality %", jpegQualityInput),
-      window.FOSS.components.field("Audio Re-encode Bitrate", audioBitrateInput)
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "PNG Colors:" }),
+        pngColorsInput
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Quality %:" }),
+        jpegQualityInput
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Audio:" }),
+        audioBitrateInput
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Max px:" }),
+        maxDimInput
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Target MB:" }),
+        targetMbInput
+      ])
     ]);
 
     var toggleAdvancedBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-ghost btn-sm text-xs row gap-1 items-center justify-between w-full",
+      title: "[+] Advanced",
+      className: "btn btn-ghost btn-sm text-xs",
       "data-testid": "compressor-advanced-toggle",
       type: "button",
+      text: "[+] Advanced",
       onClick: function () {
         var isHidden = advancedDetails.classList.contains("hidden");
         advancedDetails.classList.toggle("hidden", !isHidden);
-        toggleAdvancedBtn.textContent = isHidden ? "[-] Hide Advanced Options" : "[+] Show Advanced Options";
+        toggleAdvancedBtn.textContent = isHidden ? "[-] Advanced" : "[+] Advanced";
       }
-    }, [window.FOSS.dom.el("span", { text: "[+] Show Advanced Options" })]);
-
-    var advancedContainer = window.FOSS.dom.el("div", {
-      className: "flex-col gap-1",
-      "data-testid": "compressor-advanced-group"
-    }, [
-      toggleAdvancedBtn,
-      advancedDetails
-    ]);
+    });
 
     var outputDirInput = window.FOSS.dom.el("input", {
       type: "text",
-      className: "input font-mono text-xs grow",
+      className: "input input-sm font-mono text-xs grow",
       "data-testid": "compressor-out-dir",
-      placeholder: "Default: next to source (_compressed)",
-      "aria-label": "Output Folder",
-      title: "Output Folder"
+      "aria-label": "Batch output folder",
+      title: "Batch output folder",
+      placeholder: "Default: next to source files"
     });
 
     var browseDirBtn = window.FOSS.dom.el("button", {
@@ -227,51 +233,34 @@ window.FOSS = window.FOSS || {};
       type: "button",
       onClick: function () {
         window.FOSS.api("select_folder", { title: "Select Output Folder" }).then(function (res) {
-          if (res && res.path) outputDirInput.value = res.path;
+          if (res && (res.output_dir || res.path)) {
+            outputDirInput.value = res.output_dir || res.path;
+          }
         });
       }
-    }, [window.FOSS.icons.el("folder", 14), window.FOSS.dom.el("span", { text: "Browse..." })]);
+    }, [window.FOSS.icons.el("folder", 14), window.FOSS.dom.el("span", { text: "Output Folder..." })]);
 
-    var runBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-primary",
-      "data-testid": "compressor-run-btn",
-      type: "button",
-      onClick: function () {
-        executeCompression();
+    var namingControls = window.FOSS.outputNaming.createControls({
+      testidPrefix: "compressor",
+      defaultScheme: "suffix",
+      defaultSuffix: "_compressed",
+      samplePath: "photo.png",
+      sampleExt: "png",
+      onChange: function () {
+        renderQueueTable();
       }
-    }, [window.FOSS.icons.el("download", 16), window.FOSS.dom.el("span", { text: "Compress Items" })]);
+    });
 
-    var sidebarCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3"
+    var batchOutRow = window.FOSS.dom.el("div", {
+      className: "tool-setup-bar hidden",
+      "data-testid": "compressor-outdir-row"
     }, [
-      window.FOSS.dom.el("div", { className: "card-title text-sm font-semibold", text: "Compression Settings" }),
-      window.FOSS.components.field("Profile", presetSelect),
-      ratioEstimateReadout,
-      estimateReadout,
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center" }, [
-        pngQuantizeCheck,
-        window.FOSS.dom.el("label", {
-          className: "text-xs font-semibold cursor-pointer",
-          text: "Quantize PNG Palette (50-75% smaller)"
-        })
-      ]),
-      window.FOSS.components.field("Max Image Dimension (px)", maxDimInput),
-      window.FOSS.components.field("Target Video Size (MB)", targetMbInput),
-      advancedContainer,
-      window.FOSS.dom.el("div", { className: "flex-col gap-1" }, [
-        window.FOSS.dom.el("label", { className: "text-xs font-semibold text-muted", text: "Output Folder" }),
-        window.FOSS.dom.el("div", { className: "row gap-2" }, [outputDirInput, browseDirBtn])
-      ]),
-      runBtn
+      browseDirBtn,
+      outputDirInput
     ]);
 
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "compressor-sidebar-pane compressor-full-width"
-    }, [sidebarCard]);
-
-    // Right Column: Queue & Savings Table
     var addFilesBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
+      className: "btn btn-primary btn-sm",
       "data-testid": "compressor-choose-file",
       type: "button",
       onClick: function () {
@@ -290,24 +279,71 @@ window.FOSS = window.FOSS || {};
       onClick: function () {
         clearError();
         window.FOSS.api("select_folder", { title: "Select Folder to Compress" }).then(function (res) {
-          if (!res || res.cancelled || !res.path) return;
-          addPathsToQueue([res.path]);
+          if (!res || res.cancelled || (!res.output_dir && !res.path)) return;
+          addPathsToQueue([res.output_dir || res.path]);
         });
       }
     }, [window.FOSS.icons.el("folder", 14), window.FOSS.dom.el("span", { text: "Add Folder..." })]);
 
+    var runBtnLabel = window.FOSS.dom.el("span", { text: "Compress Items" });
+    var runBtn = window.FOSS.dom.el("button", {
+      title: "Compressor Run Btn",
+      className: "btn btn-primary btn-sm",
+      "data-testid": "compressor-run-btn",
+      type: "button",
+      onClick: function () {
+        executeCompression();
+      }
+    }, [window.FOSS.icons.el("download", 14), runBtnLabel]);
+
     var clearBtn = window.FOSS.dom.el("button", {
+      title: "Clear",
       className: "btn btn-ghost btn-sm",
       "data-testid": "compressor-clear-btn",
       type: "button",
       onClick: function () {
         queueItems = [];
+        resultHost.classList.add("hidden");
+        clearError();
         renderQueueTable();
         refreshEstimates();
+        statusBar.textContent = "Ready";
       }
     }, [window.FOSS.icons.el("trash", 14), window.FOSS.dom.el("span", { text: "Clear" })]);
 
+    var setupPanel = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "compressor-setup-panel"
+    }, [
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        addFilesBtn,
+        addFolderBtn,
+        window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+          window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Profile:" }),
+          presetSelect
+        ]),
+        window.FOSS.dom.el("label", { className: "row gap-1 items-center text-xs cursor-pointer" }, [
+          pngQuantizeCheck,
+          window.FOSS.dom.el("span", { text: "Quantize PNG" })
+        ]),
+        toggleAdvancedBtn,
+        runBtn,
+        clearBtn
+      ]),
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        namingControls.el
+      ]),
+      batchOutRow,
+      advancedDetails,
+      window.FOSS.dom.el("div", { className: "tool-status-strip" }, [
+        ratioEstimateReadout,
+        estimateReadout,
+        statusBar
+      ])
+    ]);
+
     function addPathsToQueue(paths) {
+      if (!paths || !paths.length) return;
       statusBar.textContent = "Scanning input files...";
       window.FOSS.api("compressor_scan_inputs", {
         paths: paths,
@@ -320,6 +356,7 @@ window.FOSS = window.FOSS || {};
             queueItems.push({
               path: it.path,
               name: it.name,
+              rel_dir: it.rel_dir || "",
               category: it.category || "General",
               output_ext: it.output_ext || "",
               est_bytes: 0,
@@ -342,7 +379,7 @@ window.FOSS = window.FOSS || {};
     }
 
     var tableHost = window.FOSS.dom.el("div", {
-      className: "table-wrap grow flex-col gap-2 compressor-card-bound",
+      className: "tool-output-scroll",
       "data-testid": "compressor-queue-table"
     });
 
@@ -354,20 +391,31 @@ window.FOSS = window.FOSS || {};
 
     function renderQueueTable() {
       tableHost.replaceChildren();
+      batchOutRow.classList.toggle("hidden", queueItems.length <= 1);
+      if (queueItems.length) {
+        var first = queueItems[0];
+        var ext = (first.output_ext || first.name.split(".").pop() || "bin").replace(/^\./, "");
+        namingControls.updatePreview(first.path, ext, queueItems.length);
+      } else {
+        namingControls.updatePreview("photo.png", "png", 1);
+      }
+
       if (queueItems.length === 0) {
-        tableHost.appendChild(window.FOSS.dom.el("div", {
-          className: "text-muted text-sm p-8 text-center font-mono",
-          text: "Compression queue is empty. Click Add Files or Add Folder above."
+        tableHost.appendChild(window.FOSS.components.emptyState({
+          icon: "compressor",
+          title: "Add 1 or 1000+ files to compress",
+          message: "Use Add Files or Add Folder above. A single file saves directly; multiple files compress into your output folder with the selected naming scheme."
         }));
-        runBtn.textContent = "Compress Items";
+        runBtnLabel.textContent = "Compress Items";
         runBtn.disabled = true;
         savingsBanner.classList.add("hidden");
         return;
       }
 
-      runBtn.textContent = "Compress " + queueItems.length + " Items";
+      runBtnLabel.textContent = queueItems.length === 1 ? "Compress File" : ("Compress " + queueItems.length + " Items");
       runBtn.disabled = false;
 
+      var namingCfg = namingControls.getConfig();
       var rows = queueItems.map(function (it, idx) {
         var savingsBadge;
         if (it.status === "Done") {
@@ -387,27 +435,29 @@ window.FOSS = window.FOSS || {};
             });
           }
         } else if (it.status === "Failed") {
-          savingsBadge = window.FOSS.dom.el("span", {
-            className: "badge badge-danger text-xs compressor-nowrap",
-            text: "Failed"
-          });
+          savingsBadge = window.FOSS.dom.el("span", { className: "badge badge-danger text-xs", text: "Failed" });
         } else if (it.status === "Compressing...") {
-          savingsBadge = window.FOSS.dom.el("span", {
-            className: "badge badge-warning text-xs compressor-nowrap",
-            text: "Working..."
-          });
+          savingsBadge = window.FOSS.dom.el("span", { className: "badge badge-warning text-xs", text: "Working..." });
         } else {
           savingsBadge = window.FOSS.dom.el("span", {
-            className: "badge badge-neutral text-xs font-mono compressor-nowrap",
+            className: "badge badge-neutral text-xs font-mono",
             title: "Estimated savings before compressing",
             text: it.est_bytes > 0 ? "~-" + it.est_pct + "%" : "Queued"
           });
         }
 
+        var itemExt = (it.output_ext || it.name.split(".").pop() || "bin").replace(/^\./, "");
+        var outPreview = window.FOSS.outputNaming.buildFilename(
+          it.path,
+          itemExt,
+          Object.assign({}, namingCfg, { index: idx, total: queueItems.length })
+        );
+
         var removeBtn = window.FOSS.dom.el("button", {
-          className: "btn btn-ghost btn-xs text-danger compressor-icon-btn-box",
+          className: "btn btn-ghost btn-xs text-danger",
           "aria-label": "Remove from queue",
           title: "Remove from queue",
+          type: "button",
           onClick: function () {
             queueItems.splice(idx, 1);
             renderQueueTable();
@@ -417,49 +467,33 @@ window.FOSS = window.FOSS || {};
 
         return window.FOSS.dom.el("tr", {}, [
           window.FOSS.dom.el("td", {
-            className: "font-semibold text-sm compressor-col-file",
+            className: "font-semibold text-sm",
             text: it.name,
             "data-truncate-ok": "true",
             title: it.path
           }),
+          window.FOSS.dom.el("td", { className: "text-xs text-muted", text: it.category }),
+          window.FOSS.dom.el("td", { className: "text-xs font-mono text-muted", text: formatBytes(it.size_bytes) }),
           window.FOSS.dom.el("td", {
-            className: "text-xs text-muted compressor-col-type",
-            text: it.category,
-            "data-truncate-ok": "true",
-            title: it.category
+            className: "text-xs font-mono",
+            text: it.compressed_bytes > 0 ? formatBytes(it.compressed_bytes) : (it.est_bytes > 0 ? "~" + formatBytes(it.est_bytes) : "-")
           }),
-          window.FOSS.dom.el("td", {
-            className: "text-xs font-mono text-muted compressor-col-type",
-            text: formatBytes(it.size_bytes),
-            "data-truncate-ok": "true",
-            title: formatBytes(it.size_bytes)
-          }),
-          window.FOSS.dom.el("td", {
-            className: "text-xs font-mono compressor-col-type",
-            text: it.compressed_bytes > 0 ? formatBytes(it.compressed_bytes) : (it.est_bytes > 0 ? "~" + formatBytes(it.est_bytes) : "-"),
-            "data-truncate-ok": "true",
-            title: it.compressed_bytes > 0 ? formatBytes(it.compressed_bytes) : (it.est_bytes > 0 ? "Estimated " + formatBytes(it.est_bytes) : "-")
-          }),
-          window.FOSS.dom.el("td", {
-            className: "compressor-col-saved",
-            "data-truncate-ok": "true",
-            title: it.status === "Done" ? "-" + it.saved_pct + "%" : "Estimated savings"
-          }, [savingsBadge]),
-          window.FOSS.dom.el("td", { className: "compressor-col-action" }, [removeBtn])
+          window.FOSS.dom.el("td", { className: "text-xs font-mono text-muted", text: outPreview }),
+          window.FOSS.dom.el("td", {}, [savingsBadge]),
+          window.FOSS.dom.el("td", {}, [removeBtn])
         ]);
       });
 
-      var table = window.FOSS.dom.el("table", {
-        className: "table w-full compressor-table-fixed"
-      }, [
+      var table = window.FOSS.dom.el("table", { className: "data-table" }, [
         window.FOSS.dom.el("thead", {}, [
           window.FOSS.dom.el("tr", {}, [
-            window.FOSS.dom.el("th", { className: "compressor-col-file", text: "File", "data-truncate-ok": "true", title: "File" }),
-            window.FOSS.dom.el("th", { className: "compressor-col-type", text: "Type", "data-truncate-ok": "true", title: "Type" }),
-            window.FOSS.dom.el("th", { className: "compressor-col-orig", text: "Orig", "data-truncate-ok": "true", title: "Original" }),
-            window.FOSS.dom.el("th", { className: "compressor-col-comp", text: "Comp", "data-truncate-ok": "true", title: "Compressed" }),
-            window.FOSS.dom.el("th", { className: "compressor-col-saved", text: "Saved", "data-truncate-ok": "true", title: "Savings" }),
-            window.FOSS.dom.el("th", { className: "compressor-col-action", text: "", "data-truncate-ok": "true", title: "Actions" })
+            window.FOSS.dom.el("th", { text: "File" }),
+            window.FOSS.dom.el("th", { text: "Type" }),
+            window.FOSS.dom.el("th", { text: "Orig" }),
+            window.FOSS.dom.el("th", { text: "Comp" }),
+            window.FOSS.dom.el("th", { text: "Output Name" }),
+            window.FOSS.dom.el("th", { text: "Saved" }),
+            window.FOSS.dom.el("th", { text: "" })
           ])
         ]),
         window.FOSS.dom.el("tbody", {}, rows)
@@ -485,12 +519,14 @@ window.FOSS = window.FOSS || {};
       var jQuality = parseInt(jpegQualityInput.value, 10) || undefined;
       var aBitrate = audioBitrateInput.value !== "auto" ? audioBitrateInput.value : undefined;
       var outDir = outputDirInput.value.trim();
+      var namingCfg = namingControls.getConfig();
 
       function runBatchWithCustomPath(customPath) {
         window.FOSS.api("compressor_compress_items", {
           items: queueItems.map(function (it) {
             return {
               path: it.path,
+              rel_dir: it.rel_dir || "",
               category: it.category,
               output_path: customPath || undefined
             };
@@ -502,7 +538,8 @@ window.FOSS = window.FOSS || {};
           audio_bitrate: aBitrate,
           max_dimension: maxDim,
           target_size_mb: targetMb,
-          output_dir: outDir || undefined
+          output_dir: outDir || undefined,
+          naming: namingCfg
         }).then(function (res) {
           isCompressing = false;
           if (res && res.results) {
@@ -517,9 +554,8 @@ window.FOSS = window.FOSS || {};
             });
             statusBar.textContent = "Compression complete (" + (res.succeeded || 0) + " succeeded, " + (res.failed || 0) + " failed)";
             if (res.total_original_bytes > 0) {
-              var bannerText = "Total Reduced: " + formatBytes(res.total_original_bytes) + " -> " + formatBytes(res.total_compressed_bytes) +
-                " (Saved " + formatBytes(res.total_saved_bytes) + " / " + res.total_saved_pct + "%)";
-              savingsBanner.textContent = bannerText;
+              savingsBanner.textContent = "Total Reduced: " + formatBytes(res.total_original_bytes) + " -> " +
+                formatBytes(res.total_compressed_bytes) + " (Saved " + formatBytes(res.total_saved_bytes) + " / " + res.total_saved_pct + "%)";
               savingsBanner.classList.remove("hidden");
             }
             if (res.results.length === 1 && res.results[0].output_path) {
@@ -540,9 +576,14 @@ window.FOSS = window.FOSS || {};
         var single = queueItems[0];
         var srcExt = single.name.lastIndexOf(".") !== -1 ? single.name.substring(single.name.lastIndexOf(".")) : "";
         var outExt = (single.output_ext || srcExt).replace(/^\./, "").toLowerCase();
+        var suggestedName = window.FOSS.outputNaming.buildFilename(
+          single.path,
+          outExt || "bin",
+          Object.assign({}, namingCfg, { index: 0 })
+        );
         window.FOSS.api("select_save_path", {
           title: "Save Compressed File",
-          default_name: "compressed",
+          default_name: suggestedName,
           file_types: outExt ? [{ name: outExt.toUpperCase() + " file (*." + outExt + ")", extensions: [outExt] }] : []
         }).then(function (res) {
           var chosen = (res && res.path) || "";
@@ -563,36 +604,20 @@ window.FOSS = window.FOSS || {};
       }
     }
 
-    var stageCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3 grow compressor-full-width"
-    }, [
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center justify-between flex-wrap" }, [
-        window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap" }, [
-          addFilesBtn,
-          addFolderBtn
-        ]),
-        window.FOSS.dom.el("div", { className: "row gap-2" }, [clearBtn])
-      ]),
-      tableHost,
-      savingsBanner
+    var stage = window.FOSS.dom.el("div", { className: "tool-output-stage" }, [
+      savingsBanner,
+      tableHost
     ]);
 
-    var stageWrapper = window.FOSS.dom.el("div", {
-      className: "compressor-stage-pane grow compressor-full-width"
-    }, [stageCard]);
-
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable compressor-workbench"
-    }, [
-      sidebar,
-      window.FOSS.components.splitDivider({ vertical: true }),
-      stageWrapper
+    var workbench = window.FOSS.dom.el("div", { className: "workbench-panel tool-stack-workbench" }, [
+      setupPanel,
+      errorBanner,
+      resultHost,
+      stage
     ]);
 
-    panel.appendChild(statusBar);
-    panel.appendChild(errorBanner);
-    panel.appendChild(resultHost);
-    panel.appendChild(split);
+    panel.appendChild(workbench);
+    window.FOSS.dropzone.attach(panel, addPathsToQueue);
 
     updateRatioEstimate();
     renderQueueTable();
@@ -628,7 +653,7 @@ window.FOSS = window.FOSS || {};
     tabs: [
       { id: "main", label: "File Compressor", aliases: ["single"], render: renderCompressor }
     ],
-    onFiles: function (paths, ctx) {
+    onFiles: function (paths) {
       if (!paths || !paths.length) return;
       pendingPaths = paths.slice();
       window.FOSS.router.open("compressor", "main");

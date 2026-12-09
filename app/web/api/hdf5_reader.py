@@ -377,15 +377,13 @@ def _window_rows(window: Any, desc: dict[str, Any], hf: Any, col_names: list[str
     arr = np.asarray(window)
     rows: list[list[Any]] = []
     if col_names is not None:
-        for record in arr:
-            rows.append([cell(record[name]) for name in col_names])
+        for row in arr:
+            rows.append([cell(row[name]) for name in col_names])
         return rows
     if arr.ndim == 0:
         return [[cell(arr[()])]]
     if arr.ndim == 1:
-        for item in arr:
-            rows.append([cell(item)])
-        return rows
+        return [[cell(item)] for item in arr]
     for row in arr:
         rows.append([cell(item) for item in row])
     return rows
@@ -465,6 +463,112 @@ def preview_hdf5_dataset(
             empty=False,
         )
         return result
+
+
+def _read_1d_axis_values(
+    ds: Any,
+    ndim: int,
+    leading: tuple[int, ...],
+    axis: str,
+    idx: int,
+    total_rows: int,
+    total_cols: int,
+    max_points: int = 2000,
+) -> list[float]:
+    """Read numeric float values along a single row or column of an HDF5 dataset."""
+    if ndim == 0:
+        arr = np.asarray([ds[()]], dtype=np.float64)
+    elif ndim == 1:
+        end_n = min(total_rows, max_points)
+        arr = np.asarray(ds[:end_n], dtype=np.float64).reshape(-1)
+    else:
+        if axis == "row":
+            r_idx = _clamp(idx, 0, max(total_rows - 1, 0))
+            c_end = min(total_cols, max_points)
+            sel = leading + (r_idx, slice(0, c_end))
+            arr = np.asarray(ds[sel], dtype=np.float64).reshape(-1)
+        else:
+            c_idx = _clamp(idx, 0, max(total_cols - 1, 0))
+            r_end = min(total_rows, max_points)
+            sel = leading + (slice(0, r_end), c_idx)
+            arr = np.asarray(ds[sel], dtype=np.float64).reshape(-1)
+    return [float(v) for v in arr if math.isfinite(float(v))]
+
+
+def plot_hdf5_series(
+    file_path: str,
+    path: str,
+    mode: str = "col",
+    x_index: int = 0,
+    y_index: int = 0,
+    index: list[int] | None = None,
+    max_points: int = 2000,
+) -> dict[str, Any]:
+    """Extract arbitrary row or column numeric series from an HDF5 dataset for plotting."""
+    norm = _norm_path(path)
+    cap = max(10, min(int(max_points), 5000))
+    with _open_file(file_path) as hf:
+        ds = _get_dataset(hf, norm)
+        if ds.shape is None or ds.size == 0:
+            raise Hdf5Error("Dataset is empty.")
+        shape = tuple(int(n) for n in ds.shape)
+        ndim = len(shape)
+        leading: list[int] = []
+        if ndim >= 3:
+            wanted = list(index or [])
+            for axis_i in range(ndim - 2):
+                leading.append(_clamp(wanted[axis_i] if axis_i < len(wanted) else 0, 0, shape[axis_i] - 1))
+        lead_t = tuple(leading)
+
+        if ndim == 0:
+            total_rows, total_cols = 1, 1
+        elif ndim == 1:
+            total_rows, total_cols = shape[0], 1
+        else:
+            total_rows, total_cols = shape[-2], shape[-1]
+
+        mode_clean = str(mode or "col").lower()
+        x_idx = int(x_index or 0)
+        y_idx = int(y_index or 0)
+
+        try:
+            if mode_clean == "col_vs_col" and total_cols >= 1:
+                x_vals = _read_1d_axis_values(ds, ndim, lead_t, "col", x_idx, total_rows, total_cols, cap)
+                y_vals = _read_1d_axis_values(ds, ndim, lead_t, "col", y_idx, total_rows, total_cols, cap)
+                n_pts = min(len(x_vals), len(y_vals))
+                points = [[x_vals[i], y_vals[i]] for i in range(n_pts)]
+                x_label = f"Col {_clamp(x_idx, 0, max(total_cols - 1, 0))}"
+                y_label = f"Col {_clamp(y_idx, 0, max(total_cols - 1, 0))}"
+            elif mode_clean == "row_vs_row" and ndim >= 2:
+                x_vals = _read_1d_axis_values(ds, ndim, lead_t, "row", x_idx, total_rows, total_cols, cap)
+                y_vals = _read_1d_axis_values(ds, ndim, lead_t, "row", y_idx, total_rows, total_cols, cap)
+                n_pts = min(len(x_vals), len(y_vals))
+                points = [[x_vals[i], y_vals[i]] for i in range(n_pts)]
+                x_label = f"Row {_clamp(x_idx, 0, max(total_rows - 1, 0))}"
+                y_label = f"Row {_clamp(y_idx, 0, max(total_rows - 1, 0))}"
+            elif mode_clean == "row" and ndim >= 2:
+                y_vals = _read_1d_axis_values(ds, ndim, lead_t, "row", y_idx, total_rows, total_cols, cap)
+                points = [[float(i), y_vals[i]] for i in range(len(y_vals))]
+                x_label = "Col Index"
+                y_label = f"Row {_clamp(y_idx, 0, max(total_rows - 1, 0))}"
+            else:
+                y_vals = _read_1d_axis_values(ds, ndim, lead_t, "col", y_idx, total_rows, total_cols, cap)
+                points = [[float(i), y_vals[i]] for i in range(len(y_vals))]
+                x_label = "Row Index"
+                y_label = f"Col {_clamp(y_idx, 0, max(total_cols - 1, 0))}"
+        except (ValueError, TypeError) as exc:
+            raise Hdf5Error(f"Dataset values cannot be plotted numerically: {exc}") from exc
+
+        return {
+            "path": norm,
+            "mode": mode_clean,
+            "x_label": x_label,
+            "y_label": y_label,
+            "total_rows": total_rows,
+            "total_cols": total_cols,
+            "points": points,
+            "count": len(points),
+        }
 
 
 def search_hdf5(file_path: str, query: str, limit: int = 200) -> dict[str, Any]:

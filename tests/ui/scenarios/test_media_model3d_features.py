@@ -20,6 +20,7 @@ def test_media_empty_state_and_action_cards(page: Page, api: Any) -> None:
     expect(page.locator("[data-testid='media-gif-btn']")).to_be_visible()
     expect(page.locator("[data-testid='media-empty-state']")).to_be_hidden()
     expect(page.locator("[data-testid='media-file-badge']")).to_have_text("clip.mp4")
+    assert page.locator("[data-testid='media-file-badge']").inner_text() == "clip.mp4"
     api._dialog_answers.clear()
     assert page.locator("#view-root > *").count() > 0
 
@@ -51,28 +52,74 @@ def test_media_defaults_button_and_values(page: Page, api: Any) -> None:
     page.evaluate("window.FOSS.toolDefaults.save('media', {audio_format: 'mp3', bitrate: '192k', fast_copy: true})")
 
 
-def test_model3d_divider_resizes_right_pane(page: Page, api: Any) -> None:
-    # Dragging the divider changes --split-right and the sidebar width, within the 18rem minimum.
-    page.evaluate("window.FOSS.router.open('model3d', 'inspector')")
-    workbench = page.locator("[data-testid='model3d-workbench']")
-    sidebar = page.locator("[data-testid='model3d-sidebar']")
-    divider = workbench.locator(".split-divider")
-    expect(divider).to_be_visible()
-    before = sidebar.bounding_box()["width"]
-    box = divider.bounding_box()
-    start_x = box["x"] + box["width"] / 2
-    start_y = box["y"] + box["height"] / 2
-    page.mouse.move(start_x, start_y)
-    page.mouse.down()
-    page.mouse.move(start_x - 80, start_y, steps=5)
-    page.mouse.up()
-    after = sidebar.bounding_box()["width"]
-    assert after > before + 40
-    split_right = page.evaluate(
-        "document.querySelector(\"[data-testid='model3d-workbench']\").style.getPropertyValue('--split-right')"
-    )
-    assert split_right.endswith("rem")
-    assert after >= 18 * 16 - 1
+def test_model3d_top_setup_and_zero_windowed_overlap(page: Page, api: Any) -> None:
+    # Top setup sits above viewport and windowed sizes (800x600 & 1024x768) show zero overlap.
+    orig_vp = page.viewport_size
+    try:
+        for width, height in ((800, 600), (1024, 768)):
+            page.set_viewport_size({"width": width, "height": height})
+            page.evaluate("window.FOSS.router.open('model3d', 'inspector')")
+            page.wait_for_timeout(150)
+
+            setup_panel = page.locator("[data-testid='model3d-setup-panel']")
+            viewport_wrap = page.locator("[data-testid='model3d-viewport-container']")
+            toolbar = page.locator("[data-testid='model3d-viewport-toolbar']")
+            canvas_el = page.locator("[data-testid='model3d-canvas']")
+            footer = page.locator("[data-testid='model3d-viewport-footer']")
+
+            expect(setup_panel).to_be_visible()
+            expect(viewport_wrap).to_be_visible()
+            expect(toolbar).to_be_visible()
+            expect(footer).to_be_visible()
+
+            setup_box = setup_panel.bounding_box()
+            vp_box = viewport_wrap.bounding_box()
+            tb_box = toolbar.bounding_box()
+            cv_box = canvas_el.bounding_box()
+            ft_box = footer.bounding_box()
+            assert setup_box and vp_box and tb_box and cv_box and ft_box
+            assert setup_box["y"] + setup_box["height"] <= vp_box["y"] + 4
+            assert tb_box["y"] + tb_box["height"] <= cv_box["y"] + 2
+            assert cv_box["y"] + cv_box["height"] <= ft_box["y"] + 2
+
+            overlaps = page.evaluate(
+                """() => {
+                  const btns = Array.from(document.querySelectorAll("[data-testid='model3d-viewport-toolbar'] button, [data-testid='model3d-viewport-toolbar'] select, [data-testid='model3d-viewport-toolbar'] label"));
+                  const rects = btns.map(el => ({ el: el.textContent.trim(), r: el.getBoundingClientRect() })).filter(x => x.r.width > 0 && x.r.height > 0);
+                  const bad = [];
+                  for (let i = 0; i < rects.length; i++) {
+                    for (let j = i + 1; j < rects.length; j++) {
+                      const a = rects[i].r, b = rects[j].r;
+                      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
+                          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2) {
+                        bad.push([rects[i].el, rects[j].el]);
+                      }
+                    }
+                  }
+                  return bad;
+                }"""
+            )
+            assert overlaps == [], f"Toolbar overlaps at {width}x{height}: {overlaps}"
+
+            # Verify output stage and viewport footer are reachable by scrolling at compact heights
+            scroll_info = page.evaluate(
+                """() => {
+                  const st = document.querySelector('.tool-stack-workbench');
+                  if (!st) return { ok: false };
+                  st.scrollTop = st.scrollHeight;
+                  const ft = document.querySelector("[data-testid='model3d-viewport-footer']");
+                  const ftRect = ft ? ft.getBoundingClientRect() : null;
+                  return {
+                    ok: Boolean(ftRect && ftRect.bottom <= window.innerHeight + 4),
+                    footerBottom: ftRect ? Math.round(ftRect.bottom) : -1,
+                    winH: window.innerHeight
+                  };
+                }"""
+            )
+            assert scroll_info["ok"], f"Viewport footer cut off or unscrollable at {width}x{height}: {scroll_info}"
+    finally:
+        if orig_vp:
+            page.set_viewport_size(orig_vp)
 
 
 def test_model3d_defaults_apply_render_mode_and_unit(page: Page, api: Any) -> None:
@@ -118,8 +165,11 @@ def test_playlist_json_export_follows_path_extension(page: Page, api: Any, tmp_p
 def test_playlist_fetch_failure_shows_reason_toast(page: Page, api: Any) -> None:
     # A rejected URL surfaces its reason in an error toast and the banner.
     page.evaluate("window.FOSS.router.open('playlist', 'import')")
+    details = page.locator("[data-testid='playlist-online-sync-details']")
+    if details.count() > 0 and details.get_attribute("open") is None:
+        page.click("[data-testid='playlist-online-sync-summary']")
     page.fill("[data-testid='playlist-url-input']", "https://example.com/not-a-playlist")
     page.click("[data-testid='playlist-fetch-btn']")
     expect(page.locator("[data-testid='toast-item']").first).to_contain_text("not recognized")
     expect(page.locator("[data-testid='playlist-error-banner']")).to_be_visible()
-    assert page.locator("#view-root > *").count() > 0
+    assert page.locator("[data-testid='playlist-error-banner']").is_visible()

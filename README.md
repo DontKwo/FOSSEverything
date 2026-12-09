@@ -42,9 +42,9 @@ FOSSEverything runs completely locally on Windows, macOS, and Linux with zero cl
 
 ## Key Features
 
-- **Document & PDF Studio**: Merge, split, compress, encrypt, watermark, redact, and run offline OCR on PDFs.
-- **Media, Image & 3D Tools**: Batch convert formats, remove image backgrounds locally, extract palettes, and slice STL/OBJ/STEP models.
-- **Data, Security & Archives**: Format JSON/YAML/TOML/CSV/SQL, inspect local network sockets, strip EXIF/ID3 metadata, and verify archives offline.
+- **Document & PDF Studio**: Merge, split, duplicate groups, compress, encrypt, watermark, redact, and run offline OCR on PDFs.
+- **Media, Image & 3D Tools**: Universal 1-to-N batch convert and compress with custom naming schemes, vectorize images into SVG/AI/EPS/PDF/DXF, remove image backgrounds locally, extract palettes, and view/slice STL/OBJ/STEP/IGES CAD models with built-in OpenCASCADE & YouTube (`yt-dlp`) support.
+- **Data, Privacy & Security**: Format JSON/YAML/TOML/CSV/SQL, inspect/edit EXIF/ID3 and Adobe XMP/XML sidecar metadata, send GDPR/CCPA data broker opt-out removal requests, inspect local network sockets, verify archives offline, and update existing installs cleanly from Settings.
 
 ---
 

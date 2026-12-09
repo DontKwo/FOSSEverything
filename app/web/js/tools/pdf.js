@@ -173,13 +173,14 @@ window.FOSS = window.FOSS || {};
                   addSourcePdfs(pList);
                 }
               })
-              .catch(function () { return undefined; });
+              .catch(function (selErr) { return selErr; });
           }
         }, [
           window.FOSS.icons.el("plus", 14),
           window.FOSS.dom.el("span", { text: "Add PDFs" })
         ]),
         window.FOSS.dom.el("button", {
+          title: "Select All",
           className: "btn btn-ghost btn-sm",
           "data-testid": "pdf-select-all-btn",
           onclick: function () {
@@ -190,6 +191,7 @@ window.FOSS = window.FOSS || {};
           }
         }, [window.FOSS.dom.el("span", { text: "Select All" })]),
         window.FOSS.dom.el("button", {
+          title: "Deselect",
           className: "btn btn-ghost btn-sm",
           "data-testid": "pdf-deselect-btn",
           onclick: function () {
@@ -460,6 +462,45 @@ window.FOSS = window.FOSS || {};
       renderWorkspace();
     }
 
+    function nextCopyGroupName(baseName) {
+      var existingNames = {};
+      workspaceItems.forEach(function (it) {
+        if (it.kind === "group" && it.name) existingNames[it.name] = true;
+      });
+      var cleanBase = String(baseName || "Group").replace(/\s*\(Copy(?:\s+\d+)?\)\s*$/, "").trim() || "Group";
+      var candidate = cleanBase + " (Copy)";
+      var n = 2;
+      while (existingNames[candidate]) {
+        candidate = cleanBase + " (Copy " + n + ")";
+        n += 1;
+      }
+      return candidate;
+    }
+
+    function duplicateGroup(group) {
+      pushUndo();
+      var clonedPages = (group.pages || []).map(function (p) {
+        return Object.assign({}, p, { id: "pg_" + (idCounter++) });
+      });
+      var clonedGroup = {
+        kind: "group",
+        id: "grp_" + (idCounter++),
+        name: nextCopyGroupName(group.name),
+        collapsed: Boolean(group.collapsed),
+        pages: clonedPages
+      };
+      var idx = workspaceItems.indexOf(group);
+      if (idx >= 0) {
+        workspaceItems.splice(idx + 1, 0, clonedGroup);
+      } else {
+        workspaceItems.push(clonedGroup);
+      }
+      renderWorkspace();
+      if (window.FOSS.dialogs && window.FOSS.dialogs.toast) {
+        window.FOSS.dialogs.toast("Group duplicated.");
+      }
+    }
+
     function dropEdge(e, el, axis) {
       var rect = el.getBoundingClientRect();
       if (axis === "y") return e.clientY > rect.top + rect.height / 2 ? "after" : "before";
@@ -534,19 +575,7 @@ window.FOSS = window.FOSS || {};
         }, [
           window.FOSS.icons.el("file-text", 40),
           window.FOSS.dom.el("p", { className: "text-base font-semibold", text: "No PDF files loaded" }),
-          window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Click 'Add PDFs' or drop PDF files here to combine and organize." }),
-          window.FOSS.dom.el("button", {
-            className: "btn btn-secondary btn-sm",
-            type: "button",
-            "data-testid": "pdf-try-sample-btn",
-            text: "Try Sample File",
-            onclick: function (e) {
-              if (e && e.stopPropagation) e.stopPropagation();
-              window.FOSS.api("get_sample_file", { studio: "pdf" }).then(function (res) {
-                if (res && res.path) addSourcePdfs([res.path]);
-              });
-            }
-          })
+          window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Click 'Add PDFs' or drop PDF files here to combine and organize." })
         ]);
         workspaceArea.appendChild(empty);
         return;
@@ -601,9 +630,7 @@ window.FOSS = window.FOSS || {};
         try {
           var data = JSON.parse(e.dataTransfer.getData("application/json"));
           handleDropOntoGroup(data, group, edge);
-        } catch (err) {
-          return;
-        }
+        } catch (dropErr) { return; }
       };
 
       var header = window.FOSS.dom.el("div", { className: "pdf-group-header" });
@@ -692,6 +719,15 @@ window.FOSS = window.FOSS || {};
           }
         }, [window.FOSS.icons.el("rotate-cw", 12)]),
         window.FOSS.dom.el("button", {
+          className: "btn btn-ghost btn-sm btn-icon",
+          "data-testid": "pdf-group-dup-" + groupIndex,
+          "aria-label": "Duplicate group",
+          title: "Duplicate entire group",
+          onclick: function () {
+            duplicateGroup(group);
+          }
+        }, [window.FOSS.icons.el("copy", 12)]),
+        window.FOSS.dom.el("button", {
           className: "btn btn-ghost btn-sm",
           "data-testid": "pdf-group-ungroup-" + groupIndex,
           title: "Ungroup into Pages",
@@ -759,10 +795,11 @@ window.FOSS = window.FOSS || {};
           dpi: parseInt(pdfDefault("output_dpi", 150), 10) || 150
         }).then(function (res) {
           if (res && res.data_url) img.src = res.data_url;
-        }).catch(function () { return undefined; });
+        }).catch(function (renderErr) { return renderErr; });
       }
 
       var rotateBtn = window.FOSS.dom.el("button", {
+        title: "Rotate ",
         className: "btn btn-secondary",
         "data-testid": "pdf-viewer-rotate-btn",
         onclick: function () {
@@ -774,6 +811,7 @@ window.FOSS = window.FOSS || {};
       }, [window.FOSS.icons.el("rotate-cw", 14), window.FOSS.dom.el("span", { text: "Rotate " + rotationStep() + " deg" })]);
 
       var duplicateBtn = window.FOSS.dom.el("button", {
+        title: "Duplicate Page",
         className: "btn btn-secondary",
         "data-testid": "pdf-viewer-duplicate-btn",
         onclick: function () {
@@ -791,6 +829,7 @@ window.FOSS = window.FOSS || {};
       }, [window.FOSS.icons.el("copy", 14), window.FOSS.dom.el("span", { text: "Duplicate Page" })]);
 
       var deleteBtn = window.FOSS.dom.el("button", {
+        title: "Delete Page",
         className: "btn btn-danger",
         "data-testid": "pdf-viewer-delete-btn",
         onclick: function () {
@@ -808,6 +847,7 @@ window.FOSS = window.FOSS || {};
       }, [window.FOSS.icons.el("trash", 14), window.FOSS.dom.el("span", { text: "Delete Page" })]);
 
       var closeBtn = window.FOSS.dom.el("button", {
+        title: "Close",
         className: "btn btn-ghost",
         onclick: cleanup
       }, [window.FOSS.dom.el("span", { text: "Close" })]);
@@ -880,9 +920,7 @@ window.FOSS = window.FOSS || {};
         try {
           var data = JSON.parse(e.dataTransfer.getData("application/json"));
           handleDropOntoPage(data, page, parentGroup, edge);
-        } catch (err) {
-          return;
-        }
+        } catch (dropErr) { return; }
       };
 
       var header = window.FOSS.dom.el("div", { className: "pdf-page-header" });
@@ -922,6 +960,7 @@ window.FOSS = window.FOSS || {};
 
       var label = window.FOSS.dom.el("div", {
         className: "col center p-2 pdf-page-thumb-box text-xs text-muted truncate text-center",
+        "data-truncate-ok": "true",
         title: page.sourceName + " (p." + page.pageNum + ")",
         text: page.sourceName + " p." + page.pageNum + (page.rotation ? " (" + page.rotation + " deg)" : "")
       });
@@ -1217,21 +1256,6 @@ window.FOSS = window.FOSS || {};
       onChange: openSplitPdf
     });
 
-    var splitTrySampleBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      type: "button",
-      "data-testid": "pdf-split-try-sample-btn",
-      text: "Try Sample File",
-      onclick: function () {
-        window.FOSS.api("get_sample_file", { studio: "pdf" }).then(function (res) {
-          if (res && res.path) {
-            picker.setPath(res.path);
-            openSplitPdf(res.path);
-          }
-        });
-      }
-    });
-
     var statusMsg = window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Select a PDF to split." });
     var stripContainer = window.FOSS.dom.el("div", { className: "pdf-strip", hidden: true });
 
@@ -1249,7 +1273,7 @@ window.FOSS = window.FOSS || {};
             });
             stripContainer.appendChild(thumb);
           });
-        }).catch(function () { return undefined; });
+        }).catch(function (renderErr) { return renderErr; });
     }
 
     var modeSegmented = window.FOSS.components.segmented({
@@ -1368,7 +1392,6 @@ window.FOSS = window.FOSS || {};
     ]);
 
     panel.appendChild(picker.el);
-    panel.appendChild(splitTrySampleBtn);
     panel.appendChild(statusMsg);
     panel.appendChild(stripContainer);
     panel.appendChild(modeSegmented.el);

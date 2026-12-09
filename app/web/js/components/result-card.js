@@ -44,6 +44,7 @@ window.FOSS.components = window.FOSS.components || {};
       children.push(pathRow);
 
       var openFileBtn = window.FOSS.dom.el("button", {
+        title: "Open File",
         className: "btn btn-secondary btn-sm",
         "data-testid": testid + "-open-file",
         type: "button",
@@ -56,6 +57,7 @@ window.FOSS.components = window.FOSS.components || {};
       ]);
 
       var showFolderBtn = window.FOSS.dom.el("button", {
+        title: "Show in Folder",
         className: "btn btn-secondary btn-sm",
         "data-testid": testid + "-show-folder",
         type: "button",

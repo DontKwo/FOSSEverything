@@ -57,13 +57,13 @@ class TestSidebarCustomization(unittest.TestCase):
         # Verify canonical 21 apps and 5 categories are complete and populated.
         expected_ids = {
             "pdf", "ocr", "markdown", "resume",
-            "images", "collage", "palette", "model3d",
+            "images", "collage", "palette", "model3d", "svg_converter",
             "media", "playlist",
-            "converter", "compressor", "archive", "renamer", "metadata", "qr", "network_monitor", "sherlock",
+            "converter", "compressor", "archive", "renamer", "metadata", "qr", "network_monitor", "sherlock", "data_brokers",
             "unit_converter", "data", "text_tools", "encoding",
         }
         actual_ids = {app.id for app in HOME_APPS}
-        self.assertEqual(len(HOME_APPS), 22)
+        self.assertEqual(len(HOME_APPS), 24)
         self.assertEqual(actual_ids, expected_ids)
 
         self.assertEqual(

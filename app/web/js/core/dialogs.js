@@ -49,6 +49,7 @@ window.FOSS = window.FOSS || {};
       var msgEl = window.FOSS.dom.el("p", { className: "desc", text: message });
 
       var okBtn = window.FOSS.dom.el("button", {
+        title: buttonText,
         className: "btn btn-primary",
         text: buttonText,
         "data-testid": "modal-alert-btn",
@@ -118,6 +119,7 @@ window.FOSS = window.FOSS || {};
       var msgEl = window.FOSS.dom.el("p", { className: "desc", text: message });
 
       var confirmBtn = window.FOSS.dom.el("button", {
+        title: confirmText,
         className: "btn " + (danger ? "btn-danger" : "btn-primary"),
         text: confirmText,
         "data-testid": "modal-confirm-btn",
@@ -128,6 +130,7 @@ window.FOSS = window.FOSS || {};
       });
 
       var cancelBtn = window.FOSS.dom.el("button", {
+        title: cancelText,
         className: "btn btn-secondary",
         text: cancelText,
         "data-testid": "modal-cancel-btn",
@@ -218,6 +221,7 @@ window.FOSS = window.FOSS || {};
       });
 
       var confirmBtn = window.FOSS.dom.el("button", {
+        title: confirmText,
         className: "btn btn-primary",
         text: confirmText,
         "data-testid": "modal-prompt-confirm-btn",
@@ -228,6 +232,7 @@ window.FOSS = window.FOSS || {};
       });
 
       var cancelBtn = window.FOSS.dom.el("button", {
+        title: cancelText,
         className: "btn btn-secondary",
         text: cancelText,
         "data-testid": "modal-prompt-cancel-btn",
@@ -290,9 +295,24 @@ window.FOSS = window.FOSS || {};
       var titleEl = window.FOSS.dom.el("h3", { className: "card-title", text: opts.title || "" });
       var bodyEl = window.FOSS.dom.el("div", { className: "modal-body stack" }, [opts.content]);
 
+      var actionBtns = [];
+      if (!opts.hideCancel) {
+        var cancelBtn = window.FOSS.dom.el("button", {
+          className: "btn btn-secondary",
+          text: cancelText,
+          title: cancelText,
+          "data-testid": testid + "-cancel",
+          onClick: function () {
+            cleanup();
+            resolve(false);
+          }
+        });
+        actionBtns.push(cancelBtn);
+      }
       var confirmBtn = window.FOSS.dom.el("button", {
         className: "btn btn-primary",
         text: confirmText,
+        title: confirmText,
         "data-testid": testid + "-confirm",
         onClick: function () {
           if (opts.onConfirm) opts.onConfirm();
@@ -300,17 +320,9 @@ window.FOSS = window.FOSS || {};
           resolve(true);
         }
       });
-      var cancelBtn = window.FOSS.dom.el("button", {
-        className: "btn btn-secondary",
-        text: cancelText,
-        "data-testid": testid + "-cancel",
-        onClick: function () {
-          cleanup();
-          resolve(false);
-        }
-      });
+      actionBtns.push(confirmBtn);
 
-      var actionsEl = window.FOSS.dom.el("div", { className: "row end" }, [cancelBtn, confirmBtn]);
+      var actionsEl = window.FOSS.dom.el("div", { className: "row end" }, actionBtns);
       var modalEl = window.FOSS.dom.el("div", {
         className: "modal",
         role: "dialog",

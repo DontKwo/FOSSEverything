@@ -26,6 +26,8 @@ window.FOSS = window.FOSS || {};
     { id: "encoding", name: "Encoding / Decoding", category: "Data & Text", description: "Encode and decode text and files between Base64, URL, HTML entities, hex, and binary.", artwork_url: ASSET_ROOT + "/encoding.png" },
     { id: "network_monitor", name: "Network Monitor", category: "Security & Network", description: "Watch live outbound connections by process, flag unknown destinations, and query history.", artwork_url: ASSET_ROOT + "/network_monitor.svg" },
     { id: "sherlock", name: "Sherlock Username Search", category: "Security & Network", description: "Check username availability across public websites (online utility).", artwork_url: ASSET_ROOT + "/sherlock.png" },
+    { id: "data_brokers", name: "Data Broker Remover", category: "Security & Network", description: "Local-first legal deletion & opt-out generator for 600+ data brokers.", artwork_url: ASSET_ROOT + "/data_brokers.svg" },
+    { id: "svg_converter", name: "SVG Vectorizer", category: "Visuals", description: "Convert raster images and PDFs into clean multi-color SVG, AI, EPS, PDF, and DXF vectors.", artwork_url: ASSET_ROOT + "/svg_converter.svg" },
     { id: "archive", name: "Archive Studio", category: "Files & Storage", description: "Create, list, and extract ZIP, TAR, and TAR.GZ archives offline.", artwork_url: ASSET_ROOT + "/archive.svg" },
     { id: "media", name: "Audio & Video", category: "Media", description: "Trim clips, extract MP3 audio, generate optional local Whisper subtitles, adjust speed, reverse, and create GIFs.", artwork_url: ASSET_ROOT + "/media.png" },
   ];
@@ -99,6 +101,7 @@ window.FOSS = window.FOSS || {};
     var filterRow = window.FOSS.dom.el('div', { className: 'row gap-2 flex-wrap mb-3' });
     categories.forEach(function (cat) {
       var chip = window.FOSS.dom.el('button', {
+        title: cat,
         className: 'chip ' + (selectedCategory === cat ? 'active' : ''),
         text: cat,
         "aria-pressed": selectedCategory === cat ? "true" : "false",
@@ -255,16 +258,10 @@ window.FOSS = window.FOSS || {};
         if (extIndex < candidateExts.length) {
           imgEl.src = candidateExts[extIndex];
         } else {
-          var colors = window.FOSS.theme.FALLBACK_CARD;
-          var fallbackSvg = window.FOSS.dom.svg("svg", { viewBox: "0 0 320 135", width: "100%", height: "100%" });
-          var defs = window.FOSS.dom.svg("defs", {}, fallbackSvg);
-          var grad = window.FOSS.dom.svg("linearGradient", { id: "fallback_" + app.id, x1: "0%", y1: "0%", x2: "100%", y2: "100%" }, defs);
-          window.FOSS.dom.svg("stop", { offset: "0%", "stop-color": colors.start }, grad);
-          window.FOSS.dom.svg("stop", { offset: "100%", "stop-color": colors.end }, grad);
-          window.FOSS.dom.svg("rect", { width: "100%", height: "100%", fill: "url(#fallback_" + app.id + ")" }, fallbackSvg);
-          var label = window.FOSS.dom.svg("text", { x: "50%", y: "54%", "font-family": "sans-serif", "font-size": "13", "font-weight": "700", fill: colors.text, "text-anchor": "middle", "letter-spacing": "1" }, fallbackSvg);
-          label.textContent = app.name.toUpperCase();
-          imgBox.replaceChildren(fallbackSvg);
+          imgBox.replaceChildren(window.FOSS.dom.el("div", {
+            className: "tile-img-fallback",
+            text: app.name.toUpperCase()
+          }));
         }
       };
       imgBox.appendChild(imgEl);
@@ -321,6 +318,7 @@ window.FOSS = window.FOSS || {};
       var listEl = window.FOSS.dom.el("div", { className: "file-list" });
       files.slice(0, 5).forEach(function (f) {
         var openBtn = window.FOSS.dom.el("button", {
+          title: "Open",
           className: "btn btn-sm btn-secondary",
           text: "Open",
           "data-testid": "recent-open-btn",

@@ -10,13 +10,13 @@ window.FOSS.components = window.FOSS.components || {};
     var message = opts.message || "";
     var onCancel = opts.onCancel;
 
-    var progressFill = window.FOSS.dom.el("div", {
+    var progressBar = window.FOSS.dom.el("div", {
       className: "progress-bar",
       "data-testid": testid + "-bar"
     });
-    progressFill.style.setProperty("--progress-pct", percent + "%");
+    progressBar.style.setProperty("--progress-pct", percent + "%");
 
-    var track = window.FOSS.dom.el("div", { className: "progress-track" }, [progressFill]);
+    var track = window.FOSS.dom.el("div", { className: "progress-track" }, [progressBar]);
 
     var msgEl = window.FOSS.dom.el("span", { text: message });
     var pctEl = window.FOSS.dom.el("span", { text: Math.round(percent) + "%" });
@@ -26,6 +26,7 @@ window.FOSS.components = window.FOSS.components || {};
 
     if (onCancel) {
       var cancelBtn = window.FOSS.dom.el("button", {
+        title: "Cancel",
         className: "btn btn-ghost btn-sm",
         text: "Cancel",
         type: "button",

@@ -12,7 +12,7 @@ window.FOSS = window.FOSS || {};
     psd: { name: "Photoshop Layered (*.psd)", extensions: ["psd"] },
     ora: { name: "OpenRaster Layered (*.ora)", extensions: ["ora"] },
     zip: { name: "Transparent PNG Stack (*.zip)", extensions: ["zip"] },
-    tiff: { name: "Multi-Layer TIFF (*.tiff)", extensions: ["tiff", "tif"] }
+    tiff: { name: "Multi Layer TIFF (*.tiff)", extensions: ["tiff", "tif"] }
   };
 
   window.addEventListener("foss:tool-defaults-changed", function (evt) {
@@ -107,8 +107,8 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Canvas preset size",
       title: "Canvas preset size",
       onChange: function () {
-        var presetKey = presetCanvasSelect.value;
-        if (presetKey === "1080x1080") {
+        var presetChoice = presetCanvasSelect.value;
+        if (presetChoice === "1080x1080") {
           canvasWInput.value = 1080;
           canvasHInput.value = 1080;
         } else if (presetKey === "1920x1080") {
@@ -246,8 +246,8 @@ window.FOSS = window.FOSS || {};
       transparentChk,
       window.FOSS.dom.el("span", { text: "Transparent BG" })
     ]));
-    topBar.appendChild(window.FOSS.dom.el("div", { className: "flex items-center gap-1" }, [
-      window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "BG Color:" }),
+    topBar.appendChild(window.FOSS.dom.el("div", { className: "flex items-center gap-1 flex-nowrap" }, [
+      window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "BG Color:" }),
       bgColorInput,
       pickColorBtn,
       hiddenColorPicker
@@ -354,7 +354,10 @@ window.FOSS = window.FOSS || {};
       className: "collage-preview-display p-4 min-h-48",
       "data-testid": "collage-preview-display"
     });
-    gridPreviewContainer.replaceChildren(window.FOSS.dom.el("div", { className: "text-sm text-center", text: "No collage preview yet. Add images to generate preview." }));
+    gridPreviewContainer.replaceChildren(window.FOSS.dom.el("div", {
+      className: "text-sm text-center",
+      text: "No collage preview yet. Add images to generate preview."
+    }));
 
     stageWrapper.appendChild(freeformCanvas);
     stageWrapper.appendChild(gridPreviewContainer);
@@ -499,10 +502,10 @@ window.FOSS = window.FOSS || {};
       type: "button",
       text: "Center on Canvas",
       onClick: function () {
-        var selectedLayer = getSelectedLayer();
-        if (!selectedLayer) return;
-        selectedLayer.x = Math.round((canvasWidth - selectedLayer.width) / 2);
-        selectedLayer.y = Math.round((canvasHeight - selectedLayer.height) / 2);
+        var activeLayer = getSelectedLayer();
+        if (!activeLayer) return;
+        activeLayer.x = Math.round((canvasWidth - activeLayer.width) / 2);
+        activeLayer.y = Math.round((canvasHeight - activeLayer.height) / 2);
         syncInspectorFromSelected();
         renderCanvas();
       }
@@ -515,13 +518,13 @@ window.FOSS = window.FOSS || {};
       type: "button",
       text: "Fit to Canvas",
       onClick: function () {
-        var selectedLayer = getSelectedLayer();
-        if (!selectedLayer) return;
-        var scale = Math.min(canvasWidth / selectedLayer.width, canvasHeight / selectedLayer.height);
-        selectedLayer.width = Math.round(selectedLayer.width * scale);
-        selectedLayer.height = Math.round(selectedLayer.height * scale);
-        selectedLayer.x = Math.round((canvasWidth - selectedLayer.width) / 2);
-        selectedLayer.y = Math.round((canvasHeight - selectedLayer.height) / 2);
+        var activeLayer = getSelectedLayer();
+        if (!activeLayer) return;
+        var scale = Math.min(canvasWidth / activeLayer.width, canvasHeight / activeLayer.height);
+        activeLayer.width = Math.round(activeLayer.width * scale);
+        activeLayer.height = Math.round(activeLayer.height * scale);
+        activeLayer.x = Math.round((canvasWidth - activeLayer.width) / 2);
+        activeLayer.y = Math.round((canvasHeight - activeLayer.height) / 2);
         syncInspectorFromSelected();
         renderCanvas();
       }
@@ -561,10 +564,10 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Preset layout",
       title: "Preset layout",
       onChange: function () {
-        var presetKey = presetSelect.value;
-        if (presetKey === "2col-side" || presetKey === "2x2-quad" || presetKey === "2x1-wide") colsSelect.value = "2";
-        else if (presetKey === "3col-trip" || presetKey === "3x3-insta") colsSelect.value = "3";
-        else if (presetKey === "1col-story") colsSelect.value = "1";
+        var presetChoice = presetSelect.value;
+        if (presetChoice === "2col-side" || presetChoice === "2x2-quad" || presetChoice === "2x1-wide") colsSelect.value = "2";
+        else if (presetChoice === "3col-trip" || presetChoice === "3x3-insta") colsSelect.value = "3";
+        else if (presetChoice === "1col-story") colsSelect.value = "1";
         updateGridPreview();
       }
     }, [
@@ -659,40 +662,41 @@ window.FOSS = window.FOSS || {};
       onClick: updateGridPreview
     }, [window.FOSS.icons.el("refresh", 14), window.FOSS.dom.el("span", { text: "Generate Collage Preview" })]);
 
-    gridHost.appendChild(window.FOSS.dom.el("div", { className: "row" }, [
-      window.FOSS.dom.el("label", { className: "text-xs text-muted w-16", text: "Preset:" }),
-      presetSelect
-    ]));
-    gridHost.appendChild(window.FOSS.dom.el("div", { className: "row" }, [
-      window.FOSS.dom.el("label", { className: "text-xs text-muted w-16", text: "Columns:" }),
-      colsSelect,
-      window.FOSS.dom.el("label", { className: "text-xs text-muted w-10 ml-2", text: "Fit:" }),
-      fitSelect
-    ]));
-    gridHost.appendChild(window.FOSS.dom.el("div", { className: "row" }, [
-      window.FOSS.dom.el("label", { className: "text-xs text-muted w-16", text: "Padding:" }),
-      paddingInput,
-      window.FOSS.dom.el("label", { className: "text-xs text-muted w-16 ml-2", text: "Radius:" }),
-      cornerRadiusInput
-    ]));
-    gridHost.appendChild(window.FOSS.dom.el("div", { className: "row" }, [
+    gridHost.appendChild(window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center flex-nowrap" }, [
+        window.FOSS.dom.el("label", { className: "text-xs text-muted nowrap", text: "Preset:" }),
+        presetSelect
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center flex-nowrap" }, [
+        window.FOSS.dom.el("label", { className: "text-xs text-muted nowrap", text: "Cols:" }),
+        colsSelect
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center flex-nowrap" }, [
+        window.FOSS.dom.el("label", { className: "text-xs text-muted nowrap", text: "Fit:" }),
+        fitSelect
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center flex-nowrap" }, [
+        window.FOSS.dom.el("label", { className: "text-xs text-muted nowrap", text: "Pad:" }),
+        paddingInput
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center flex-nowrap" }, [
+        window.FOSS.dom.el("label", { className: "text-xs text-muted nowrap", text: "Rad:" }),
+        cornerRadiusInput
+      ]),
+      watermarkInput,
       window.FOSS.dom.el("label", {
         htmlFor: "collage-captions-check-id",
-        className: "flex items-center gap-2 text-xs cursor-pointer"
-      }, [captionsCheck, window.FOSS.dom.el("span", { text: "Add Filenames as Captions" })])
+        className: "flex items-center gap-1 text-xs cursor-pointer"
+      }, [captionsCheck, window.FOSS.dom.el("span", { text: "Add Filenames as Captions" })]),
+      previewBtn
     ]));
-    gridHost.appendChild(window.FOSS.dom.el("div", { className: "row" }, [
-      window.FOSS.dom.el("label", { className: "text-xs text-muted w-16", text: "Watermark:" }),
-      watermarkInput
-    ]));
-    gridHost.appendChild(window.FOSS.dom.el("div", { className: "row mt-1" }, [previewBtn]));
 
     controlsCard.appendChild(inspectorHost);
     controlsCard.appendChild(gridHost);
 
     // Card 3: Export Card
-    var exportCard = window.FOSS.dom.el("div", { className: "card flex-col gap-3" });
-    exportCard.appendChild(window.FOSS.dom.el("h3", { className: "card-title text-base", text: "Export Collage" }));
+    var exportCard = window.FOSS.dom.el("div", { className: "card card-compact flex-col gap-1" });
+    exportCard.appendChild(window.FOSS.dom.el("h3", { className: "card-title text-xs", text: "Export Collage" }));
 
     var exportSegmented = window.FOSS.components.segmented({
       testid: "collage-export-kind",
@@ -760,21 +764,27 @@ window.FOSS = window.FOSS || {};
     sidebarPane.appendChild(controlsCard);
     sidebarPane.appendChild(exportCard);
 
-    // Split Container
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable split-main-first collage-workbench-split",
-      "data-testid": "collage-split"
+    sidebarPane.className = "tool-setup-grid";
+    var setupPanel = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "collage-setup-panel"
     }, [
-      stagePane,
-      window.FOSS.components.splitDivider({ vertical: true, side: "right" }),
-      sidebarPane
+      topBar,
+      sidebarPane,
+      statusBar
     ]);
 
-    panel.appendChild(statusBar);
-    panel.appendChild(errorBanner);
-    panel.appendChild(resultHost);
-    panel.appendChild(topBar);
-    panel.appendChild(split);
+    var workbench = window.FOSS.dom.el("div", {
+      className: "workbench-panel tool-stack-workbench",
+      "data-testid": "collage-split"
+    }, [
+      setupPanel,
+      errorBanner,
+      resultHost,
+      window.FOSS.dom.el("div", { className: "tool-output-stage" }, [stagePane])
+    ]);
+
+    panel.appendChild(workbench);
 
     // Helper Functions
     function setMode(mode) {
@@ -869,7 +879,10 @@ window.FOSS = window.FOSS || {};
     function renderLayerList() {
       layersList.replaceChildren();
       if (!layers.length) {
-        layersList.replaceChildren(window.FOSS.dom.el("div", { className: "text-xs text-muted p-2", text: "No images added. Click Add Images to select photos." }));
+        layersList.replaceChildren(window.FOSS.dom.el("div", {
+          className: "text-xs text-muted p-2",
+          text: "No images added. Click Add Images to select photos."
+        }));
         return;
       }
       // Top layers rendered at top of list (Photoshop style)
@@ -1089,8 +1102,8 @@ window.FOSS = window.FOSS || {};
     }
 
     function syncInspectorFromSelected() {
-      var selectedLayer = getSelectedLayer();
-      if (!selectedLayer) {
+      var activeLayer = getSelectedLayer();
+      if (!activeLayer) {
         inspXInput.value = 0;
         inspYInput.value = 0;
         inspWInput.value = 0;
@@ -1100,24 +1113,24 @@ window.FOSS = window.FOSS || {};
         inspOpacityNumber.value = 100;
         return;
       }
-      inspXInput.value = selectedLayer.x;
-      inspYInput.value = selectedLayer.y;
-      inspWInput.value = selectedLayer.width;
-      inspHInput.value = selectedLayer.height;
-      inspRotInput.value = selectedLayer.rotation_deg;
-      inspOpacityInput.value = Math.round(selectedLayer.opacity * 100);
-      inspOpacityNumber.value = Math.round(selectedLayer.opacity * 100);
+      inspXInput.value = activeLayer.x;
+      inspYInput.value = activeLayer.y;
+      inspWInput.value = activeLayer.width;
+      inspHInput.value = activeLayer.height;
+      inspRotInput.value = activeLayer.rotation_deg;
+      inspOpacityInput.value = Math.round(activeLayer.opacity * 100);
+      inspOpacityNumber.value = Math.round(activeLayer.opacity * 100);
     }
 
     function updateSelectedFromInspector() {
-      var selectedLayer = getSelectedLayer();
-      if (!selectedLayer) return;
-      selectedLayer.x = parseInt(inspXInput.value, 10) || 0;
-      selectedLayer.y = parseInt(inspYInput.value, 10) || 0;
-      selectedLayer.width = Math.max(1, parseInt(inspWInput.value, 10) || 1);
-      selectedLayer.height = Math.max(1, parseInt(inspHInput.value, 10) || 1);
-      selectedLayer.rotation_deg = parseFloat(inspRotInput.value) || 0;
-      selectedLayer.opacity = (parseInt(inspOpacityInput.value, 10) || 0) / 100.0;
+      var activeLayer = getSelectedLayer();
+      if (!activeLayer) return;
+      activeLayer.x = parseInt(inspXInput.value, 10) || 0;
+      activeLayer.y = parseInt(inspYInput.value, 10) || 0;
+      activeLayer.width = Math.max(1, parseInt(inspWInput.value, 10) || 1);
+      activeLayer.height = Math.max(1, parseInt(inspHInput.value, 10) || 1);
+      activeLayer.rotation_deg = parseFloat(inspRotInput.value) || 0;
+      activeLayer.opacity = (parseInt(inspOpacityInput.value, 10) || 0) / 100.0;
       renderCanvas();
     }
 
@@ -1147,11 +1160,11 @@ window.FOSS = window.FOSS || {};
     }
 
     function duplicateSelectedLayer() {
-      var selectedLayer = getSelectedLayer();
-      if (!selectedLayer) return;
-      var dup = JSON.parse(JSON.stringify(selectedLayer));
+      var activeLayer = getSelectedLayer();
+      if (!activeLayer) return;
+      var dup = JSON.parse(JSON.stringify(activeLayer));
       dup.id = "l_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
-      dup.name = selectedLayer.name + " (Copy)";
+      dup.name = activeLayer.name + " (Copy)";
       dup.x += 30;
       dup.y += 30;
       layers.push(dup);
@@ -1162,9 +1175,9 @@ window.FOSS = window.FOSS || {};
     }
 
     function deleteSelectedLayer() {
-      var selectedLayer = getSelectedLayer();
-      if (!selectedLayer) return;
-      var idx = layers.indexOf(selectedLayer);
+      var activeLayer = getSelectedLayer();
+      if (!activeLayer) return;
+      var idx = layers.indexOf(activeLayer);
       if (idx !== -1) {
         layers.splice(idx, 1);
         selectedLayerId = layers.length ? layers[layers.length - 1].id : null;
@@ -1215,22 +1228,22 @@ window.FOSS = window.FOSS || {};
 
       // Draw layers bottom-to-top
       for (var i = 0; i < layers.length; i++) {
-        var drawLayer = layers[i];
-        if (!drawLayer.visible) continue;
-        var bmp = loadedBitmaps[drawLayer.source_path];
+        var currLayer = layers[i];
+        if (!currLayer.visible) continue;
+        var bmp = loadedBitmaps[currLayer.source_path];
         if (!bmp) continue;
 
         ctx2d.save();
-        ctx2d.globalAlpha = Math.max(0, Math.min(1, drawLayer.opacity));
+        ctx2d.globalAlpha = Math.max(0, Math.min(1, currLayer.opacity));
 
         // Translation to center of layer for rotation
-        var cx = drawLayer.x + drawLayer.width / 2;
-        var cy = drawLayer.y + drawLayer.height / 2;
+        var cx = currLayer.x + currLayer.width / 2;
+        var cy = currLayer.y + currLayer.height / 2;
         ctx2d.translate(cx, cy);
-        if (drawLayer.rotation_deg) {
-          ctx2d.rotate((drawLayer.rotation_deg * Math.PI) / 180);
+        if (currLayer.rotation_deg) {
+          ctx2d.rotate((currLayer.rotation_deg * Math.PI) / 180);
         }
-        ctx2d.drawImage(bmp, -drawLayer.width / 2, -drawLayer.height / 2, drawLayer.width, drawLayer.height);
+        ctx2d.drawImage(bmp, -currLayer.width / 2, -currLayer.height / 2, currLayer.width, currLayer.height);
         ctx2d.restore();
       }
 
@@ -1253,14 +1266,17 @@ window.FOSS = window.FOSS || {};
       var hw = layer.width / 2;
       var hh = layer.height / 2;
 
-      ctx2d.strokeStyle = window.FOSS.theme.COLORS.selection;
+      var rootStyle = getComputedStyle(document.documentElement);
+      var accentColor = rootStyle.getPropertyValue("--accent").trim();
+      var paperBg = rootStyle.getPropertyValue("--page-paper-bg").trim();
+      ctx2d.strokeStyle = accentColor;
       ctx2d.lineWidth = 2;
       ctx2d.strokeRect(-hw, -hh, layer.width, layer.height);
 
       // Draw 8 resize handles
       var handleSize = 8;
-      ctx2d.fillStyle = window.FOSS.theme.COLORS.white;
-      ctx2d.strokeStyle = window.FOSS.theme.COLORS.selection;
+      ctx2d.fillStyle = paperBg;
+      ctx2d.strokeStyle = accentColor;
       ctx2d.lineWidth = 1.5;
 
       var pts = [[-hw, -hh], [0, -hh], [hw, -hh], [hw, 0], [hw, hh], [0, hh], [-hw, hh], [-hw, 0]];
@@ -1316,10 +1332,10 @@ window.FOSS = window.FOSS || {};
       // Hit-test layers top-to-bottom
       var hitLayer = null;
       for (var i = layers.length - 1; i >= 0; i--) {
-        var hitCandidate = layers[i];
-        if (!hitCandidate.visible) continue;
-        if (pointInLayer(hitCandidate, mx, my)) {
-          hitLayer = hitCandidate;
+        var checkLayer = layers[i];
+        if (!checkLayer.visible) continue;
+        if (pointInLayer(checkLayer, mx, my)) {
+          hitLayer = checkLayer;
           break;
         }
       }
@@ -1462,7 +1478,10 @@ window.FOSS = window.FOSS || {};
     function updateGridPreview() {
       var imagePaths = layers.map(function (l) { return l.source_path; });
       if (!imagePaths.length) {
-        gridPreviewContainer.replaceChildren(window.FOSS.dom.el("div", { className: "text-sm text-center text-muted", text: "No collage preview yet. Add images to generate preview." }));
+        gridPreviewContainer.replaceChildren(window.FOSS.dom.el("div", {
+          className: "text-sm text-center text-muted",
+          text: "No collage preview yet. Add images to generate preview."
+        }));
         return;
       }
       statusBar.textContent = "Rendering grid preview...";
@@ -1652,7 +1671,7 @@ window.FOSS = window.FOSS || {};
     workbench: true,
     defaults: [
       { key: "transparent_bg", label: "Transparent background by default", type: "toggle", default: false },
-      { key: "bg_color", label: "Default background color", type: "color", default: window.FOSS.theme.COLORS.white },
+      { key: "bg_color", label: "Default background color", type: "color", default: window.FOSS.dom.cssColorHex("--page-paper-bg") },
       { key: "columns", label: "Default grid columns", type: "number", min: 1, max: 5, step: 1, default: 2 },
       { key: "padding", label: "Default cell padding", type: "number", min: 0, max: 60, step: 1, default: 12 },
       { key: "preset", label: "Default grid preset", type: "select", options: [

@@ -1,7 +1,8 @@
 from pathlib import Path
 from typing import Any, Callable
 from playwright.sync_api import Page, expect
-from tests.ui.harness import calc_clear_overlays
+
+from tests.ui.scenarios._helpers import clear_overlays as calc_clear_overlays
 
 
 def scenario_loaded(page: Page, fixtures: dict[str, str], api: Any) -> None:
@@ -42,18 +43,18 @@ def scenario_error(page: Page, fixtures: dict[str, str], api: Any) -> None:
 
 
 def scenario_queue(page: Page, fixtures: dict[str, str], api: Any) -> None:
-    # Add files to batch queue and execute sequential conversion.
+    # Add multiple files via unified Add Files button and execute batch conversion.
     s1 = fixtures.get("sample.png", "sample.png")
     s2 = fixtures.get("sample2.png", "sample2.png")
     api._dialog_answers.append([s1, s2])
     page.evaluate("window.FOSS.router.open('converter', 'queue')")
-    page.click("[data-testid='converter-queue-add-btn']")
+    page.click("[data-testid='converter-choose-file']")
     page.wait_for_timeout(250)
 
     tbl = page.locator("[data-testid='converter-queue-table'] table")
     expect(tbl).to_be_visible()
 
-    page.click("[data-testid='converter-batch-start-btn']")
+    page.click("[data-testid='converter-convert-btn']")
     page.wait_for_timeout(300)
     status = page.locator("[data-testid='converter-queue-status']")
     expect(status).to_contain_text("Batch complete")

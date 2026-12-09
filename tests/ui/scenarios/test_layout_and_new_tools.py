@@ -1,0 +1,119 @@
+"""Playwright UI regression tests for new tools, unified batching, updater UI, and top-setup layout."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from playwright.sync_api import Page, expect
+
+FIXTURES_DIR = Path("tests/ui/_fixtures")
+
+
+def test_svg_converter_top_setup_and_vectorization(page: Page, api: Any) -> None:
+    """SVG Vectorizer places setup above the stage and vectorizes sample PNGs cleanly."""
+    api._dialog_answers.clear()
+    sample = str(FIXTURES_DIR / "sample.png")
+    api._dialog_answers.append([sample])
+
+    page.evaluate("window.FOSS.router.open('svg_converter', 'main')")
+    setup_panel = page.locator("[data-testid='svg_converter-setup-panel']")
+    stage = page.locator("[data-testid='svg_converter-stage']")
+    expect(setup_panel).to_be_visible()
+    expect(stage).to_be_visible()
+
+    setup_box = setup_panel.bounding_box()
+    stage_box = stage.bounding_box()
+    assert setup_box and stage_box
+    assert setup_box["y"] + setup_box["height"] <= stage_box["y"] + 6
+
+    page.click("[data-testid='svg_converter-add-btn']")
+    page.wait_for_timeout(450)
+    expect(page.locator("[data-testid='svg_converter-copy-btn']")).to_be_enabled()
+    assert "<svg" in page.locator("[data-testid='svg_converter-stage']").inner_html().lower()
+
+
+def test_data_brokers_tabs_and_top_setup(page: Page, api: Any) -> None:
+    """Data Broker Remover renders profile, broker database, and letters tabs without errors."""
+    page.evaluate("window.FOSS.router.open('data_brokers', 'profile')")
+    assert page.locator("[data-testid='data_brokers-setup-panel']").is_visible()
+    expect(page.locator("[data-testid='data_brokers-law-summary']")).to_contain_text("Law")
+
+    page.evaluate("window.FOSS.router.open('data_brokers', 'brokers')")
+    assert page.locator("[data-testid='data_brokers-brokers-table']").is_visible()
+
+    page.evaluate("window.FOSS.router.open('data_brokers', 'letters')")
+    assert page.locator("[data-testid='data_brokers-generate-btn']").is_visible()
+
+
+def test_settings_horizontal_nav_and_updater_ui(page: Page, api: Any) -> None:
+    """Settings uses top horizontal tabs and Updates & About validates custom install paths."""
+    page.evaluate("window.FOSS.router.open('settings', 'about')")
+    tabs_nav = page.locator("[data-testid='settings-nav-tabs']")
+    content_panel = page.locator("[data-testid='settings-content-panel']")
+    expect(tabs_nav).to_be_visible()
+    expect(content_panel).to_be_visible()
+
+    t_box = tabs_nav.bounding_box()
+    c_box = content_panel.bounding_box()
+    assert t_box and c_box
+    assert t_box["y"] + t_box["height"] <= c_box["y"] + 6
+
+    expect(page.locator("[data-testid='settings-updater-path']")).to_be_visible()
+    expect(page.locator("[data-testid='settings-updater-validation']")).not_to_have_text("Checking...")
+    page.fill("[data-testid='settings-updater-path']", "nonexistent_foss_install_check")
+    page.wait_for_timeout(150)
+    expect(page.locator("[data-testid='settings-updater-validation']")).to_contain_text("Not detected")
+
+
+def test_converter_and_compressor_hide_output_folder_on_single_file(page: Page, api: Any) -> None:
+    """Single-file workflows hide the batch output folder row until >=2 files are added."""
+    s1 = str(FIXTURES_DIR / "sample.png")
+    s2 = str(FIXTURES_DIR / "sample2.png")
+
+    api._dialog_answers.clear()
+    api._dialog_answers.append([s1])
+    page.evaluate("window.FOSS.router.open('converter', 'single')")
+    page.click("[data-testid='converter-choose-file']")
+    page.wait_for_timeout(200)
+    assert not page.locator("[data-testid='converter-outdir-row']").is_visible()
+
+    api._dialog_answers.append([s2])
+    page.click("[data-testid='converter-choose-file']")
+    page.wait_for_timeout(200)
+    assert page.locator("[data-testid='converter-outdir-row']").is_visible()
+    assert page.locator("[data-testid='converter-naming-scheme']").is_visible()
+
+    api._dialog_answers.clear()
+    api._dialog_answers.append([s1])
+    page.evaluate("window.FOSS.router.open('compressor', 'main')")
+    page.click("[data-testid='compressor-choose-file']")
+    page.wait_for_timeout(200)
+    assert not page.locator("[data-testid='compressor-outdir-row']").is_visible()
+
+    api._dialog_answers.append([s2])
+    page.click("[data-testid='compressor-choose-file']")
+    page.wait_for_timeout(200)
+    assert page.locator("[data-testid='compressor-outdir-row']").is_visible()
+    assert page.locator("[data-testid='compressor-naming-scheme']").is_visible()
+
+
+def test_topbar_minimize_restore_and_stage_proportions(page: Page, api: Any) -> None:
+    """Top bar minimizes without hiding main view, restores cleanly, and keeps setup compact."""
+    page.evaluate("window.FOSS.router.open('converter', 'single')")
+    page.wait_for_timeout(150)
+
+    setup_box = page.locator("[data-testid='converter-setup-panel']").bounding_box()
+    view_box = page.locator("#view-root").bounding_box()
+    assert setup_box and view_box
+    assert setup_box["height"] < view_box["height"] * 0.45
+
+    page.click("[data-testid='topbar-minimize-btn']")
+    page.wait_for_timeout(150)
+    assert not page.locator(".topbar").is_visible()
+    assert page.locator("[data-testid='topbar-restore-btn']").is_visible()
+    minimized_view = page.locator("#view-root").bounding_box()
+    assert minimized_view and minimized_view["height"] > view_box["height"]
+
+    page.click("[data-testid='topbar-restore-btn']")
+    page.wait_for_timeout(150)
+    assert page.locator(".topbar").is_visible()

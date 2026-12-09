@@ -180,7 +180,9 @@ window.FOSS = window.FOSS || {};
         if (!res) return;
         renderPreviewPages(res.pages || [], res.page_count || 1);
       })
-      .catch(function () { return false; });
+      .catch(function (err) {
+        if (window.console && window.console.warn) window.console.warn(err);
+      });
   }
 
   function renderPreviewPages(pages, pageCount) {
@@ -298,22 +300,7 @@ window.FOSS = window.FOSS || {};
               window.FOSS.dialogs.toast("Save failed: " + (err.message || err));
             });
           }
-        }, [window.FOSS.icons.el("save", 12), window.FOSS.dom.el("span", { text: "Save JSON" })]),
-        window.FOSS.dom.el("button", {
-          className: "btn btn-ghost btn-sm",
-          "data-testid": "resume-sample-btn",
-          onclick: function () {
-            window.FOSS.api("resume_sample", {})
-              .then(function (res) {
-                if (res && res.resume) {
-                  masterResume = res.resume;
-                  renderLeftPane();
-                  schedulePreviewUpdate();
-                  window.FOSS.dialogs.toast("Sample resume loaded.");
-                }
-              });
-          }
-        }, [window.FOSS.icons.el("refresh-cw", 12), window.FOSS.dom.el("span", { text: "Load Sample" })])
+        }, [window.FOSS.icons.el("save", 12), window.FOSS.dom.el("span", { text: "Save JSON" })])
       ]),
       window.FOSS.dom.el("div", { className: "row resume-row-gap-2" }, [
         pageBadgeEl = window.FOSS.dom.el("span", {
@@ -365,6 +352,7 @@ window.FOSS = window.FOSS || {};
 
     function modeButton(key, label, testid, mode) {
       var btn = window.FOSS.dom.el("button", {
+        title: "Action",
         className: "btn btn-secondary btn-sm",
         "data-testid": testid,
         "aria-pressed": "false",
@@ -391,6 +379,7 @@ window.FOSS = window.FOSS || {};
       ].concat(modeButtons)),
       window.FOSS.dom.el("div", { className: "row resume-row-gap-2" }, [
         window.FOSS.dom.el("button", {
+          title: "Export...",
           className: "btn btn-primary btn-sm",
           "data-testid": "resume-export-btn",
           onclick: function () { runExport("docx"); }
@@ -883,6 +872,7 @@ window.FOSS = window.FOSS || {};
         });
 
         var addBBtn = window.FOSS.dom.el("button", {
+          title: "Add resume bullet point",
           className: "btn btn-ghost btn-xs resume-self-start",
           onclick: function () {
             entry.bullets.push({ id: "b_" + (idCounter++), text: "", enabled: true });
@@ -929,6 +919,7 @@ window.FOSS = window.FOSS || {};
           })
         }),
         window.FOSS.dom.el("button", {
+          title: "Keyword Match Score: ",
           className: "btn btn-primary",
           "data-testid": "resume-analyze-ats-btn",
           onclick: function () {
@@ -1000,16 +991,19 @@ window.FOSS = window.FOSS || {};
         window.FOSS.components.field({ label: "Date format", control: dateSelect }),
         window.FOSS.dom.el("div", { className: "row resume-row-gap-2" }, [
           window.FOSS.dom.el("button", {
+            title: "Export PDF...",
             className: "btn btn-primary",
             "data-testid": "resume-export-pdf-btn",
             onclick: function () { runExport("pdf"); }
           }, [window.FOSS.icons.el("check", 14), window.FOSS.dom.el("span", { text: "Export PDF..." })]),
           window.FOSS.dom.el("button", {
+            title: "Export DOCX...",
             className: "btn btn-secondary",
             "data-testid": "resume-export-docx-btn",
             onclick: function () { runExport("docx"); }
           }, [window.FOSS.icons.el("file", 14), window.FOSS.dom.el("span", { text: "Export DOCX..." })]),
           window.FOSS.dom.el("button", {
+            title: "Export Text...",
             className: "btn btn-ghost",
             "data-testid": "resume-export-txt-btn",
             onclick: function () { runExport("txt"); }

@@ -49,10 +49,9 @@ dependencies = [
     "openpyxl>=3.1.5",
     "python-docx>=1.2.0",
     "h5py>=3.10",
+    "cadquery-ocp>=7.9.3.1.1",
+    "yt-dlp>=2025.1.15",
 ]
-
-[project.optional-dependencies]
-cad = ["cadquery-ocp>=7.9.3.1.1"]
 
 [project.scripts]
 fosseverything = "main:main"

@@ -101,8 +101,29 @@ window.FOSS = window.FOSS || {};
     }
   }
 
+  function attach(targetEl, onDrop) {
+    if (!targetEl || typeof onDrop !== "function") return;
+    targetEl.addEventListener("dragover", function (e) {
+      if (isFileDrag(e)) e.preventDefault();
+    });
+    targetEl.addEventListener("drop", function (e) {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      resetDrag();
+      var files = e.dataTransfer ? e.dataTransfer.files : [];
+      var paths = [];
+      for (var i = 0; i < files.length; i++) {
+        var p = files[i].path || files[i].name;
+        if (p) paths.push(p);
+      }
+      if (paths.length > 0) onDrop(paths);
+    });
+  }
+
   window.FOSS.dropzone = {
     init: init,
-    reset: resetDrag
+    reset: resetDrag,
+    attach: attach
   };
 })();

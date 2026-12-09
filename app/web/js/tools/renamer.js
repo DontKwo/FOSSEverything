@@ -150,9 +150,9 @@ window.FOSS = window.FOSS || {};
       title: "Load Starter or Saved Recipe",
       style: "width: 10rem;",
       onChange: function () {
-        var recipeId = recipeSelect.value;
-        if (!recipeId) return;
-        applyRecipe(recipeId);
+        var recipeName = recipeSelect.value;
+        if (!recipeName) return;
+        applyRecipe(recipeName);
       }
     }, [
       window.FOSS.dom.el("option", { value: "", text: "Recipes..." })
@@ -269,7 +269,7 @@ window.FOSS = window.FOSS || {};
               renderSteps();
               schedulePreviewUpdate();
             }
-          } catch (err) { return; }
+          } catch (dropErr) { return; }
         };
 
         // Top bar: badge, up, down, enable switch, remove
@@ -298,9 +298,9 @@ window.FOSS = window.FOSS || {};
           type: "button",
           onClick: function () {
             if (index > 0) {
-              var swappedStep = currentSteps[index - 1];
+              var movedUpStep = currentSteps[index - 1];
               currentSteps[index - 1] = currentSteps[index];
-              currentSteps[index] = swappedStep;
+              currentSteps[index] = movedUpStep;
               renderSteps();
               schedulePreviewUpdate();
             }
@@ -316,9 +316,9 @@ window.FOSS = window.FOSS || {};
           type: "button",
           onClick: function () {
             if (index < currentSteps.length - 1) {
-              var swappedStep = currentSteps[index + 1];
+              var movedDownStep = currentSteps[index + 1];
               currentSteps[index + 1] = currentSteps[index];
-              currentSteps[index] = swappedStep;
+              currentSteps[index] = movedDownStep;
               renderSteps();
               schedulePreviewUpdate();
             }
@@ -759,24 +759,16 @@ window.FOSS = window.FOSS || {};
     }
 
     var sidebarCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3 grow",
-      style: "min-height: 0; min-width: 0; max-width: 100%; box-sizing: border-box;"
+      className: "card card-compact tool-setup-panel"
     }, [
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center justify-between" }, [
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
         window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Renaming Steps" }),
-        recipeSelect
-      ]),
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center" }, [
+        recipeSelect,
         addStepSelect,
         saveRecipeBtn
       ]),
       stepsHost
     ]);
-
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "renamer-sidebar-pane",
-      style: "width: 100%; min-width: 0;"
-    }, [sidebarCard]);
 
     // Right Column: File List & Live Before -> After Preview
     var handleAddFiles = function () {
@@ -788,22 +780,13 @@ window.FOSS = window.FOSS || {};
     };
 
     var addFilesBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      "data-testid": "renamer-add-files-btn",
+      className: "btn btn-primary btn-sm",
+      "data-testid": "renamer-choose-files",
       "aria-label": "Add Files",
       title: "Add Files",
       type: "button",
       onClick: handleAddFiles
     }, [window.FOSS.icons.el("file-plus", 14), window.FOSS.dom.el("span", { text: "Add Files..." })]);
-
-    var addFilesBtnAlias = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      "data-testid": "renamer-choose-files",
-      "aria-label": "Choose Files",
-      title: "Choose Files",
-      type: "button",
-      onClick: handleAddFiles
-    }, [window.FOSS.icons.el("file-plus", 14), window.FOSS.dom.el("span", { text: "Choose Files..." })]);
 
     var addFolderBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
@@ -933,6 +916,7 @@ window.FOSS = window.FOSS || {};
     }, [window.FOSS.icons.el("rotate-ccw", 14), window.FOSS.dom.el("span", { text: "Undo Last Rename" })]);
 
     var applyBtn = window.FOSS.dom.el("button", {
+      title: "Rename Files",
       className: "btn btn-primary",
       "data-testid": "renamer-apply-btn",
       type: "button",
@@ -1196,7 +1180,6 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("div", { className: "row gap-2 items-center justify-between flex-wrap" }, [
         window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap items-center" }, [
           addFilesBtn,
-          addFilesBtnAlias,
           addFolderBtn,
           window.FOSS.dom.el("label", { className: "text-xs row gap-1 items-center" }, [
             recursiveCheck,
@@ -1227,22 +1210,20 @@ window.FOSS = window.FOSS || {};
     ]);
 
     var stageWrapper = window.FOSS.dom.el("div", {
-      className: "renamer-stage-pane grow",
-      style: "width: 100%; min-width: 0;"
+      className: "tool-output-stage"
     }, [stageCard]);
 
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable renamer-workbench"
+    var workbench = window.FOSS.dom.el("div", {
+      className: "workbench-panel tool-stack-workbench"
     }, [
-      sidebar,
-      window.FOSS.components.splitDivider({ vertical: true }),
+      sidebarCard,
+      statusBar,
+      errorBanner,
+      resultHost,
       stageWrapper
     ]);
 
-    panel.appendChild(statusBar);
-    panel.appendChild(errorBanner);
-    panel.appendChild(resultHost);
-    panel.appendChild(split);
+    panel.appendChild(workbench);
 
     renderSteps();
     renderPreviewTable();

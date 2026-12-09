@@ -23,6 +23,7 @@ window.FOSS.components = window.FOSS.components || {};
 
     if (action) {
       var actBtn = window.FOSS.dom.el("button", {
+        title: action.label,
         className: "btn btn-primary btn-sm",
         text: action.label,
         type: "button",

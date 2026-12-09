@@ -69,8 +69,8 @@ window.FOSS = window.FOSS || {};
       statusBar.textContent = statusMsg || "[OK] Applied transform";
     }
 
-    // Sidebar: transparent container with individual cards
-    var sidebar = window.FOSS.dom.el("div", { className: "text-tools-sidebar-pane" });
+    // Top setup panel for transform tools
+    var sidebar = window.FOSS.dom.el("div", { className: "tool-setup-panel grid grid-cols-3 gap-sm" });
 
     // Helper for card titles
     function makeCardTitle(title) {
@@ -331,13 +331,15 @@ window.FOSS = window.FOSS || {};
     }, [window.FOSS.icons.el("search", 14), window.FOSS.dom.el("span", { text: "Replace All Matches" })]);
 
     var regexCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-1"
+      className: "card card-compact flex-col gap-1 col-span-2"
     }, [
       makeCardTitle("Regex Find & Replace"),
-      regexPattern,
-      regexReplacement,
-      regexFlagsRow,
-      regexApplyBtn
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        regexPattern,
+        regexReplacement,
+        regexFlagsRow,
+        regexApplyBtn
+      ])
     ]);
 
     sidebar.appendChild(regexCard);
@@ -421,16 +423,11 @@ window.FOSS = window.FOSS || {};
     stage.appendChild(editorsGrid);
     stage.appendChild(statusBar);
 
-    var workbench = window.FOSS.dom.el("div", { className: "split resizable text-tools-workbench" });
-
-    var divider = window.FOSS.components.splitDivider({
-      targetSplit: workbench,
-      side: "left"
-    });
-
-    workbench.appendChild(sidebar);
-    workbench.appendChild(divider);
-    workbench.appendChild(stage);
+    stage.classList.add("tool-output-stage");
+    var workbench = window.FOSS.dom.el("div", { className: "workbench-panel tool-stack-workbench" }, [
+      sidebar,
+      stage
+    ]);
 
     panel.appendChild(workbench);
   }

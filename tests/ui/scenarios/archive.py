@@ -20,7 +20,7 @@ def scenario_result(page: Page, fixtures: dict[str, str], api: Any) -> None:
     api._dialog_answers.append([sample])
     api._dialog_answers.append(str(Path(sample).parent / "out_scenario.zip"))
     page.evaluate("window.FOSS.router.open('archive', 'create')")
-    page.click("[data-testid='archive-choose-source']")
+    page.click("[data-testid='archive-add-files-btn']")
     page.wait_for_timeout(250)
 
     page.click("[data-testid='archive-create-btn']")
