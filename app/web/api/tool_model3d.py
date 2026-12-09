@@ -10,18 +10,18 @@ class Model3dApiMixin:
     @api_method
     def model3d_info(self, params: dict[str, Any]) -> dict[str, Any]:
         # Return geometry bounding box, volume, vertex count, and watertight status.
-        from app.features.model3d.ops import CAD_INSTALL_HINT, Model3D, info, load
+        from app.features.model3d.ops import Model3D, brep_backend_available, info, load  # noqa: 13
 
         require(params, "file_path")
         file_path = str(params["file_path"])
         model_data: Model3D = load(file_path)
         stats = info(model_data)
-        return ok(info=stats, cad_hint=CAD_INSTALL_HINT, file_path=file_path)
+        return ok(info=stats, cad_available=brep_backend_available(), file_path=file_path)
 
     @api_method
     def model3d_load(self, params: dict[str, Any]) -> dict[str, Any]:
         # Load 3D model and return serialized mesh coordinates.
-        from app.features.model3d.ops import info, load, tessellated_preview
+        from app.features.model3d.ops import info, load, tessellated_preview  # noqa: 13
 
         require(params, "file_path")
         file_path = str(params["file_path"])
@@ -49,14 +49,17 @@ class Model3dApiMixin:
     @api_method
     def model3d_cut(self, params: dict[str, Any]) -> dict[str, Any]:
         # Slice 3D model across one or more geometric cutting planes.
-        from app.features.model3d.ops import cut_multi, export, info, load
+        from app.features.model3d.ops import apply_operations, cut_multi, export, info, load  # noqa: 13
 
         require(params, "file_path", "planes", "output_dir")
         file_path = str(params["file_path"])
         planes_list = list(params["planes"])
         out_dir = str(params["output_dir"])
         cap_solid = bool(params.get("cap", True))
+        operations = list(params.get("operations") or [])
         model_data = load(file_path)
+        if operations:
+            model_data = apply_operations(model_data, operations)
         cuts = [(tuple(item["origin"]), tuple(item["normal"])) for item in planes_list]
         pieces = cut_multi(model_data, cuts, cap=cap_solid)
         results: list[str] = []
@@ -80,7 +83,7 @@ class Model3dApiMixin:
     @api_method
     def model3d_repair(self, params: dict[str, Any]) -> dict[str, Any]:
         # Repair non-manifold edges, invert normals, and fix holes in mesh.
-        from app.features.model3d.ops import export, info, load, repair
+        from app.features.model3d.ops import export, info, load, repair  # noqa: 13
 
         require(params, "file_path", "output_path")
         file_path = str(params["file_path"])
@@ -99,7 +102,7 @@ class Model3dApiMixin:
     @api_method
     def model3d_scale(self, params: dict[str, Any]) -> dict[str, Any]:
         # Rescale model dimensions by uniform or axis-specific factors.
-        from app.features.model3d.ops import export, info, load, scale
+        from app.features.model3d.ops import export, info, load, scale  # noqa: 13
 
         require(params, "file_path", "output_path")
         file_path = str(params["file_path"])
@@ -127,7 +130,7 @@ class Model3dApiMixin:
     @api_method
     def model3d_measure(self, params: dict[str, Any]) -> dict[str, Any]:
         # Calculate Euclidean distance between two selected 3D coordinates.
-        from app.features.model3d.ops import measure_distance
+        from app.features.model3d.ops import measure_distance  # noqa: 13
 
         require(params, "p1", "p2")
         point_1 = tuple(float(coord_val) for coord_val in params["p1"])
@@ -137,21 +140,66 @@ class Model3dApiMixin:
 
     @api_method
     def model3d_export(self, params: dict[str, Any]) -> dict[str, Any]:
-        # Convert and export 3D model to STL, OBJ, or PLY format.
-        from app.features.model3d.ops import export, load
+        # Convert and export 3D model (with optional queued operations) to STL, OBJ, PLY, GLTF, STEP, or IGES.
+        from app.features.model3d.ops import apply_operations, export, load  # noqa: 13
 
         require(params, "file_path", "output_path")
         file_path = str(params["file_path"])
         output_path = str(params["output_path"])
         fmt = params.get("format")
+        operations = list(params.get("operations") or [])
         model_data = load(file_path)
+        if operations:
+            model_data = apply_operations(model_data, operations)
         res_p = export(model_data, output_path, fmt=str(fmt) if fmt else None)
         return ok(output_path=res_p)
 
     @api_method
+    def model3d_apply_ops(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Apply non-destructive operation list for live preview and optional file export.
+        from app.features.model3d.ops import (  # noqa: 13
+            apply_operations,
+            export,
+            info,
+            load,
+            tessellated_preview,
+        )
+
+        require(params, "file_path")
+        file_path = str(params["file_path"])
+        operations = list(params.get("operations") or [])
+        output_path = str(params.get("output_path") or "").strip()
+        fmt = params.get("format")
+
+        model_data = apply_operations(load(file_path), operations)
+        stats = info(model_data)
+        verts, faces = tessellated_preview(model_data)
+        if stats.get("vertex_count") is None:
+            stats["vertex_count"] = int(len(verts))
+        if stats.get("triangle_count") is None:
+            stats["triangle_count"] = int(len(faces))
+
+        exported_path = ""
+        if output_path:
+            exported_path = export(model_data, output_path, fmt=str(fmt) if fmt else None)
+
+        v_b64 = base64.b64encode(np.asarray(verts, dtype=np.float32).tobytes()).decode("ascii")
+        f_b64 = base64.b64encode(np.asarray(faces, dtype=np.uint32).tobytes()).decode("ascii")
+        return ok(
+            vertices=v_b64,
+            faces=f_b64,
+            vertex_count=int(len(verts)),
+            face_count=int(len(faces)),
+            info=stats,
+            applied_count=len(operations),
+            output_path=exported_path,
+            file_path=file_path,
+        )
+
+    @api_method
     def model3d_center_origin(self, params: dict[str, Any]) -> dict[str, Any]:
         # Re-center geometry at origin (0, 0, 0) and export centered mesh.
-        from app.features.model3d.ops import export, info, load
+        from app.features.model3d.ops import export, info, load  # noqa: 13
 
         require(params, "file_path", "output_path")
         file_path = str(params["file_path"])
@@ -161,7 +209,7 @@ class Model3dApiMixin:
             center = (model_data.mesh.bounds[0] + model_data.mesh.bounds[1]) / 2.0
             model_data.mesh.apply_translation(-center)
         elif model_data.backend == "brep" and model_data.shape is not None:
-            from app.features.model3d import brep_backend
+            from app.features.model3d import brep_backend  # noqa: 13
             model_data.shape = brep_backend.brep_center(model_data.shape)
         export(model_data, output_path)
         new_stats = info(model_data)

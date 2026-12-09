@@ -2,19 +2,7 @@ from pathlib import Path
 from typing import Any, Callable
 from playwright.sync_api import Page, expect
 
-
-def calc_clear_overlays(page: Page) -> None:
-    # Clear tooltips, toasts, and reset view scroll.
-    try:
-        page.mouse.move(0, 0)
-    except Exception:
-        page.wait_for_timeout(0)
-    page.evaluate(
-        "if (window.FOSS && window.FOSS.tooltips) window.FOSS.tooltips.hide(); "
-        "var t = document.getElementById('tooltip-host'); if (t) t.innerHTML = ''; "
-        "var h = document.getElementById('toast-host'); if (h) h.innerHTML = ''; "
-        "document.querySelectorAll('.tool-panel-container, #view-root, .workbench, .page, .scroll-main').forEach(function (el) { el.scrollTop = 0; el.scrollLeft = 0; });"
-    )
+from tests.ui.scenarios._helpers import clear_overlays as calc_clear_overlays
 
 
 def scenario_document(page: Page, fixtures: dict[str, str], api: Any) -> None:
@@ -63,7 +51,7 @@ def scenario_batch(page: Page, fixtures: dict[str, str], api: Any) -> None:
     api._dialog_answers.append(folder_path)
 
     page.evaluate("window.FOSS.router.open('ocr', 'batch')")
-    page.click("[data-testid='ocr-batch-add-btn']")
+    page.click("[data-testid='ocr-file-picker-browse']")
     page.wait_for_timeout(200)
 
     expect(page.locator("[data-testid='ocr-batch-add-folder-btn']")).to_be_visible()

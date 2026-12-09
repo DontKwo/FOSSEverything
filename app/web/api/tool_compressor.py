@@ -7,6 +7,7 @@ from typing import Any
 
 from PIL import Image
 
+from app.core.output_naming import resolve_batch_output_path
 from app.features.archive.ops import create_multi_source_archive, extract_archive
 from app.features.media.ops import compress_media
 from app.features.pdf.ops import compress_pdf
@@ -229,6 +230,13 @@ class CompressorApiMixin:
         target_mb = int(params.get("target_size_mb", 0)) or None
         out_dir = str(params.get("output_dir", "")).strip()
         preserve_tree = bool(params.get("preserve_tree", True))
+        raw_naming = params.get("naming")
+        naming_cfg = dict(raw_naming) if isinstance(raw_naming, dict) and raw_naming else {
+            "scheme": "suffix",
+            "suffix": "_compressed",
+        }
+        used_paths: set[str] = set()
+        total_items = len(raw_items)
 
         results: list[dict[str, Any]] = []
         total_orig = 0
@@ -236,7 +244,7 @@ class CompressorApiMixin:
         succeeded = 0
         failed = 0
 
-        for item in raw_items:
+        for idx, item in enumerate(raw_items):
             in_p = str(item.get("path") or item.get("file_path") or item.get("input_path", ""))
             if not os.path.exists(in_p):
                 results.append({"path": in_p, "output_path": "", "ok": False, "error": "File not found"})
@@ -248,13 +256,22 @@ class CompressorApiMixin:
             cat = str(item.get("category") or _detect_compressor_category(in_p))
 
             src_path = Path(in_p)
+            out_ext = _output_suffix(cat, src_path.suffix).lstrip(".") or src_path.suffix.lstrip(".")
             if item.get("output_path"):
                 out_p = str(item["output_path"])
-            elif out_dir:
-                item_dir = Path(out_dir) / rel_dir if (preserve_tree and rel_dir) else Path(out_dir)
-                out_p = str(item_dir / f"{src_path.stem}_compressed{_output_suffix(cat, src_path.suffix)}")
             else:
-                out_p = str(src_path.with_name(f"{src_path.stem}_compressed{_output_suffix(cat, src_path.suffix)}"))
+                target_base_dir = out_dir or str(src_path.parent)
+                out_p = resolve_batch_output_path(
+                    source_path=in_p,
+                    output_dir=target_base_dir,
+                    target_ext=out_ext,
+                    index=idx,
+                    total=total_items,
+                    naming=naming_cfg,
+                    rel_dir=rel_dir if out_dir else "",
+                    preserve_tree=preserve_tree if out_dir else False,
+                    used_paths=used_paths,
+                )
 
             try:
                 if cat == "Image":

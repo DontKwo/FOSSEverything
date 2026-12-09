@@ -51,6 +51,7 @@ from app.web.api.hdf5_reader import (
     export_hdf5_slice,
     list_hdf5_children,
     open_hdf5,
+    plot_hdf5_series,
     preview_hdf5_dataset,
     search_hdf5,
 )
@@ -366,6 +367,23 @@ class DataApiMixin:
         # Search HDF5 member paths for a substring.
         require(params, "file_path", "query")
         return _hdf5_result(search_hdf5, str(params["file_path"]), str(params["query"]), int(params.get("limit", 200)))
+
+    @api_method
+    def data_hdf5_plot_series(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Extract arbitrary row or column numeric series for HDF5 plotting.
+        require(params, "file_path", "path")
+        raw_index = params.get("index")
+        index = [int(i) for i in raw_index] if isinstance(raw_index, list) else None
+        return _hdf5_result(
+            plot_hdf5_series,
+            str(params["file_path"]),
+            str(params["path"]),
+            str(params.get("mode", "col")),
+            int(params.get("x_index", 0)),
+            int(params.get("y_index", 0)),
+            index,
+            int(params.get("max_points", 2000)),
+        )
 
     @api_method
     def data_random_value(self, params: dict[str, Any]) -> dict[str, Any]:

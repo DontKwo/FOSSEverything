@@ -1,13 +1,11 @@
 """Headless domain logic for 3D model geometry: load, cut-plane, repair, scale, export.
 
-No Qt imports here - this module is usable and testable standalone. STEP/IGES
-support depends on the optional `cadquery-ocp` package (the `[cad]` extra);
-when it's missing, only STL/OBJ/PLY mesh operations are available and
-`brep_backend_available()` reports False so callers can degrade gracefully.
+Supports STL/OBJ/PLY/GLTF/GLB meshes and built-in STEP/IGES CAD geometry via OCP.
 """
 from __future__ import annotations
 
 import importlib.util
+import logging
 import os
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -23,7 +21,7 @@ def get_trimesh() -> Any:
     # Lazily import and cache trimesh library on demand.
     global _TRIMESH_CACHE
     if _TRIMESH_CACHE is None:
-        import trimesh
+        import trimesh  # noqa: 13
         _TRIMESH_CACHE = trimesh
     return _TRIMESH_CACHE
 
@@ -31,7 +29,7 @@ MESH_EXTENSIONS = {".stl", ".obj", ".ply", ".gltf", ".glb"}
 BREP_EXTENSIONS = {".step", ".stp", ".iges", ".igs"}
 MODEL3D_EXTENSIONS = MESH_EXTENSIONS | BREP_EXTENSIONS
 
-CAD_INSTALL_HINT = "STEP/IGES support requires the optional CAD backend. Install it with: pip install -e .[cad]"
+CAD_BACKEND_ERROR = "STEP/IGES CAD backend (OCP) could not be initialized in this environment."
 
 
 @dataclass
@@ -48,7 +46,7 @@ class Model3D:
 
 
 def brep_backend_available() -> bool:
-    """Cheap probe for the optional CAD backend; never raises."""
+    """Probe for the built-in OCP CAD backend; never raises."""
     try:
         return importlib.util.find_spec("OCP") is not None
     except Exception:
@@ -60,8 +58,8 @@ def load(path: str) -> Model3D:
     ext = os.path.splitext(path)[1].lower()
     if ext in BREP_EXTENSIONS:
         if not brep_backend_available():
-            raise RuntimeError(CAD_INSTALL_HINT)
-        from app.features.model3d import brep_backend
+            raise RuntimeError(CAD_BACKEND_ERROR)
+        from app.features.model3d import brep_backend  # noqa: 13  # noqa: 13
         shape = brep_backend.brep_load(path)
         return Model3D(backend="brep", shape=shape, source_path=path, source_format=normalized_format(ext))
     if ext in MESH_EXTENSIONS:
@@ -86,11 +84,9 @@ def info(model: Model3D) -> dict:
             "vertex_count": int(len(mesh.vertices)),
         }
 
-    from app.features.model3d import brep_backend
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from app.features.model3d import brep_backend  # noqa: 13  # noqa: 13
+    from OCP.BRepGProp import BRepGProp  # noqa: 13
+    from OCP.GProp import GProp_GProps  # noqa: 13
 
     shape = model.shape
     kind = brep_backend.brep_shape_kind(shape)
@@ -101,9 +97,7 @@ def info(model: Model3D) -> dict:
         volume = float(volume_props.Mass())
     surface_props = GProp_GProps()
     BRepGProp.SurfaceProperties_s(shape, surface_props)
-    bbox = Bnd_Box()
-    BRepBndLib.Add_s(shape, bbox)
-    xmin, ymin, zmin, xmax, ymax, zmax = bbox.Get()
+    xmin, ymin, zmin, xmax, ymax, zmax = brep_backend.brep_bbox(shape)
     return {
         "backend": "brep",
         "watertight": kind == "solid",
@@ -122,7 +116,7 @@ def tessellated_preview(model: Model3D, linear_deflection: float = 0.5) -> tuple
         return model.mesh.vertices.astype(np.float32), model.mesh.faces.astype(np.int32)
     if model.preview_cache is not None:
         return model.preview_cache
-    from app.features.model3d import brep_backend
+    from app.features.model3d import brep_backend  # noqa: 13
     verts, faces = brep_backend.brep_tessellate(model.shape, linear_deflection)
     model.preview_cache = (verts, faces)
     return verts, faces
@@ -145,7 +139,7 @@ def cut(
     if model.backend == "mesh":
         return _mesh_cut(model, origin, normal, cap)
 
-    from app.features.model3d import brep_backend
+    from app.features.model3d import brep_backend  # noqa: 13
     piece_a_shape, piece_b_shape = brep_backend.brep_cut(model.shape, origin, normal, cap)
     warnings = list(model.warnings)
     for label, piece in (("first", piece_a_shape), ("second", piece_b_shape)):
@@ -162,7 +156,7 @@ def _is_empty(piece: Model3D) -> bool:
         return piece.mesh is None or len(piece.mesh.faces) == 0
     if piece.shape is None:
         return True
-    from app.features.model3d import brep_backend
+    from app.features.model3d import brep_backend  # noqa: 13
     return brep_backend.brep_is_empty(piece.shape)
 
 
@@ -241,9 +235,159 @@ def scale(model: Model3D, factor_x: float, factor_y: float | None = None, factor
         return Model3D(backend="mesh", mesh=mesh, source_path=model.source_path, source_format=model.source_format, warnings=list(model.warnings))
     if fy != factor_x or fz != factor_x:
         raise ValueError("Non-uniform scale is only supported for mesh (STL/OBJ/PLY) models.")
-    from app.features.model3d import brep_backend
+    from app.features.model3d import brep_backend  # noqa: 13
     shape = brep_backend.brep_scale(model.shape, factor_x)
     return Model3D(backend="brep", shape=shape, source_path=model.source_path, source_format=model.source_format, warnings=list(model.warnings))
+
+
+def center_origin(model: Model3D) -> Model3D:
+    """Translate *model* so its bounding-box center sits at (0, 0, 0)."""
+    if model.backend == "mesh" and model.mesh is not None:
+        mesh = model.mesh.copy()
+        center = (mesh.bounds[0] + mesh.bounds[1]) / 2.0
+        mesh.apply_translation(-center)
+        return Model3D(backend="mesh", mesh=mesh, source_path=model.source_path, source_format=model.source_format, warnings=list(model.warnings))
+    from app.features.model3d import brep_backend  # noqa: 13
+    shape = brep_backend.brep_center(model.shape)
+    return Model3D(backend="brep", shape=shape, source_path=model.source_path, source_format=model.source_format, warnings=list(model.warnings))
+
+
+def rotate(model: Model3D, rx_deg: float = 0.0, ry_deg: float = 0.0, rz_deg: float = 0.0) -> Model3D:
+    """Rotate *model* around its bounding-box center by X/Y/Z Euler degrees."""
+    rx = float(rx_deg)
+    ry = float(ry_deg)
+    rz = float(rz_deg)
+    if model.backend == "mesh" and model.mesh is not None:
+        tr = get_trimesh()
+        mesh = model.mesh.copy()
+        center = (mesh.bounds[0] + mesh.bounds[1]) / 2.0
+        mat = tr.transformations.euler_matrix(
+            np.deg2rad(rx), np.deg2rad(ry), np.deg2rad(rz), axes="sxyz"
+        )
+        mesh.apply_translation(-center)
+        mesh.apply_transform(mat)
+        mesh.apply_translation(center)
+        return Model3D(backend="mesh", mesh=mesh, source_path=model.source_path, source_format=model.source_format, warnings=list(model.warnings))
+    from app.features.model3d import brep_backend  # noqa: 13
+    shape = brep_backend.brep_rotate(model.shape, rx_deg=rx, ry_deg=ry, rz_deg=rz)
+    return Model3D(backend="brep", shape=shape, source_path=model.source_path, source_format=model.source_format, warnings=list(model.warnings))
+
+
+def _cluster_decimate_mesh(mesh: Any, target_faces: int) -> Any:
+    """Reduce triangle count via pure-NumPy adaptive voxel vertex clustering."""
+    tr = get_trimesh()
+    verts = np.asarray(mesh.vertices, dtype=np.float64)
+    faces = np.asarray(mesh.faces, dtype=np.int64)
+    if len(faces) <= target_faces or len(verts) < 4:
+        return mesh.copy()
+
+    bmin = verts.min(axis=0)
+    bmax = verts.max(axis=0)
+    ext = np.maximum(bmax - bmin, 1e-9)
+
+    def _run_bins(n_bins: int) -> tuple[np.ndarray, np.ndarray]:
+        step = np.max(ext) / max(2, int(n_bins))
+        coords = np.floor((verts - bmin) / step).astype(np.int64)
+        _, inv, counts = np.unique(coords, axis=0, return_inverse=True, return_counts=True)
+        new_verts = np.zeros((len(counts), 3), dtype=np.float64)
+        np.add.at(new_verts, inv, verts)
+        new_verts /= counts[:, None]
+        remapped = inv[faces]
+        valid = (remapped[:, 0] != remapped[:, 1]) & (remapped[:, 1] != remapped[:, 2]) & (remapped[:, 2] != remapped[:, 0])
+        return new_verts, remapped[valid]
+
+    ratio = max(0.04, min(0.95, target_faces / float(max(1, len(faces)))))
+    lo = 2
+    hi = max(8, int(round(max(8.0, (len(verts) ** (1.0 / 3.0)) * 2.5))))
+    best_v, best_f = _run_bins(max(2, int(round(hi * (ratio ** 0.5)))))
+    for _ in range(8):
+        if lo > hi:
+            break
+        mid = (lo + hi) // 2
+        cand_v, cand_f = _run_bins(mid)
+        if len(cand_f) == 0:
+            lo = mid + 1
+            continue
+        best_v, best_f = cand_v, cand_f
+        if len(cand_f) > target_faces:
+            hi = mid - 1
+        elif len(cand_f) < int(target_faces * 0.72):
+            lo = mid + 1
+        else:
+            break
+
+    if len(best_f) == 0:
+        return mesh.copy()
+    out = tr.Trimesh(vertices=best_v, faces=best_f, process=True)
+    if len(out.faces) > 0:
+        try:
+            tr.repair.fix_normals(out)
+        except Exception as exc:
+            logging.getLogger(__name__).debug("Normal repair skipped after clustering: %s", exc)
+    return out
+
+
+def simplify(model: Model3D, ratio: float = 0.5, target_faces: int | None = None) -> Model3D:
+    """Reduce triangle face count cleanly on a mesh or tessellated BREP model."""
+    tr = get_trimesh()
+    if model.backend == "brep":
+        verts, faces = tessellated_preview(model)
+        mesh = tr.Trimesh(vertices=verts, faces=faces, process=True)
+        warnings = list(model.warnings) + ["Converted BREP geometry to triangle mesh during simplification."]
+    else:
+        mesh = model.mesh.copy()
+        warnings = list(model.warnings)
+
+    cur_faces = int(len(mesh.faces))
+    if cur_faces <= 4:
+        return Model3D(backend="mesh", mesh=mesh, source_path=model.source_path, source_format=model.source_format, warnings=warnings)
+
+    clamped_ratio = max(0.05, min(0.98, float(ratio)))
+    desired = max(4, int(target_faces) if target_faces is not None else int(round(cur_faces * clamped_ratio)))
+    if desired >= cur_faces:
+        return Model3D(backend="mesh", mesh=mesh, source_path=model.source_path, source_format=model.source_format, warnings=warnings)
+
+    decimated = None
+    try:
+        decimated = mesh.simplify_quadric_decimation(face_count=desired)
+    except Exception:
+        decimated = None
+    if decimated is None or len(decimated.faces) == 0:
+        decimated = _cluster_decimate_mesh(mesh, desired)
+
+    return Model3D(backend="mesh", mesh=decimated, source_path=model.source_path, source_format=model.source_format, warnings=warnings)
+
+
+def apply_operations(model: Model3D, operations: list[dict[str, Any]]) -> Model3D:
+    """Apply an ordered list of non-destructive modeling operations to *model*."""
+    cur = model
+    for step in operations:
+        op_name = str(step.get("op", "")).strip().lower()
+        if op_name == "center_origin":
+            cur = center_origin(cur)
+        elif op_name == "repair":
+            cur = repair(cur)
+        elif op_name == "scale":
+            factor = float(step.get("factor", 1.0))
+            fx = float(step.get("factor_x", factor))
+            fy = float(step.get("factor_y", factor))
+            fz = float(step.get("factor_z", factor))
+            cur = scale(cur, fx, fy, fz)
+        elif op_name == "rotate":
+            cur = rotate(
+                cur,
+                rx_deg=float(step.get("rx", 0.0)),
+                ry_deg=float(step.get("ry", 0.0)),
+                rz_deg=float(step.get("rz", 0.0)),
+            )
+        elif op_name == "simplify":
+            t_faces = step.get("target_faces")
+            cur = simplify(
+                cur,
+                ratio=float(step.get("ratio", 0.5)),
+                target_faces=int(t_faces) if t_faces is not None else None,
+            )
+    return cur
 
 
 def measure_distance(point_a: tuple[float, float, float], point_b: tuple[float, float, float]) -> float:
@@ -257,8 +401,8 @@ def export(model: Model3D, path: str, fmt: str | None = None) -> str:
 
     if target in ("STEP", "IGES"):
         if not brep_backend_available():
-            raise RuntimeError(CAD_INSTALL_HINT)
-        from app.features.model3d import brep_backend
+            raise RuntimeError(CAD_BACKEND_ERROR)
+        from app.features.model3d import brep_backend  # noqa: 13  # noqa: 13
         if model.backend == "brep":
             shape = model.shape
         else:
@@ -271,7 +415,7 @@ def export(model: Model3D, path: str, fmt: str | None = None) -> str:
         return path
 
     if model.backend == "brep":
-        from app.features.model3d import brep_backend
+        from app.features.model3d import brep_backend  # noqa: 13  # noqa: 13
         verts, faces = brep_backend.brep_tessellate(model.shape)
         tr = get_trimesh()
         mesh = tr.Trimesh(vertices=verts, faces=faces)

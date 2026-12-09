@@ -6,35 +6,64 @@ from app.features.metadata.ops import (
     batch_metadata_cleanup,
     camera_field_presets,
     compare_metadata,
+    create_xmp_sidecar,
     editable_keys,
     export_metadata,
     gps_preview_for_metadata,
     inspect_metadata,
+    inspect_paired_metadata,
     metadata_support_report,
     save_edited_metadata,
+    save_paired_metadata,
+    strip_sidecar_metadata,
     strip_with_backup,
 )
-from app.web.api.result import api_method, ok, require
+from app.web.api.result import api_method, fail, ok, require
 
 
 class MetadataApiMixin:
     @api_method
     def metadata_inspect(self, params: dict[str, Any]) -> dict[str, Any]:
-        # Inspect and extract EXIF and document metadata from file.
+        # Inspect and extract EXIF, document, and paired XMP/XML sidecar metadata.
+        paths = params.get("file_paths")
+        if isinstance(paths, list) and paths:
+            data = inspect_paired_metadata([str(p) for p in paths])
+            return ok(**data, file_path=data.get("primary_path") or data.get("sidecar_path") or "")
         require(params, "file_path")
         file_path = str(params["file_path"])
         data = inspect_metadata(file_path)
         return ok(metadata=data, file_path=file_path)
 
     @api_method
+    def metadata_inspect_pair(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Inspect 1 or 2 files, automatically pairing images with .xmp/.xml sidecars.
+        raw_paths = params.get("file_paths") or ([params["file_path"]] if params.get("file_path") else [])
+        if not isinstance(raw_paths, list) or not raw_paths:
+            return fail("Parameter 'file_paths' or 'file_path' is required", code="MissingParameter")
+        data = inspect_paired_metadata([str(p) for p in raw_paths])
+        return ok(**data)
+
+    @api_method
     def metadata_strip(self, params: dict[str, Any]) -> dict[str, Any]:
-        # Remove identifying metadata from a file, optionally keeping a backup of the original.
+        # Remove identifying metadata from a file (and optionally its paired sidecar).
         require(params, "file_path")
         file_path = str(params["file_path"])
         p = Path(file_path)
         out_path = str(params["output_path"]) if params.get("output_path") else str(p.parent / f"{p.stem}_clean{p.suffix}")
-        res = strip_with_backup(file_path, out_path, backup=bool(params.get("backup", False)))
-        return ok(output_path=res["output_path"], removed_fields_count=res["removed_fields_count"], backup_path=res["backup_path"])
+        backup = bool(params.get("backup", False))
+        res = strip_with_backup(file_path, out_path, backup=backup)
+        sidecar_out = ""
+        sidecar_path = str(params.get("sidecar_path") or "").strip()
+        if sidecar_path and bool(params.get("strip_sidecar", False)) and os.path.exists(sidecar_path):
+            sp = Path(sidecar_path)
+            s_out = str(params.get("sidecar_output_path") or (sp.parent / f"{sp.stem}_clean{sp.suffix}"))
+            sidecar_out = strip_sidecar_metadata(sidecar_path, s_out)
+        return ok(
+            output_path=res["output_path"],
+            removed_fields_count=res["removed_fields_count"],
+            backup_path=res["backup_path"],
+            sidecar_output_path=sidecar_out,
+        )
 
     @api_method
     def metadata_strip_any(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -51,6 +80,36 @@ class MetadataApiMixin:
         out_path = str(params["output_path"]) if params.get("output_path") else str(p.parent / f"{p.stem}_edited{p.suffix}")
         result_path = save_edited_metadata(file_path, out_path, updates)
         return ok(output_path=result_path)
+
+    @api_method
+    def metadata_save_pair(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Save edits and deletions to embedded metadata, sidecar XMP/XML, or both.
+        primary = str(params.get("primary_path") or "")
+        sidecar = str(params.get("sidecar_path") or "")
+        if not primary and not sidecar:
+            return fail("Parameter 'primary_path' or 'sidecar_path' is required", code="MissingParameter")
+        res = save_paired_metadata(
+            primary_path=primary,
+            sidecar_path=sidecar,
+            embedded_updates=dict(params.get("embedded_updates") or {}),
+            embedded_deletions=list(params.get("embedded_deletions") or []),
+            sidecar_updates=dict(params.get("sidecar_updates") or {}) if params.get("sidecar_updates") is not None else None,
+            sidecar_deletions=list(params.get("sidecar_deletions") or []),
+            primary_output_path=str(params.get("primary_output_path") or ""),
+            sidecar_output_path=str(params.get("sidecar_output_path") or ""),
+            create_sidecar=bool(params.get("create_sidecar", False)),
+        )
+        return ok(**res)
+
+    @api_method
+    def metadata_create_sidecar(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Create a new Adobe XMP sidecar paired with a primary image/file.
+        require(params, "primary_path")
+        primary = str(params["primary_path"])
+        sidecar_path = str(params.get("sidecar_path") or f"{os.path.splitext(primary)[0]}.xmp")
+        updates = dict(params.get("updates") or {})
+        out_path = create_xmp_sidecar(sidecar_path, updates)
+        return ok(sidecar_path=out_path, output_path=out_path)
 
     @api_method
     def metadata_editable_keys(self, params: dict[str, Any]) -> dict[str, Any]:

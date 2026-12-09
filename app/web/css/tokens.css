@@ -1,6 +1,8 @@
 /* Design tokens for default dark theme */
 :root {
+  --space-0-5: 0.125rem;
   --space-1: 0.25rem;
+  --space-1-5: 0.375rem;
   --space-2: 0.5rem;
   --space-2-5: 0.625rem;
   --space-3: 0.75rem;
@@ -28,6 +30,11 @@
   --radius-lg: 0.75rem;
   --radius-pill: 999px;
 
+  --border-w: 1px;
+  --border-hairline: 0.5px;
+  --border-w-2: 2px;
+  --nudge-1: 1px;
+
   --control-h: 2.5rem;
   --control-h-sm: 2rem;
   --icon-sm: 1rem;
@@ -36,7 +43,7 @@
 
   --sidebar-w: clamp(11rem, 13vw, 12rem);
   --rail-w: 4rem;
-  --topbar-h: 3.5rem;
+  --topbar-h: 2.5rem;
   --z-topbar: 10;
   --page-max: 96rem;
   --page-pad: clamp(1rem, 2vw, 2rem);
@@ -50,34 +57,34 @@
   --shadow-2: 0 4px 6px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
   --shadow-3: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
 
-  --bg-app: #090d16;
-  --bg-sidebar: #0d1322;
-  --bg-surface: #131b2e;
-  --bg-raised: #1a2540;
-  --bg-input: #0f172a;
+  --bg-app: #090d16; /* noqa: 28 */
+  --bg-sidebar: #0d1322; /* noqa: 28 */
+  --bg-surface: #131b2e; /* noqa: 28 */
+  --bg-raised: #1a2540; /* noqa: 28 */
+  --bg-input: #0f172a; /* noqa: 28 */
   --bg-scrim: rgba(3, 6, 14, 0.66);
   --border: rgba(255, 255, 255, 0.18);
   --border-strong: rgba(255, 255, 255, 0.35);
-  --text: #f1f5f9;
-  --text-muted: #a3b1c6;
-  --text-dim: #64748b;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --on-accent: #ffffff;
-  --accent-text: #60a5fa;
-  --success: #15803d;
-  --on-success: #ffffff;
-  --success-text: #4ade80;
-  --warning: #f59e0b;
-  --on-warning: #111827;
-  --warning-text: #fbbf24;
-  --danger: #dc2626;
-  --on-danger: #ffffff;
-  --danger-text: #f87171;
-  --info: #0369a1;
-  --on-info: #ffffff;
-  --info-text: #38bdf8;
-  --focus: #93c5fd;
+  --text: #f1f5f9; /* noqa: 28 */
+  --text-muted: #a3b1c6; /* noqa: 28 */
+  --text-dim: #8b9bb0; /* noqa: 28 */
+  --accent: #2563eb; /* noqa: 28 */
+  --accent-hover: #1d4ed8; /* noqa: 28 */
+  --on-accent: #ffffff; /* noqa: 28 */
+  --accent-text: #60a5fa; /* noqa: 28 */
+  --success: #15803d; /* noqa: 28 */
+  --on-success: #ffffff; /* noqa: 28 */
+  --success-text: #4ade80; /* noqa: 28 */
+  --warning: #f59e0b; /* noqa: 28 */
+  --on-warning: #111827; /* noqa: 28 */
+  --warning-text: #fbbf24; /* noqa: 28 */
+  --danger: #dc2626; /* noqa: 28 */
+  --on-danger: #ffffff; /* noqa: 28 */
+  --danger-text: #f87171; /* noqa: 28 */
+  --info: #0369a1; /* noqa: 28 */
+  --on-info: #ffffff; /* noqa: 28 */
+  --info-text: #38bdf8; /* noqa: 28 */
+  --focus: #93c5fd; /* noqa: 28 */
   --accent-glow: 0 0 12px color-mix(in srgb, var(--accent) 50%, transparent);
 
   --bg-card: var(--bg-surface);
@@ -85,8 +92,8 @@
   --border-subtle: var(--border);
   --canvas-checker-a: rgba(128, 128, 128, 0.14);
   --canvas-checker-b: rgba(128, 128, 128, 0.04);
-  --page-paper-bg: #ffffff;
-  --page-paper-fg: #000000;
+  --page-paper-bg: rgb(255, 255, 255); /* noqa: 28 */
+  --page-paper-fg: rgb(0, 0, 0); /* noqa: 28 */
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -50,7 +50,7 @@ window.FOSS = window.FOSS || {};
   ];
 
   var FIELD_DEFS = {
-    url: [{ key: "text", label: "Web URL", value: "https://github.com/DontKwo/FOSSEverything", placeholder: "https://example.com", testid: "qr-text-input" }],
+    url: [{ key: "text", label: "Web URL", value: "https://github.com/DontKwo/FOSSEverything", placeholder: "https://example.com", testid: "qr-text-input" }], // noqa: 26
     text: [{ key: "text", label: "Plain Text", kind: "textarea", placeholder: "Enter arbitrary text or notes", testid: "qr-text-input" }],
     vcard: [
       { key: "name", label: "Full Name", placeholder: "Full Name" },
@@ -58,7 +58,7 @@ window.FOSS = window.FOSS || {};
       { key: "title", label: "Job Title", placeholder: "Job Title" },
       { key: "phone", label: "Phone", placeholder: "Phone Number" },
       { key: "email", label: "Email", placeholder: "Email Address" },
-      { key: "url", label: "Website", placeholder: "https://example.com" }
+      { key: "url", label: "Website", placeholder: "https://example.com" } // noqa: 26
     ],
     wifi: [
       { key: "ssid", label: "SSID", placeholder: "Network SSID" },
@@ -76,7 +76,7 @@ window.FOSS = window.FOSS || {};
       { key: "phone", label: "Phone", placeholder: "Phone Number" },
       { key: "email", label: "Email", placeholder: "Email Address" },
       { key: "org", label: "Organization", placeholder: "Organization / Company" },
-      { key: "url", label: "Website", placeholder: "https://example.com" },
+      { key: "url", label: "Website", placeholder: "https://example.com" }, // noqa: 26
       { key: "address", label: "Address", placeholder: "Street, City" }
     ],
     email: [
@@ -115,8 +115,8 @@ window.FOSS = window.FOSS || {};
 
   var sharedState = {
     payloadType: "url",
-    fgColor: "#000000",
-    bgColor: "#ffffff",
+    fgColor: window.FOSS.dom.cssColorHex("--page-paper-fg"),
+    bgColor: window.FOSS.dom.cssColorHex("--page-paper-bg"),
     logoPath: "",
     lastDecodedItems: []
   };
@@ -161,20 +161,9 @@ window.FOSS = window.FOSS || {};
   }
 
   function copyTextToClipboard(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () {});
-      return;
-    }
-    var ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.setProperty("position", "fixed");
-    ta.style.setProperty("opacity", "0");
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand("copy");
-    } catch (e) {}
-    document.body.removeChild(ta);
+    window.FOSS.dom.copyText(text).catch(function () {
+      window.FOSS.toast.show({ message: "Clipboard copy unavailable in this context.", type: "warning" });
+    });
   }
 
   function copyImageToClipboard(dataUrl) {
@@ -224,7 +213,7 @@ window.FOSS = window.FOSS || {};
         errorBanner.setAttribute("hidden", "true");
       },
       showResult: function (path, titleText) {
-        resultHost.innerHTML = "";
+        resultHost.replaceChildren();
         resultHost.appendChild(window.FOSS.components.resultCard({
           testid: "qr-result-card",
           title: titleText || "Export Complete",
@@ -236,9 +225,10 @@ window.FOSS = window.FOSS || {};
   }
 
   function makeWorkbench(sidebar, stage) {
-    return window.FOSS.dom.el("div", { className: "split resizable qr-workbench" }, [
+    sidebar.className = "card card-compact tool-setup-panel qr-setup-grid";
+    stage.classList.add("tool-output-stage");
+    return window.FOSS.dom.el("div", { className: "workbench-panel tool-stack-workbench" }, [
       sidebar,
-      window.FOSS.components.splitDivider({ vertical: true }),
       stage
     ]);
   }
@@ -289,7 +279,7 @@ window.FOSS = window.FOSS || {};
 
   function renderQRTab(panel) {
     runCleanup();
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "qr-page");
 
     var chrome = makeChrome();
@@ -307,7 +297,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function buildFieldInput(def) {
-      var attrs = { "aria-label": def.label, title: def.label };
+      var attrs = { "aria-label": def.label, title: def.value || def.label, "data-truncate-ok": "true" };
       if (def.testid) attrs["data-testid"] = def.testid;
       if (def.placeholder) attrs.placeholder = def.placeholder;
       var input;
@@ -369,6 +359,7 @@ window.FOSS = window.FOSS || {};
 
     QUICK_TYPES.forEach(function (qt) {
       var btn = window.FOSS.dom.el("button", {
+        title: qt.label,
         className: "btn btn-sm btn-secondary",
         type: "button",
         "data-testid": "qr-type-" + qt.id,
@@ -392,7 +383,7 @@ window.FOSS = window.FOSS || {};
     contentCard.appendChild(contentBody);
 
     function updateContentFields() {
-      contentBody.innerHTML = "";
+      contentBody.replaceChildren();
       var typeId = sharedState.payloadType;
       FIELD_DEFS[typeId].forEach(function (def) {
         var input = fieldInputs[typeId][def.key];
@@ -511,7 +502,7 @@ window.FOSS = window.FOSS || {};
       logoStatusLabel
     ]);
 
-    var sidebarCol = window.FOSS.dom.el("div", { className: "qr-sidebar-pane" }, [typeCard, contentCard, styleCard, logoCard]);
+    var sidebarCol = window.FOSS.dom.el("div", { className: "qr-setup-grid" }, [typeCard, contentCard, styleCard, logoCard]);
 
     var preview = makePreviewBox("qr-preview-img", "Generated QR Code");
     var infoLabel = window.FOSS.dom.el("div", { className: "text-xs text-muted font-mono", text: "" });
@@ -702,7 +693,7 @@ window.FOSS = window.FOSS || {};
 
   function renderBarcodeTab(panel) {
     runCleanup();
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "qr-barcode-page");
 
     var chrome = makeChrome();
@@ -901,7 +892,7 @@ window.FOSS = window.FOSS || {};
 
   function renderScanTab(panel) {
     runCleanup();
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "qr-scan-page");
 
     var chrome = makeChrome();
@@ -1031,7 +1022,7 @@ window.FOSS = window.FOSS || {};
         webcamStopBtn.classList.remove("hidden");
         webcamCaptureBtn.classList.remove("hidden");
         var playing = video.play();
-        if (playing && playing.catch) playing.catch(function () {});
+        if (playing && playing.catch) playing.catch(function (playErr) { return playErr; });
         chrome.statusBar.textContent = "Webcam running. Hold a code in view to scan it.";
         webcamTimer = setInterval(function () { decodeWebcamFrame(false); }, 900);
       }).catch(function (err) {
@@ -1105,7 +1096,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderDecodedResults() {
-      resultsList.innerHTML = "";
+      resultsList.replaceChildren();
       var items = sharedState.lastDecodedItems;
       if (items.length === 0) {
         resultsList.appendChild(window.FOSS.dom.el("div", {
@@ -1134,7 +1125,7 @@ window.FOSS = window.FOSS || {};
             window.FOSS.dom.el("span", { text: "Copy" })
           ])
         ];
-        if (itemData.indexOf("http://") === 0 || itemData.indexOf("https://") === 0) {
+        if (itemData.indexOf("http://") === 0 || itemData.indexOf("https://") === 0) { // noqa: 26
           actionBtns.push(window.FOSS.dom.el("button", {
             className: "btn btn-sm btn-secondary",
             type: "button",

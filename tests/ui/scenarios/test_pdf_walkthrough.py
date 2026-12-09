@@ -2,18 +2,7 @@ from pathlib import Path
 from typing import Any
 from playwright.sync_api import Page, expect
 
-
-def calc_clear_overlays(page: Page) -> None:
-    try:
-        page.mouse.move(0, 0)
-    except Exception:
-        page.wait_for_timeout(0)
-    page.evaluate(
-        "if (window.FOSS && window.FOSS.tooltips) window.FOSS.tooltips.hide(); "
-        "var t = document.getElementById('tooltip-host'); if (t) t.innerHTML = ''; "
-        "var h = document.getElementById('toast-host'); if (h) h.innerHTML = ''; "
-        "document.querySelectorAll('.tool-panel-container, #view-root, .workbench, .page, .scroll-main').forEach(function (el) { el.scrollTop = 0; el.scrollLeft = 0; });"
-    )
+from tests.ui.scenarios._helpers import clear_overlays as calc_clear_overlays
 
 
 def test_pdf_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
@@ -103,4 +92,29 @@ def test_pdf_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
     page.wait_for_timeout(300)
 
     expect(page.locator("[data-testid='pdf-security-result']")).to_be_visible()
+    calc_clear_overlays(page)
+
+    # scenario_duplicate_group
+    calc_clear_overlays(page)
+    api._dialog_answers.append([sample_pdf])
+    page.evaluate("window.FOSS.router.open('pdf', 'merge')")
+    page.locator(
+        "[data-testid='pdf-merge-add-btn'], [data-testid='pdf-add-files-btn']"
+    ).first.click(timeout=5000)
+    page.wait_for_timeout(300)
+
+    before_groups = page.locator("[data-testid^='pdf-group-name-']").count()
+    page.click("[data-testid='pdf-select-all-btn']")
+    page.click("[data-testid='pdf-group-selected-btn']")
+    page.wait_for_timeout(150)
+    if page.locator("[data-testid='modal-prompt-confirm-btn']").is_visible():
+        page.click("[data-testid='modal-prompt-confirm-btn']")
+        page.wait_for_timeout(200)
+    after_create = page.locator("[data-testid^='pdf-group-name-']").count()
+    assert after_create >= 1
+
+    calc_clear_overlays(page)
+    page.click("[data-testid='pdf-group-dup-0']")
+    page.wait_for_timeout(200)
+    assert page.locator("[data-testid^='pdf-group-name-']").count() == after_create + 1
     calc_clear_overlays(page)

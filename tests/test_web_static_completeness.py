@@ -5,11 +5,11 @@ def test_web_static_completeness() -> None:
     # Assert all required files exist and are valid UTF-8.
     expected_tools = [
         "archive.js", "collage.js", "compressor.js", "converter.js",
-        "data.js", "encoding.js", "images.js", "markdown.js",
+        "data.js", "data_brokers.js", "encoding.js", "images.js", "markdown.js",
         "media.js", "metadata.js", "model3d.js", "network_monitor.js",
         "ocr.js", "palette.js", "pdf.js", "playlist.js",
-        "qr.js", "renamer.js", "resume.js", "text_tools.js",
-        "unit_converter.js"
+        "qr.js", "renamer.js", "resume.js", "sherlock.js", "svg_converter.js",
+        "text_tools.js", "unit_converter.js"
     ]
     expected_css = [
         "tokens.css", "themes.css", "base.css",

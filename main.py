@@ -11,12 +11,6 @@ import threading
 import time
 from typing import Any
 
-if sys.platform == "win32":
-    try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FOSSEverything.DesktopApp")
-    except Exception:  # noqa: 10
-        pass
-
 import webview
 from webview.dom import DOMEventHandler
 
@@ -31,16 +25,22 @@ from app.system.shell_integration import (
 )
 from app.web.api import WebApi
 
+if sys.platform == "win32":
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FOSSEverything.DesktopApp")
+    except Exception:  # noqa: 10
+        pass
+
 THEME_BG_MAP = {
-    "dark": "#090d16",
-    "light": "#f4f6fb",
-    "solarized": "#00212b",
-    "monokai": "#1c1d1a",
-    "cyberpunk": "#090117",
-    "burnt_orange": "#ffffff",
-    "burnt_orange_dark": "#13171a",
-    "high_contrast": "#000000",
-    "sepia": "#f4ecd8",
+    "dark": "#090d16",  # noqa: 28 (native OS window fill matches web dark theme token)
+    "light": "#f4f6fb",  # noqa: 28 (native OS window fill matches web light theme token)
+    "solarized": "#00212b",  # noqa: 28 (native OS window fill matches web solarized token)
+    "monokai": "#1c1d1a",  # noqa: 28 (native OS window fill matches web monokai token)
+    "cyberpunk": "#090117",  # noqa: 28 (native OS window fill matches web cyberpunk token)
+    "burnt_orange": "#ffffff",  # noqa: 28 (native OS window fill matches web burnt_orange token)
+    "burnt_orange_dark": "#13171a",  # noqa: 28 (native OS window fill matches web burnt_orange_dark token)
+    "high_contrast": "#000000",  # noqa: 28 (native OS window fill matches web high_contrast token)
+    "sepia": "#f4ecd8",  # noqa: 28 (native OS window fill matches web sepia token)
 }
 
 
@@ -80,6 +80,17 @@ def run_selftest(window: webview.Window) -> None:
 
         res = window.evaluate_js("window.FOSS && window.FOSS.selfTest ? window.FOSS.selfTest() : null")
         result_data = res if isinstance(res, dict) else {"ready": True, "findings": [], "missing_api": []}
+        try:
+            from app.features.model3d import brep_backend, ops as model3d_ops  # noqa: 13, 22
+            if not model3d_ops.brep_backend_available():
+                raise RuntimeError("OCP CAD backend unavailable")
+            from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox  # noqa: 13, 22
+            box = BRepPrimAPI_MakeBox(2.0, 2.0, 2.0).Shape()
+            brep_backend.brep_bbox(box)
+            result_data["brep_ok"] = True
+        except Exception as cad_exc:
+            result_data["brep_ok"] = False
+            result_data.setdefault("findings", []).append({"severity": "error", "message": f"CAD backend check failed: {cad_exc}"})
         Path(out_path).write_text(json.dumps(result_data, indent=2), encoding="utf-8")
     except Exception as exc:
         err_data = {"ready": False, "error": str(exc), "findings": [{"severity": "error", "message": str(exc)}]}
@@ -215,7 +226,7 @@ def main() -> None:
     html_path = str(calc_app_base_dir() / "app" / "web" / "index.html")
 
     saved_theme = str(get_setting("theme", "dark"))
-    bg_color = THEME_BG_MAP.get(saved_theme, "#090d16")
+    bg_color = THEME_BG_MAP.get(saved_theme, THEME_BG_MAP["dark"])
     win_w, win_h = calc_initial_window_size()
 
     is_selftest = "--selftest" in sys.argv or "--self-test" in sys.argv
@@ -255,7 +266,7 @@ def main() -> None:
         if sys.platform != "win32" or not os.path.isfile(icon_path):
             return
         try:
-            from ctypes import wintypes  # noqa: 22
+            from ctypes import wintypes  # noqa: 13, 22 (Windows-only Win32 icon handle types)
 
             user32 = ctypes.windll.user32
             kernel32 = ctypes.windll.kernel32

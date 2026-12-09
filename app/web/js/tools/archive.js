@@ -10,9 +10,9 @@ window.FOSS = window.FOSS || {};
   var FORMAT_LABELS = [
     { fmt: "zip", name: "ZIP Archive (*.zip)", ext: "zip" },
     { fmt: "tar", name: "TAR Archive (*.tar)", ext: "tar" },
-    { fmt: "tar.gz", name: "TAR.GZ Archive (*.tar.gz)", ext: "tar.gz" },
-    { fmt: "tar.xz", name: "TAR.XZ Archive (*.tar.xz)", ext: "tar.xz" },
-    { fmt: "tar.bz2", name: "TAR.BZ2 Archive (*.tar.bz2)", ext: "tar.bz2" }
+    { fmt: "tar.gz", name: "TAR GZ Archive (*.tar.gz)", ext: "tar.gz" },
+    { fmt: "tar.xz", name: "TAR XZ Archive (*.tar.xz)", ext: "tar.xz" },
+    { fmt: "tar.bz2", name: "TAR BZ2 Archive (*.tar.bz2)", ext: "tar.bz2" }
   ];
 
   function archiveFileTypes(selectedFmt) {
@@ -45,18 +45,11 @@ window.FOSS = window.FOSS || {};
     return hex ? hex.slice(0, 12) + "..." : "-";
   }
 
-  function formatBytes(bytes) {
-    if (bytes === 0 || !bytes) return "0 B";
-    var units = ["B", "KB", "MB", "GB", "TB"];
-    var idx = Math.floor(Math.log(bytes) / Math.log(1024));
-    idx = Math.min(idx, units.length - 1);
-    var val = (bytes / Math.pow(1024, idx)).toFixed(idx === 0 ? 0 : 1);
-    return val + " " + units[idx];
-  }
+  var formatBytes = window.FOSS.dom.formatBytes;
 
   // TAB 1: Create Archive
   function renderCreate(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var currentSources = globalQueuedSources.slice();
 
@@ -91,7 +84,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText, details) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "archive-create-result-card",
         title: titleText || "Archive Created",
@@ -158,21 +151,15 @@ window.FOSS = window.FOSS || {};
     };
 
     var addFilesBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary",
+      title: "Add Files...",
+      className: "btn btn-primary btn-sm",
       "data-testid": "archive-add-files-btn",
       type: "button",
       onClick: handleAddFiles
-    }, [window.FOSS.icons.el("file-plus", 16), window.FOSS.dom.el("span", { text: "Add Files..." })]);
-
-    var chooseSourceBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary",
-      "data-testid": "archive-choose-source",
-      type: "button",
-      onClick: handleAddFiles
-    }, [window.FOSS.icons.el("file-plus", 16), window.FOSS.dom.el("span", { text: "Add Files..." })]);
+    }, [window.FOSS.icons.el("file-plus", 14), window.FOSS.dom.el("span", { text: "Add Files..." })]);
 
     var addFolderBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary",
+      className: "btn btn-secondary btn-sm",
       "data-testid": "archive-add-folder-btn",
       type: "button",
       onClick: function () {
@@ -188,6 +175,7 @@ window.FOSS = window.FOSS || {};
     }, [window.FOSS.icons.el("folder", 16), window.FOSS.dom.el("span", { text: "Add Folder..." })]);
 
     var clearQueueBtn = window.FOSS.dom.el("button", {
+      title: "Clear Queue",
       className: "btn btn-ghost btn-sm",
       "data-testid": "archive-clear-queue-btn",
       type: "button",
@@ -242,24 +230,7 @@ window.FOSS = window.FOSS || {};
       }
     }, [window.FOSS.icons.el("archive", 16), window.FOSS.dom.el("span", { text: "Create Archive" })]);
 
-    // Left controls pane
-    var leftSettingsCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3"
-    }, [
-      window.FOSS.dom.el("div", { className: "card-title text-sm font-semibold", text: "Packaging Options" }),
-      window.FOSS.components.field("Archive Format", formatSelect),
-      window.FOSS.components.field("Compression Level", compSelect),
-      createBtn
-    ]);
-
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "archive-sidebar-pane",
-      style: "width: 100%; min-width: 0;"
-    }, [
-      leftSettingsCard
-    ]);
-
-    // Right Queue Table Pane
+    // Queue Table Pane
     var queueTableHost = window.FOSS.dom.el("div", {
       className: "grow flex-col gap-2 overflow-x-auto",
       "data-testid": "archive-sources-table",
@@ -267,7 +238,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function renderQueueTable() {
-      queueTableHost.innerHTML = "";
+      queueTableHost.replaceChildren();
       if (currentSources.length === 0) {
         queueTableHost.appendChild(window.FOSS.dom.el("div", {
           className: "text-muted text-sm p-8 text-center font-mono",
@@ -323,50 +294,47 @@ window.FOSS = window.FOSS || {};
       queueTableHost.appendChild(table);
     }
 
-    var stageCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3 grow",
-      style: "min-width: 0; max-width: 100%; box-sizing: border-box;"
+    var setupPanel = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "archive-create-setup-panel"
     }, [
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center justify-between flex-wrap" }, [
-        window.FOSS.dom.el("div", { className: "row gap-2" }, [
-          addFilesBtn,
-          chooseSourceBtn,
-          addFolderBtn
-        ]),
-        window.FOSS.dom.el("div", { className: "row gap-2 items-center" }, [
-          sourceDisplay,
-          clearQueueBtn
-        ])
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        addFilesBtn,
+        addFolderBtn,
+        window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Format:" }),
+        formatSelect,
+        window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Compression:" }),
+        compSelect,
+        createBtn,
+        clearQueueBtn
       ]),
-      queueTableHost
+      window.FOSS.dom.el("div", { className: "tool-status-strip" }, [
+        sourceDisplay,
+        statusBar
+      ])
     ]);
 
     var stageWrapper = window.FOSS.dom.el("div", {
-      className: "archive-stage-pane grow",
-      style: "width: 100%; min-width: 0;"
+      className: "tool-output-stage"
     }, [
-      stageCard
+      window.FOSS.dom.el("div", { className: "card card-compact tool-output-scroll" }, [
+        queueTableHost
+      ])
     ]);
 
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable archive-workbench"
-    }, [
-      sidebar,
-      window.FOSS.components.splitDivider({ vertical: true }),
+    panel.appendChild(window.FOSS.dom.el("div", { className: "workbench-panel tool-stack-workbench" }, [
+      setupPanel,
+      errorBanner,
+      resultHost,
       stageWrapper
-    ]);
-
-    panel.appendChild(statusBar);
-    panel.appendChild(errorBanner);
-    panel.appendChild(resultHost);
-    panel.appendChild(split);
+    ]));
 
     updateSourceDisplay();
   }
 
   // TAB 2: Extract Archive
   function renderExtract(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var currentArchivePath = "";
 
@@ -401,7 +369,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "archive-extract-result-card",
         title: titleText || "Extraction Complete",
@@ -443,7 +411,7 @@ window.FOSS = window.FOSS || {};
           statusBar.textContent = "Archive loaded: " + (res.count || 0) + " files.";
           var fmt = res.format || "unknown";
           var sizeStr = formatBytes(res.total_size_bytes || 0);
-          summaryText.innerHTML = "";
+          summaryText.replaceChildren();
           summaryText.appendChild(window.FOSS.dom.el("div", { className: "stack-sm" }, [
             window.FOSS.dom.el("div", { text: "Archive: " + archPath.split(/[/\\]/).pop() }),
             window.FOSS.dom.el("div", { text: "Format: " + fmt.toUpperCase() }),
@@ -484,6 +452,7 @@ window.FOSS = window.FOSS || {};
     }, [window.FOSS.icons.el("folder", 14), window.FOSS.dom.el("span", { text: "Browse Folder..." })]);
 
     var extractBtn = window.FOSS.dom.el("button", {
+      title: "Extract All Files",
       className: "btn btn-primary",
       "data-testid": "archive-extract-run-btn",
       type: "button",
@@ -523,14 +492,25 @@ window.FOSS = window.FOSS || {};
       extractBtn
     ]);
 
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "archive-sidebar-pane",
-      style: "width: 100%; min-width: 0;"
-    }, [leftCard]);
+    var extractSetupPanel = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "archive-extract-setup-panel"
+    }, [
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        chooseArchiveBtn,
+        window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Destination:" }),
+        targetDirInput,
+        browseTargetBtn,
+        window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "SHA-256:" }),
+        expectedShaInput,
+        extractBtn
+      ]),
+      statusBar
+    ]);
 
     var securityBadge = window.FOSS.dom.el("div", {
       className: "row gap-2 items-center text-xs text-muted mb-sm p-2",
-      style: "background: var(--bg-surface-sunken); border-radius: var(--radius-sm); border: 1px solid var(--border);"
+      style: "background: var(--bg-surface-sunken); border-radius: var(--radius-sm); border: var(--border-w) solid var(--border);"
     }, [
       window.FOSS.icons.el("shield", 16),
       window.FOSS.dom.el("span", { text: "Path traversal (Zip-Slip/Tar-Slip) protection active: entries escaping destination root are rejected." })
@@ -544,28 +524,17 @@ window.FOSS = window.FOSS || {};
       summaryText
     ]);
 
-    var stageWrapper = window.FOSS.dom.el("div", {
-      className: "archive-stage-pane grow",
-      style: "width: 100%; min-width: 0;"
-    }, [summaryCard]);
-
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable archive-workbench"
-    }, [
-      sidebar,
-      window.FOSS.components.splitDivider({ vertical: true }),
-      stageWrapper
-    ]);
-
-    panel.appendChild(statusBar);
-    panel.appendChild(errorBanner);
-    panel.appendChild(resultHost);
-    panel.appendChild(split);
+    panel.appendChild(window.FOSS.dom.el("div", { className: "workbench-panel tool-stack-workbench" }, [
+      extractSetupPanel,
+      errorBanner,
+      resultHost,
+      window.FOSS.dom.el("div", { className: "tool-output-stage" }, [summaryCard])
+    ]));
   }
 
   // TAB 3: Inspect & Convert
   function renderInspect(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var selectedMemberNames = new Set();
     var filterQuery = "";
@@ -601,7 +570,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "archive-inspect-result-card",
         title: titleText || "Operation Complete",
@@ -617,7 +586,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function renderMembersTable() {
-      tableHost.innerHTML = "";
+      tableHost.replaceChildren();
       if (globalInspectMembers.length === 0) {
         tableHost.appendChild(window.FOSS.dom.el("div", {
           className: "text-muted text-sm p-8 text-center font-mono",
@@ -710,6 +679,7 @@ window.FOSS = window.FOSS || {};
     }, [window.FOSS.icons.el("archive", 16), window.FOSS.dom.el("span", { text: "Choose Archive..." })]);
 
     var testIntegrityBtn = window.FOSS.dom.el("button", {
+      title: "Test Integrity",
       className: "btn btn-secondary btn-sm",
       "data-testid": "archive-test-integrity-btn",
       type: "button",
@@ -759,6 +729,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var verifyHashBtn = window.FOSS.dom.el("button", {
+      title: "Verify SHA-256",
       className: "btn btn-secondary btn-sm",
       "data-testid": "archive-verify-sha-btn",
       type: "button",

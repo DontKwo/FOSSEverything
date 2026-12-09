@@ -41,7 +41,23 @@ def _prune_discovery_cache_documents(bundle_root: str) -> int:
     return removed
 
 
-def build(onefile: bool = False, skip_tests: bool = False) -> None:
+def _write_app_version(version: str | None) -> None:
+    if not version:
+        return
+    clean = version.strip().lstrip("vV")
+    if not clean:
+        return
+    ver_file = Path(ROOT_DIR) / "app" / "_version.py"
+    ver_file.write_text(
+        '"""Application version constant updated during release builds."""\n'
+        "from __future__ import annotations\n\n"
+        f'APP_VERSION = "{clean}"\n',
+        encoding="utf-8",
+    )
+
+
+def build(onefile: bool = False, skip_tests: bool = False, version: str | None = None) -> None:
+    _write_app_version(version)
     print("=" * 60)  # noqa: 25 (CLI status output, not debug)
     print("   FOSSEverything - One-Click Standalone Executable Builder")  # noqa: 25 (CLI status output, not debug)
     print("=" * 60)  # noqa: 25 (CLI status output, not debug)
@@ -89,7 +105,7 @@ def build(onefile: bool = False, skip_tests: bool = False) -> None:
     web_dir = os.path.join(ROOT_DIR, "app", "web")
     if os.path.exists(web_dir):
         cmd.extend(["--add-data", f"{web_dir}{os.pathsep}app/web"])
-    import webview
+    import webview  # noqa: 13 (resolved after CLI flags are parsed)
     wv_lib = os.path.join(os.path.dirname(webview.__file__), "lib")
     if os.path.exists(wv_lib):
         cmd.extend(["--add-data", f"{wv_lib}{os.pathsep}webview/lib"])
@@ -129,6 +145,7 @@ def build(onefile: bool = False, skip_tests: bool = False) -> None:
         "psutil",
         "matplotlib",
         "pint",
+        "yt_dlp",
     ]
     for imp in hidden_imports:
         cmd.extend(["--hidden-import", imp])
@@ -142,13 +159,17 @@ def build(onefile: bool = False, skip_tests: bool = False) -> None:
     cmd.extend(["--collect-all", "language_tool_python"])
     cmd.extend(["--collect-all", "pint"])
 
-    # The optional CAD backend ships native binaries PyInstaller can't auto-discover.
-    try:
-        import OCP  # noqa: 22
-        cmd.extend(["--collect-all", "OCP"])
-        print("Found optional CAD backend (OCP); collecting it into the build.")  # noqa: 25 (CLI status output, not debug)
-    except ImportError:
-        print("Optional CAD backend (OCP) not installed; build will support STL/OBJ/PLY only.")  # noqa: 25 (CLI status output, not debug)
+    # Built-in CAD backend (OCP) ships native binaries PyInstaller can't auto-discover.
+    import OCP  # noqa: 13, 22 (build-time verification that OCP is installed)
+    cmd.extend(["--collect-all", "OCP"])
+    print("Collecting built-in CAD backend (OCP) into the build.")  # noqa: 25 (CLI status output, not debug)
+
+    sherlock_data = os.path.join(ROOT_DIR, "app", "features", "sherlock", "data.json")
+    if os.path.isfile(sherlock_data):
+        cmd.extend(["--add-data", f"{sherlock_data}{os.pathsep}app/features/sherlock"])
+    data_brokers_dir = os.path.join(ROOT_DIR, "app", "features", "data_brokers", "vendor", "data")
+    if os.path.isdir(data_brokers_dir):
+        cmd.extend(["--add-data", f"{data_brokers_dir}{os.pathsep}app/features/data_brokers/vendor/data"])
 
 
 
@@ -185,4 +206,5 @@ def build(onefile: bool = False, skip_tests: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    build(onefile="--onefile" in sys.argv, skip_tests="--skip-tests" in sys.argv)
+    ver_arg = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--version=")), None)
+    build(onefile="--onefile" in sys.argv, skip_tests="--skip-tests" in sys.argv, version=ver_arg)

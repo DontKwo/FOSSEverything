@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime
+import importlib.util
 import json
 import os
 import platform
@@ -47,7 +48,7 @@ def _probe_tool_version(binary_path: str, arg: str = "--version") -> str | None:
 
 
 def check_external_dependencies() -> dict[str, dict[str, Any]]:
-    # Query installed external tools required for optional features.
+    # Query installed external tools and built-in media/CAD runtimes.
     dependencies: dict[str, tuple[list[str], str, str]] = {
         "ffmpeg": (["ffmpeg"], "-version", "Required for video transcoding and media timelines"),
         "tesseract": (["tesseract"], "--version", "Required for offline OCR extraction"),
@@ -55,7 +56,7 @@ def check_external_dependencies() -> dict[str, dict[str, Any]]:
         "pandoc": (["pandoc"], "--version", "Required for markdown/docx document conversions"),
         "calibre": (["ebook-convert"], "--version", "Required for EPUB/MOBI conversion"),
         "ghostscript": (["gs", "gswin64c", "gswin32c"], "--version", "Optional accelerator for PDF rasterization"),
-        "yt-dlp": (["yt-dlp", "yt_dlp"], "--version", "Optional for online playlist track fetching"),
+        "yt-dlp": (["yt-dlp", "yt_dlp"], "--version", "Built-in YouTube playlist metadata extractor"),
     }
 
     results: dict[str, dict[str, Any]] = {}
@@ -74,6 +75,13 @@ def check_external_dependencies() -> dict[str, dict[str, Any]]:
                 "version": version_str or "Detected",
                 "description": description,
             }
+        elif dep_name == "yt-dlp" and importlib.util.find_spec("yt_dlp") is not None:
+            results[dep_name] = {
+                "available": True,
+                "path": "Built-in Python package (yt_dlp)",
+                "version": "Built-in",
+                "description": description,
+            }
         else:
             results[dep_name] = {
                 "available": False,
@@ -81,6 +89,14 @@ def check_external_dependencies() -> dict[str, dict[str, Any]]:
                 "version": None,
                 "description": description,
             }
+
+    ocp_available = importlib.util.find_spec("OCP") is not None
+    results["cadquery-ocp"] = {
+        "available": ocp_available,
+        "path": "Built-in Python package (OCP)" if ocp_available else None,
+        "version": "Built-in" if ocp_available else None,
+        "description": "Built-in OpenCASCADE STEP/IGES CAD engine",
+    }
     return results
 
 

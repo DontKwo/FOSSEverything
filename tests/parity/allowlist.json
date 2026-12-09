@@ -48,6 +48,7 @@
   "app.features.media.tab:MediaTab",
   "app.features.metadata.ops:strip_metadata",
   "app.features.metadata.tab:MetadataTab",
+  "app.features.model3d.ops:CAD_INSTALL_HINT",
   "app.features.model3d.tab:Model3DTab",
   "app.features.model3d.viewport:Model3DViewport",
   "app.features.network_monitor.db:HistoryFilter",

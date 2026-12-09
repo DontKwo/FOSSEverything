@@ -39,7 +39,7 @@ jobs:
       - name: Run Strict Linter and Link Check
         shell: bash
         run: |
-          if ! uv run --no-project python "${{ runner.temp }}/_aitools/scripts/claudemd_linter.py" . --level strict --full --no-cache; then
+          if ! uv run --no-project python "${{ runner.temp }}/_aitools/scripts/ai_linter.py" . --level strict --full --no-cache; then
             cat "${{ runner.temp }}/_aitools/scripts"/lint_report_*.txt || true
             exit 1
           fi
@@ -95,7 +95,7 @@ jobs:
 
       - name: Build Executable and Windows Setup
         run: |
-          uv run python scripts/build_executable.py --skip-tests
+          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
           .\dist\FOSSEverything\FOSSEverything.exe --self-test
           uv run python scripts/build_installer.py --version=${{ needs.lint-and-test.outputs.version }}
           mkdir -Force release-assets | Out-Null
@@ -127,7 +127,7 @@ jobs:
 
       - name: Build macOS App and DMG
         run: |
-          uv run python scripts/build_executable.py --skip-tests
+          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
           ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --self-test
           mkdir -p release-assets
           hdiutil create -volname "FOSSEverything" -srcfolder dist/FOSSEverything.app -ov -format UDZO release-assets/FOSSEverything-macOS.dmg
@@ -163,7 +163,7 @@ jobs:
 
       - name: Build Linux Package and Self-Test
         run: |
-          uv run python scripts/build_executable.py --skip-tests
+          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
           xvfb-run -a ./dist/FOSSEverything/FOSSEverything --self-test || ./dist/FOSSEverything/FOSSEverything --configure --theme=dark --ui-scale=1.0
           mkdir -p release-assets stage/FOSSEverything
           cp -r dist/FOSSEverything/* stage/FOSSEverything/

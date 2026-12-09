@@ -1,4 +1,4 @@
-// OCR Studio: offline text extraction from images and PDFs, searchable PDF creation, and batch OCR.
+// OCR Studio: unified 1-to-N document & batch OCR, top setup controls, naming schemes, and searchable PDF output.
 window.FOSS = window.FOSS || {};
 
 (function () {
@@ -23,6 +23,7 @@ window.FOSS = window.FOSS || {};
     vie: "Vietnamese"
   };
   var INPUT_TYPES = ["pdf", "png", "jpg", "jpeg", "webp", "tif", "tiff", "bmp"];
+  var pendingPaths = [];
 
   function ocrDefault(key, fallback) {
     return window.FOSS.toolDefaults.get("ocr", key, fallback);
@@ -40,7 +41,7 @@ window.FOSS = window.FOSS || {};
 
   function fillLanguages(select, catalog) {
     var keep = select.value;
-    select.innerHTML = "";
+    select.replaceChildren();
     languageOptions(catalog, keep).forEach(function (opt) {
       select.appendChild(opt);
     });
@@ -54,33 +55,32 @@ window.FOSS = window.FOSS || {};
   }
 
   function copyToClipboard(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () {});
-    }
-    var ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.setProperty("position", "fixed");
-    ta.style.setProperty("opacity", "0");
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand("copy");
-    } catch (e) {}
-    document.body.removeChild(ta);
+    window.FOSS.dom.copyText(text).catch(function () {
+      window.FOSS.toast.show({ message: "Clipboard copy unavailable in this context.", type: "warning" });
+    });
   }
 
-  // TAB 1: Document OCR
-  function renderDocumentOcr(panel, ctx) {
-    panel.innerHTML = "";
+  function renderUnifiedOcr(panel, ctx) {
+    panel.replaceChildren();
+    panel.setAttribute("data-testid", "ocr-page");
+
+    var queue = [];
     var currentFile = "";
     var currentPage = 0;
     var totalPages = 1;
     var fileInspection = null;
+    var previewZoom = 1.0;
 
-    var statusBar = window.FOSS.dom.el("div", {
+    var statusBar = window.FOSS.dom.el("span", {
       className: "text-xs text-muted",
       "data-testid": "ocr-status",
       text: "Ready"
+    });
+
+    var sourceLabel = window.FOSS.dom.el("span", {
+      className: "font-mono text-xs text-muted",
+      "data-testid": "ocr-file-display",
+      text: "No file selected"
     });
 
     var errorBanner = window.FOSS.dom.el("div", {
@@ -96,7 +96,6 @@ window.FOSS = window.FOSS || {};
       if (s) s.textContent = msg;
       errorBanner.classList.remove("hidden");
       statusBar.textContent = "Error: " + msg;
-      leftCol.scrollTop = 0;
     }
 
     function clearError() {
@@ -108,19 +107,21 @@ window.FOSS = window.FOSS || {};
       "data-testid": "ocr-result-host"
     });
 
+    var batchResultHost = window.FOSS.dom.el("div", {
+      className: "hidden",
+      "data-testid": "ocr-batch-result"
+    });
+
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
-      var card = window.FOSS.components.resultCard({
+      resultHost.replaceChildren();
+      resultHost.appendChild(window.FOSS.components.resultCard({
         testid: "ocr-result-card",
         title: titleText || "OCR Completed",
         outputPath: path
-      });
-      resultHost.appendChild(card);
+      }));
       resultHost.classList.remove("hidden");
-      leftCol.scrollTop = 0;
     }
 
-    // Searchable PDF status banner
     var searchableBanner = window.FOSS.dom.el("div", {
       className: "banner info hidden",
       "data-testid": "ocr-searchable-banner"
@@ -144,26 +145,278 @@ window.FOSS = window.FOSS || {};
       searchableBanner.classList.remove("hidden");
     }
 
-    // Page preview element with zoom controls and expanded viewport
-    var previewZoom = 1.0;
+    // Shared OCR setup controls
+    var langSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm",
+      "data-testid": "ocr-language",
+      "aria-label": "OCR Language"
+    }, languageOptions(LANGUAGES, ocrDefault("language", "eng")));
+    langSelect.value = ocrDefault("language", "eng");
+
+    window.FOSS.api("ocr_languages", {}).then(function (res) {
+      if (res && res.catalog) fillLanguages(langSelect, res.catalog);
+      if (res && res.installed && res.installed.length === 0) {
+        showError("Tesseract OCR is not installed on this system. Please install Tesseract to enable text recognition.");
+      }
+    });
+
+    var dpiSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm",
+      "data-testid": "ocr-dpi",
+      "aria-label": "OCR DPI Resolution"
+    }, [
+      window.FOSS.dom.el("option", { value: "150", text: "150 DPI" }),
+      window.FOSS.dom.el("option", { value: "200", text: "200 DPI" }),
+      window.FOSS.dom.el("option", { value: "300", text: "300 DPI" })
+    ]);
+    dpiSelect.value = String(ocrDefault("dpi", "200"));
+
+    var pageRangeInput = window.FOSS.dom.el("input", {
+      type: "text",
+      className: "input input-sm input-compact",
+      placeholder: "Pages (e.g. 1-4)",
+      "data-testid": "ocr-page-range",
+      "aria-label": "Page selection ranges"
+    });
+
+    var forceOverwriteCheck = window.FOSS.dom.el("input", {
+      type: "checkbox",
+      checked: !!ocrDefault("force_reocr", false),
+      "data-testid": "ocr-force-reocr-check",
+      "aria-label": "Force re-OCR on pages with existing searchable text"
+    });
+
+    var defaultRecursive = ocrDefault("batch_recursive", true) !== false;
+    var recursiveCheck = window.FOSS.dom.el("input", {
+      type: "checkbox",
+      checked: defaultRecursive,
+      "data-testid": "ocr-batch-recursive",
+      "aria-label": "Include subfolders"
+    });
+
+    var formatSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm",
+      "data-testid": "ocr-output-format",
+      "aria-label": "Output text format"
+    }, [
+      window.FOSS.dom.el("option", { value: "txt", text: "Plain Text (.txt)" }),
+      window.FOSS.dom.el("option", { value: "md", text: "Markdown (.md)" })
+    ]);
+    formatSelect.value = ocrDefault("output_format", "txt");
+
+    var batchFormatSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm",
+      "data-testid": "ocr-batch-format",
+      "aria-label": "Batch Output Format",
+      onChange: function () {
+        refreshNamingPreview();
+        renderBatchTable();
+      }
+    }, [
+      window.FOSS.dom.el("option", { value: "pdf", text: "Searchable PDF (.pdf)", selected: true }),
+      window.FOSS.dom.el("option", { value: "txt", text: "Plain Text (.txt)" }),
+      window.FOSS.dom.el("option", { value: "md", text: "Markdown (.md)" })
+    ]);
+
+    var namingControls = window.FOSS.outputNaming.createControls({
+      testidPrefix: "ocr",
+      defaultScheme: "suffix",
+      defaultSuffix: "_ocr",
+      samplePath: "scan.png",
+      sampleExt: "pdf",
+      onChange: function () {
+        renderBatchTable();
+      }
+    });
+
+    function refreshNamingPreview() {
+      var sample = queue.length ? queue[0] : "scan.png";
+      var ext = queue.length > 1 ? batchFormatSelect.value : "pdf";
+      namingControls.updatePreview(sample, ext, Math.max(1, queue.length));
+    }
+
+    var outFolderInput = window.FOSS.dom.el("input", {
+      type: "text",
+      className: "input input-sm grow",
+      placeholder: "Same folder as each source file",
+      title: "Batch destination folder",
+      "data-truncate-ok": "true",
+      "data-testid": "ocr-batch-out-folder",
+      "aria-label": "Batch destination folder"
+    });
+
+    var browseFolderBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "ocr-batch-browse-folder",
+      onClick: function () {
+        window.FOSS.api("select_folder", { title: "Select Destination Folder" }).then(function (res) {
+          var p = (res && (res.path || res.folder_path || res.output_dir)) || "";
+          if (p) outFolderInput.value = p;
+        });
+      }
+    }, [window.FOSS.icons.el("folder", 14), window.FOSS.dom.el("span", { text: "Output Folder..." })]);
+
+    var addFilesBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-primary btn-sm",
+      type: "button",
+      "data-testid": "ocr-file-picker-browse",
+      onClick: function () {
+        clearError();
+        window.FOSS.api("select_files", {
+          title: "Select Image or PDF File(s)",
+          file_types: INPUT_TYPES
+        }).then(function (res) {
+          if (!res || res.cancelled || !res.paths || !res.paths.length) return;
+          addPaths(res.paths);
+        });
+      }
+    }, [window.FOSS.icons.el("file-plus", 14), window.FOSS.dom.el("span", { text: "Add Files..." })]);
+
+    var addFolderBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "ocr-batch-add-folder-btn",
+      onClick: function () {
+        clearError();
+        window.FOSS.api("select_folder", { title: "Select Folder for OCR" }).then(function (res) {
+          var folderP = (res && (res.path || res.folder_path || res.output_dir)) || "";
+          if (!folderP) return;
+          window.FOSS.api("ocr_scan_inputs", {
+            paths: [folderP],
+            recursive: recursiveCheck.checked
+          }).then(function (scanRes) {
+            if (scanRes && scanRes.paths && scanRes.paths.length > 0) {
+              addPaths(scanRes.paths);
+            } else {
+              window.FOSS.toast.show("No supported OCR documents found.", "info");
+            }
+          });
+        });
+      }
+    }, [window.FOSS.icons.el("folder", 14), window.FOSS.dom.el("span", { text: "Add Folder..." })]);
+
+    var extractBtn = window.FOSS.dom.el("button", {
+      title: "Extract Text",
+      className: "btn btn-primary btn-sm",
+      type: "button",
+      "data-testid": "ocr-extract-btn",
+      disabled: true,
+      onClick: function () {
+        runTextExtraction();
+      }
+    }, [window.FOSS.icons.el("file-text", 14), window.FOSS.dom.el("span", { text: "Extract Text" })]);
+
+    var makePdfBtn = window.FOSS.dom.el("button", {
+      title: "Save Searchable PDF...",
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "ocr-make-pdf-btn",
+      disabled: true,
+      onClick: function () {
+        runMakeSearchablePdf();
+      }
+    }, [window.FOSS.icons.el("pdf", 14), window.FOSS.dom.el("span", { text: "Save Searchable PDF..." })]);
+
+    var runBatchBtn = window.FOSS.dom.el("button", {
+      title: "Run Batch OCR",
+      className: "btn btn-primary btn-sm hidden",
+      type: "button",
+      "data-testid": "ocr-run-batch-btn",
+      onClick: function () {
+        executeBatch();
+      }
+    }, [window.FOSS.icons.el("play", 14), window.FOSS.dom.el("span", { text: "Run Batch OCR" })]);
+
+    var clearBtn = window.FOSS.dom.el("button", {
+      title: "Clear",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "ocr-batch-clear-btn",
+      text: "Clear",
+      onClick: function () {
+        queue = [];
+        currentFile = "";
+        fileInspection = null;
+        previewImg.classList.add("hidden");
+        previewPlaceholder.classList.remove("hidden");
+        searchableBanner.classList.add("hidden");
+        resultHost.classList.add("hidden");
+        batchResultHost.classList.add("hidden");
+        clearError();
+        syncUiMode();
+      }
+    });
+
+    var progressBar = window.FOSS.components.progress({ testid: "ocr-progress" });
+    progressBar.el.classList.add("hidden");
+
+    var batchSetupRow = window.FOSS.dom.el("div", {
+      className: "tool-setup-bar hidden",
+      "data-testid": "ocr-batch-setup-row"
+    }, [
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Batch Format:" }),
+        batchFormatSelect
+      ]),
+      browseFolderBtn,
+      outFolderInput,
+      namingControls.el
+    ]);
+
+    var setupPanel = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "ocr-setup-panel"
+    }, [
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        addFilesBtn,
+        addFolderBtn,
+        window.FOSS.dom.el("label", { className: "row gap-1 text-xs text-muted" }, [
+          recursiveCheck,
+          window.FOSS.dom.el("span", { text: "Subfolders" })
+        ]),
+        window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+          window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Language:" }),
+          langSelect
+        ]),
+        window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+          window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "DPI:" }),
+          dpiSelect
+        ]),
+        pageRangeInput,
+        window.FOSS.dom.el("label", { className: "row gap-1 text-xs text-muted" }, [
+          forceOverwriteCheck,
+          window.FOSS.dom.el("span", { text: "Force re-OCR" })
+        ]),
+        extractBtn,
+        makePdfBtn,
+        runBatchBtn,
+        clearBtn
+      ]),
+      batchSetupRow,
+      progressBar.el,
+      window.FOSS.dom.el("div", { className: "row gap-3 items-center flex-wrap" }, [
+        sourceLabel,
+        statusBar
+      ])
+    ]);
+
+    // Single Document Peer Output (Preview + Extracted Text)
     var previewImg = window.FOSS.dom.el("img", {
       "data-testid": "ocr-preview-img",
       alt: "Open a document to see preview",
       className: "ocr-preview-img hidden"
     });
-
     var previewPlaceholder = window.FOSS.dom.el("div", {
       className: "ocr-preview-placeholder text-muted text-sm text-center",
-      text: "No document loaded"
+      text: "Add an image or PDF above to preview and extract text"
     });
-
     var previewCanvas = window.FOSS.dom.el("div", {
       className: "ocr-preview-canvas",
       "data-testid": "ocr-preview-canvas"
     }, [
       window.FOSS.dom.el("div", { className: "ocr-preview-scroll" }, [previewImg, previewPlaceholder])
     ]);
-
     var zoomLevelLabel = window.FOSS.dom.el("span", {
       className: "text-xs font-mono",
       "data-testid": "ocr-zoom-level",
@@ -177,42 +430,11 @@ window.FOSS = window.FOSS || {};
       zoomLevelLabel.textContent = Math.round(previewZoom * 100) + "%";
     }
 
-    var zoomOutBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-ghost btn-xs btn-icon",
-      title: "Zoom Out",
-      "data-testid": "ocr-zoom-out",
-      "aria-label": "Zoom Out",
-      onclick: function () { applyZoom(-0.2, false); }
-    }, [window.FOSS.icons.el("minus", 12)]);
-
-    var zoomResetBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-ghost btn-xs",
-      title: "Reset Zoom",
-      "data-testid": "ocr-zoom-reset",
-      "aria-label": "Reset Zoom",
-      onclick: function () { applyZoom(0, true); }
-    }, [zoomLevelLabel]);
-
-    var zoomInBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-ghost btn-xs btn-icon",
-      title: "Zoom In",
-      "data-testid": "ocr-zoom-in",
-      "aria-label": "Zoom In",
-      onclick: function () { applyZoom(0.2, false); }
-    }, [window.FOSS.icons.el("plus", 12)]);
-
-    var zoomControls = window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
-      zoomOutBtn,
-      zoomResetBtn,
-      zoomInBtn
-    ]);
-
     var pageIndicator = window.FOSS.dom.el("span", {
       className: "text-xs font-semibold",
       "data-testid": "ocr-page-indicator",
       text: "Page 1 of 1"
     });
-
     var pageTypeBadge = window.FOSS.dom.el("span", {
       className: "badge badge-neutral text-xs",
       "data-testid": "ocr-page-type-badge",
@@ -222,6 +444,7 @@ window.FOSS = window.FOSS || {};
     function updatePageBadge() {
       if (!fileInspection) {
         pageTypeBadge.textContent = "Scanned";
+        pageTypeBadge.className = "badge badge-neutral text-xs";
         return;
       }
       var pNum = currentPage + 1;
@@ -238,32 +461,32 @@ window.FOSS = window.FOSS || {};
     }
 
     var prevBtn = window.FOSS.dom.el("button", {
+      title: "Previous",
       className: "btn btn-secondary btn-sm",
+      type: "button",
       "data-testid": "ocr-prev-btn",
-      "aria-label": "Previous Page",
-      title: "Previous Page",
       disabled: true,
-      onclick: function () {
+      onClick: function () {
         if (currentPage > 0) {
           currentPage--;
           loadPagePreview();
         }
       }
-    }, [window.FOSS.icons.el("arrow-left", 16), window.FOSS.dom.el("span", { text: "Previous" })]);
+    }, [window.FOSS.icons.el("arrow-left", 14), window.FOSS.dom.el("span", { text: "Previous" })]);
 
     var nextBtn = window.FOSS.dom.el("button", {
+      title: "Next",
       className: "btn btn-secondary btn-sm",
+      type: "button",
       "data-testid": "ocr-next-btn",
-      "aria-label": "Next Page",
-      title: "Next Page",
       disabled: true,
-      onclick: function () {
+      onClick: function () {
         if (currentPage < totalPages - 1) {
           currentPage++;
           loadPagePreview();
         }
       }
-    }, [window.FOSS.dom.el("span", { text: "Next" }), window.FOSS.icons.el("arrow-right", 16)]);
+    }, [window.FOSS.dom.el("span", { text: "Next" }), window.FOSS.icons.el("arrow-right", 14)]);
 
     function loadPagePreview() {
       if (!currentFile) return;
@@ -297,9 +520,34 @@ window.FOSS = window.FOSS || {};
 
     var previewCard = window.FOSS.dom.el("div", { className: "card card-compact stack-sm ocr-preview-card" }, [
       window.FOSS.dom.el("div", { className: "row-between items-center" }, [
-        window.FOSS.dom.el("h3", { className: "card-title text-base", text: "OCR Preview" }),
+        window.FOSS.dom.el("h3", { className: "card-title text-base", text: "Document Preview" }),
         window.FOSS.dom.el("div", { className: "row gap-2 items-center" }, [
-          zoomControls,
+          window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+            window.FOSS.dom.el("button", {
+              className: "btn btn-ghost btn-xs btn-icon",
+              type: "button",
+              title: "Zoom Out",
+              "aria-label": "Zoom Out",
+              "data-testid": "ocr-zoom-out",
+              onClick: function () { applyZoom(-0.2, false); }
+            }, [window.FOSS.icons.el("minus", 12)]),
+            window.FOSS.dom.el("button", {
+              className: "btn btn-ghost btn-xs",
+              type: "button",
+              title: "Reset Zoom",
+              "aria-label": "Reset Zoom",
+              "data-testid": "ocr-zoom-reset",
+              onClick: function () { applyZoom(0, true); }
+            }, [zoomLevelLabel]),
+            window.FOSS.dom.el("button", {
+              className: "btn btn-ghost btn-xs btn-icon",
+              type: "button",
+              title: "Zoom In",
+              "aria-label": "Zoom In",
+              "data-testid": "ocr-zoom-in",
+              onClick: function () { applyZoom(0.2, false); }
+            }, [window.FOSS.icons.el("plus", 12)])
+          ]),
           pageTypeBadge
         ])
       ]),
@@ -311,129 +559,6 @@ window.FOSS = window.FOSS || {};
       ])
     ]);
 
-    // OCR Settings Card
-    var langSelect = window.FOSS.dom.el("select", {
-      className: "select",
-      "data-testid": "ocr-language",
-      "aria-label": "OCR Language"
-    }, languageOptions(LANGUAGES, ocrDefault("language", "eng")));
-    langSelect.value = ocrDefault("language", "eng");
-
-    window.FOSS.api("ocr_languages", {}).then(function (res) {
-      if (res && res.catalog) fillLanguages(langSelect, res.catalog);
-      if (res && res.installed && res.installed.length === 0) {
-        showError("Tesseract OCR is not installed on this system. Please install Tesseract to enable text recognition.");
-      }
-    });
-
-    var dpiSelect = window.FOSS.dom.el("select", {
-      className: "select",
-      "data-testid": "ocr-dpi",
-      "aria-label": "OCR DPI Resolution"
-    }, [
-      window.FOSS.dom.el("option", { value: "150", text: "150 DPI (Fast)" }),
-      window.FOSS.dom.el("option", { value: "200", text: "200 DPI (Recommended)" }),
-      window.FOSS.dom.el("option", { value: "300", text: "300 DPI (Fine Print)" })
-    ]);
-    dpiSelect.value = String(ocrDefault("dpi", "200"));
-
-    var pageRangeInput = window.FOSS.dom.el("input", {
-      type: "text",
-      className: "input",
-      placeholder: "All (or e.g. 1-4, 7, 10-12)",
-      "data-testid": "ocr-page-range",
-      "aria-label": "Page selection ranges"
-    });
-
-    var forceOverwriteCheck = window.FOSS.dom.el("input", {
-      type: "checkbox",
-      checked: !!ocrDefault("force_reocr", false),
-      "data-testid": "ocr-force-reocr-check",
-      "aria-label": "Force re-OCR on pages with existing searchable text"
-    });
-    var forceOverwriteLabel = window.FOSS.dom.el("label", { className: "row gap-2 text-xs" }, [
-      forceOverwriteCheck,
-      window.FOSS.dom.el("span", { text: "Force re-OCR on existing searchable text" })
-    ]);
-
-    var progressBar = window.FOSS.components.progress({ testid: "ocr-progress" });
-    progressBar.el.classList.add("hidden");
-
-    var extractBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-primary",
-      "data-testid": "ocr-extract-btn",
-      disabled: true,
-      onclick: function () {
-        runTextExtraction();
-      }
-    }, [window.FOSS.icons.el("file-text", 16), window.FOSS.dom.el("span", { text: "Extract Text" })]);
-
-    var makePdfBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary",
-      "data-testid": "ocr-make-pdf-btn",
-      disabled: true,
-      onclick: function () {
-        runMakeSearchablePdf();
-      }
-    }, [window.FOSS.icons.el("pdf", 16), window.FOSS.dom.el("span", { text: "Save Searchable PDF..." })]);
-
-    var settingsCard = window.FOSS.dom.el("div", { className: "card card-compact stack-sm ocr-settings-card" }, [
-      window.FOSS.dom.el("h3", { className: "card-title text-base", text: "OCR Settings" }),
-      window.FOSS.dom.el("div", { className: "field" }, [
-        window.FOSS.dom.el("label", { text: "Language" }),
-        langSelect
-      ]),
-      window.FOSS.dom.el("div", { className: "field" }, [
-        window.FOSS.dom.el("label", { text: "Resolution" }),
-        dpiSelect
-      ]),
-      window.FOSS.dom.el("div", { className: "field" }, [
-        window.FOSS.dom.el("label", { text: "Page Range" }),
-        pageRangeInput
-      ]),
-      forceOverwriteLabel,
-      progressBar.el,
-      window.FOSS.dom.el("div", { className: "row gap-2 mt-2" }, [extractBtn, makePdfBtn])
-    ]);
-
-    // File picker
-    var filePicker = window.FOSS.components.filePicker({
-      testid: "ocr-file-picker",
-      label: "Choose PDF or Image File",
-      fileTypes: INPUT_TYPES,
-      onSelect: function (file) {
-        var p = typeof file === "string" ? file : (file ? file.path : "");
-        if (!p) return;
-        loadFile(p);
-      }
-    });
-
-    function loadFile(filePath) {
-      clearError();
-      currentFile = filePath;
-      currentPage = 0;
-      extractBtn.disabled = false;
-      makePdfBtn.disabled = false;
-      statusBar.textContent = "Loaded: " + filePath;
-
-      if (filePath.toLowerCase().endsWith(".pdf")) {
-        window.FOSS.api("ocr_inspect_file", { file_path: filePath }).then(function (res) {
-          if (res && res.page_count) {
-            fileInspection = res;
-            totalPages = res.page_count;
-            updateSearchableBanner(res);
-            loadPagePreview();
-          }
-        });
-      } else {
-        fileInspection = null;
-        totalPages = 1;
-        searchableBanner.classList.add("hidden");
-        loadPagePreview();
-      }
-    }
-
-    // Right Column: Extracted Text
     var statsBadge = window.FOSS.dom.el("span", {
       className: "badge badge-neutral text-xs",
       "data-testid": "ocr-char-word-count",
@@ -457,36 +582,29 @@ window.FOSS = window.FOSS || {};
       statsBadge.textContent = chars + " characters / " + words + " words";
     }
 
-    var formatSelect = window.FOSS.dom.el("select", {
-      className: "select",
-      "data-dense": "true",
-      "data-testid": "ocr-output-format",
-      "aria-label": "Output text format"
-    }, [
-      window.FOSS.dom.el("option", { value: "txt", text: "Plain Text (.txt)" }),
-      window.FOSS.dom.el("option", { value: "md", text: "Markdown (.md)" })
-    ]);
-    formatSelect.value = ocrDefault("output_format", "txt");
-
     var copyBtn = window.FOSS.dom.el("button", {
+      title: "Copy",
       className: "btn btn-secondary btn-sm",
+      type: "button",
       "data-testid": "ocr-copy-btn",
-      title: "Copy Extracted Text",
-      onclick: function () {
+      onClick: function () {
         copyToClipboard(textArea.value);
         window.FOSS.toast.show("Copied extracted text to clipboard", "success");
       }
-    }, [window.FOSS.icons.el("clipboard", 16), window.FOSS.dom.el("span", { text: "Copy" })]);
+    }, [window.FOSS.icons.el("clipboard", 14), window.FOSS.dom.el("span", { text: "Copy" })]);
 
     var saveTextBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
+      type: "button",
       "data-testid": "ocr-save-text-btn",
-      title: "Save Extracted Text File",
-      onclick: function () {
+      onClick: function () {
         if (!textArea.value.trim()) {
           showError("No extracted text to save");
           return;
         }
+        var suggested = currentFile
+          ? window.FOSS.outputNaming.buildFilename(currentFile, formatSelect.value, namingControls.getConfig())
+          : ("extracted_text." + formatSelect.value);
         var fileTypes = [
           { name: "Plain Text (*.txt)", extensions: ["txt"] },
           { name: "Markdown (*.md)", extensions: ["md"] },
@@ -495,7 +613,7 @@ window.FOSS = window.FOSS || {};
         if (formatSelect.value === "md") fileTypes.unshift(fileTypes.splice(1, 1)[0]);
         window.FOSS.api("select_save_path", {
           title: "Save Extracted Text",
-          default_name: "extracted_text",
+          default_name: suggested,
           file_types: fileTypes
         }).then(function (dlg) {
           var chosenPath = (dlg && (dlg.path || dlg.file_path || dlg.output_path)) || "";
@@ -511,7 +629,7 @@ window.FOSS = window.FOSS || {};
           });
         });
       }
-    }, [window.FOSS.icons.el("save", 16), window.FOSS.dom.el("span", { text: "Save Text..." })]);
+    }, [window.FOSS.icons.el("save", 14), window.FOSS.dom.el("span", { text: "Save Text..." })]);
 
     var textCard = window.FOSS.dom.el("div", {
       className: "card card-compact stack-sm ocr-text-card"
@@ -522,16 +640,132 @@ window.FOSS = window.FOSS || {};
       ]),
       textArea,
       window.FOSS.dom.el("div", { className: "row-between mt-2" }, [
-        window.FOSS.dom.el("div", { className: "row gap-2" }, [
+        window.FOSS.dom.el("div", { className: "row gap-2 items-center" }, [
           window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Format:" }),
           formatSelect
         ]),
-        window.FOSS.dom.el("div", { className: "row gap-2" }, [
-          copyBtn,
-          saveTextBtn
-        ])
+        window.FOSS.dom.el("div", { className: "row gap-2" }, [copyBtn, saveTextBtn])
       ])
     ]);
+
+    var singleSplitOutput = window.FOSS.dom.el("div", {
+      className: "split even grow",
+      "data-testid": "ocr-single-output"
+    }, [previewCard, textCard]);
+
+    // Multi-file Queue Output
+    var batchTableHost = window.FOSS.dom.el("div", {
+      className: "tool-output-scroll hidden",
+      "data-testid": "ocr-batch-list"
+    });
+
+    function renderBatchTable() {
+      batchTableHost.replaceChildren();
+      if (queue.length <= 1) return;
+      var namingCfg = namingControls.getConfig();
+      var ext = batchFormatSelect.value || "pdf";
+      var rows = queue.map(function (filePath, idx) {
+        var parts = filePath.replace(/\\/g, "/").split("/");
+        var fileName = parts[parts.length - 1];
+        var parentDir = parts.slice(0, -1).join("/");
+        var outName = window.FOSS.outputNaming.buildFilename(
+          filePath,
+          ext,
+          Object.assign({}, namingCfg, { index: idx, total: queue.length })
+        );
+        return window.FOSS.dom.el("tr", {}, [
+          window.FOSS.dom.el("td", { text: String(idx + 1) }),
+          window.FOSS.dom.el("td", { className: "font-mono text-xs", text: fileName }),
+          window.FOSS.dom.el("td", { className: "text-muted text-xs", text: parentDir }),
+          window.FOSS.dom.el("td", { className: "font-mono text-xs text-muted", text: outName }),
+          window.FOSS.dom.el("td", {}, [
+            window.FOSS.dom.el("button", {
+              className: "btn btn-ghost btn-xs",
+              type: "button",
+              "data-testid": "ocr-batch-remove-" + idx,
+              "aria-label": "Remove " + fileName + " from queue",
+              title: "Remove from queue",
+              onClick: function () {
+                queue.splice(idx, 1);
+                syncUiMode();
+              }
+            }, [window.FOSS.icons.el("x", 14)])
+          ])
+        ]);
+      });
+
+      var tbl = window.FOSS.dom.el("table", { className: "data-table" }, [
+        window.FOSS.dom.el("thead", {}, [
+          window.FOSS.dom.el("tr", {}, [
+            window.FOSS.dom.el("th", { text: "#" }),
+            window.FOSS.dom.el("th", { text: "Source File" }),
+            window.FOSS.dom.el("th", { text: "Folder" }),
+            window.FOSS.dom.el("th", { text: "Output Name" }),
+            window.FOSS.dom.el("th", { text: "" })
+          ])
+        ]),
+        window.FOSS.dom.el("tbody", {}, rows)
+      ]);
+      batchTableHost.appendChild(tbl);
+    }
+
+    function syncUiMode() {
+      var isBatch = queue.length > 1;
+      batchSetupRow.classList.toggle("hidden", !isBatch);
+      runBatchBtn.classList.toggle("hidden", !isBatch);
+      extractBtn.classList.toggle("hidden", isBatch);
+      makePdfBtn.classList.toggle("hidden", isBatch);
+      singleSplitOutput.classList.toggle("hidden", isBatch);
+      batchTableHost.classList.toggle("hidden", !isBatch);
+
+      if (queue.length === 0) {
+        sourceLabel.textContent = "No file selected";
+        extractBtn.disabled = true;
+        makePdfBtn.disabled = true;
+        statusBar.textContent = "Ready";
+      } else if (queue.length === 1) {
+        currentFile = queue[0];
+        sourceLabel.textContent = currentFile.split(/[/\\]/).pop();
+        sourceLabel.setAttribute("title", currentFile);
+        extractBtn.disabled = false;
+        makePdfBtn.disabled = false;
+        statusBar.textContent = "Loaded: " + currentFile;
+        loadSingleFile(currentFile);
+      } else {
+        sourceLabel.textContent = queue.length + " files queued";
+        statusBar.textContent = queue.length + " files ready for batch OCR";
+        renderBatchTable();
+      }
+      refreshNamingPreview();
+    }
+
+    function loadSingleFile(filePath) {
+      currentPage = 0;
+      if (filePath.toLowerCase().endsWith(".pdf")) {
+        window.FOSS.api("ocr_inspect_file", { file_path: filePath }).then(function (res) {
+          if (res && res.page_count) {
+            fileInspection = res;
+            totalPages = res.page_count;
+            updateSearchableBanner(res);
+            loadPagePreview();
+          }
+        });
+      } else {
+        fileInspection = null;
+        totalPages = 1;
+        searchableBanner.classList.add("hidden");
+        loadPagePreview();
+      }
+    }
+
+    function addPaths(paths) {
+      if (!paths || !paths.length) return;
+      clearError();
+      paths.forEach(function (p) {
+        if (queue.indexOf(p) === -1) queue.push(p);
+      });
+      syncUiMode();
+    }
 
     function runTextExtraction() {
       if (!currentFile) return;
@@ -539,16 +773,13 @@ window.FOSS = window.FOSS || {};
       progressBar.el.classList.remove("hidden");
       progressBar.setIndeterminate(true);
       statusBar.textContent = "Extracting text with OCR...";
-
-      var params = {
+      window.FOSS.api("ocr_recognize_file", {
         file_path: currentFile,
         language: langSelect.value,
         dpi: parseInt(dpiSelect.value, 10),
         force_reocr: forceOverwriteCheck.checked,
         page_range: pageRangeInput.value.trim()
-      };
-
-      window.FOSS.api("ocr_recognize_file", params).then(function (res) {
+      }).then(function (res) {
         progressBar.el.classList.add("hidden");
         if (res && res.text !== undefined) {
           textArea.value = res.text;
@@ -567,17 +798,14 @@ window.FOSS = window.FOSS || {};
       progressBar.el.classList.remove("hidden");
       progressBar.setIndeterminate(true);
       statusBar.textContent = "Generating searchable PDF...";
-
-      var params = {
+      window.FOSS.api("ocr_create_searchable_pdf", {
         input_path: currentFile,
         output_path: chosenPath,
         language: langSelect.value,
         dpi: parseInt(dpiSelect.value, 10),
         force_reocr: forceOverwriteCheck.checked,
         page_range: pageRangeInput.value.trim()
-      };
-
-      window.FOSS.api("ocr_create_searchable_pdf", params).then(function (res) {
+      }).then(function (res) {
         progressBar.el.classList.add("hidden");
         if (res && res.output_path) {
           showResult(res.output_path, "Searchable PDF Created");
@@ -598,9 +826,10 @@ window.FOSS = window.FOSS || {};
         startSearchablePdf(presetPath);
         return;
       }
+      var suggested = window.FOSS.outputNaming.buildFilename(currentFile, "pdf", namingControls.getConfig());
       window.FOSS.api("select_save_path", {
         title: "Save Searchable PDF",
-        default_name: "searchable",
+        default_name: suggested,
         file_types: [{ name: "PDF Document (*.pdf)", extensions: ["pdf"] }]
       }).then(function (dlg) {
         var chosenPath = (dlg && (dlg.path || dlg.file_path || dlg.output_path)) || "";
@@ -608,344 +837,72 @@ window.FOSS = window.FOSS || {};
       });
     }
 
-    var leftCol = window.FOSS.dom.el("div", {
-      className: "ocr-left-col stack-sm"
-    }, [
-      errorBanner,
-      resultHost,
-      filePicker.el,
-      searchableBanner,
-      previewCard,
-      settingsCard
-    ]);
-
-    var splitArea = window.FOSS.dom.el("div", {
-      className: "split resizable ocr-workbench-split grow",
-      "data-testid": "ocr-split"
-    }, [
-      leftCol,
-      window.FOSS.components.splitDivider({ testid: "ocr-split-divider" }),
-      textCard
-    ]);
-
-    panel.appendChild(window.FOSS.dom.el("div", { className: "stack grow ocr-panel-stack" }, [splitArea]));
-
-    ctx.state = ctx.state || {};
-    ctx.state.loadFile = loadFile;
-  }
-
-  // TAB 2: Batch OCR
-  function renderBatchOcr(panel, ctx) {
-    panel.innerHTML = "";
-    var queue = [];
-
-    var errorBanner = window.FOSS.dom.el("div", {
-      className: "banner danger hidden",
-      "data-testid": "ocr-batch-error"
-    }, [
-      window.FOSS.icons.el("alert", 18),
-      window.FOSS.dom.el("span", { className: "banner-msg", text: "" })
-    ]);
-
-    function showError(msg) {
-      errorBanner.querySelector(".banner-msg").textContent = msg;
-      errorBanner.classList.remove("hidden");
-    }
-
-    function clearError() {
-      errorBanner.classList.add("hidden");
-    }
-
-    var resultHost = window.FOSS.dom.el("div", {
-      className: "hidden",
-      "data-testid": "ocr-batch-result"
-    });
-
-    // Top action bar
-    var addFilesBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      "data-testid": "ocr-batch-add-btn",
-      onclick: function () {
-        window.FOSS.api("select_files", { title: "Select Files for Batch OCR", file_types: INPUT_TYPES }).then(function (res) {
-          if (res && res.paths) {
-            addPathsToQueue(res.paths);
-          }
-        });
-      }
-    }, [window.FOSS.icons.el("file", 16), window.FOSS.dom.el("span", { text: "Add Files" })]);
-
-    var defaultRecursive = ocrDefault("batch_recursive", true) !== false;
-    var recursiveCheck = window.FOSS.dom.el("input", {
-      type: "checkbox",
-      checked: defaultRecursive,
-      "data-testid": "ocr-batch-recursive",
-      "aria-label": "Include subfolders when scanning folders"
-    });
-    var recursiveLabel = window.FOSS.dom.el("label", { className: "row gap-1 text-xs text-muted" }, [
-      recursiveCheck,
-      window.FOSS.dom.el("span", { text: "Include Subfolders" })
-    ]);
-
-    var addFolderBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      "data-testid": "ocr-batch-add-folder-btn",
-      onclick: function () {
-        window.FOSS.api("select_folder", { title: "Select Folder for Batch OCR" }).then(function (res) {
-          var folderP = (res && (res.path || res.folder_path || res.output_dir)) || "";
-          if (folderP) {
-            window.FOSS.api("ocr_scan_inputs", { paths: [folderP], recursive: recursiveCheck.checked }).then(function (scanRes) {
-              if (scanRes && scanRes.paths && scanRes.paths.length > 0) {
-                addPathsToQueue(scanRes.paths);
-              } else {
-                window.FOSS.toast.show("No supported OCR documents found.", "info");
-              }
-            });
-          }
-        });
-      }
-    }, [window.FOSS.icons.el("folder", 16), window.FOSS.dom.el("span", { text: "Add Folder..." })]);
-
-    var clearBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-ghost btn-sm",
-      "data-testid": "ocr-batch-clear-btn",
-      onclick: function () {
-        queue = [];
-        renderQueueTable();
-      }
-    }, [window.FOSS.icons.el("trash", 16), window.FOSS.dom.el("span", { text: "Clear Queue" })]);
-
-    var topBar = window.FOSS.dom.el("div", { className: "row-between" }, [
-      window.FOSS.dom.el("div", { className: "row gap-2" }, [
-        addFilesBtn,
-        addFolderBtn,
-        recursiveLabel
-      ]),
-      clearBtn
-    ]);
-
-    function addPathsToQueue(paths) {
-      clearError();
-      paths.forEach(function (p) {
-        if (queue.indexOf(p) === -1) {
-          queue.push(p);
-        }
-      });
-      renderQueueTable();
-    }
-
-    // Options Bar
-    var langSelect = window.FOSS.dom.el("select", {
-      className: "select",
-      "data-dense": "true",
-      "data-testid": "ocr-batch-language",
-      "aria-label": "Batch OCR Language"
-    }, languageOptions(LANGUAGES, ocrDefault("language", "eng")));
-    langSelect.value = ocrDefault("language", "eng");
-
-    window.FOSS.api("ocr_languages", {}).then(function (res) {
-      if (res && res.catalog) fillLanguages(langSelect, res.catalog);
-      if (res && res.installed && res.installed.length === 0) {
-        showError("Tesseract OCR is not installed on this system. Please install Tesseract to enable text recognition.");
-      }
-    });
-
-    var dpiSelect = window.FOSS.dom.el("select", {
-      className: "select",
-      "data-dense": "true",
-      "data-testid": "ocr-batch-dpi",
-      "aria-label": "Batch OCR Resolution"
-    }, [
-      window.FOSS.dom.el("option", { value: "150", text: "150 DPI" }),
-      window.FOSS.dom.el("option", { value: "200", text: "200 DPI" }),
-      window.FOSS.dom.el("option", { value: "300", text: "300 DPI" })
-    ]);
-    dpiSelect.value = String(ocrDefault("dpi", "200"));
-
-    var formatSelect = window.FOSS.dom.el("select", {
-      className: "select",
-      "data-dense": "true",
-      "data-testid": "ocr-batch-format",
-      "aria-label": "Batch Output Format"
-    }, [
-      window.FOSS.dom.el("option", { value: "pdf", text: "Searchable PDF (.pdf)", selected: true }),
-      window.FOSS.dom.el("option", { value: "txt", text: "Plain Text (.txt)" }),
-      window.FOSS.dom.el("option", { value: "md", text: "Markdown (.md)" })
-    ]);
-
-    var outFolderInput = window.FOSS.dom.el("input", {
-      type: "text",
-      className: "input grow",
-      placeholder: "Same folder as each source file",
-      "data-testid": "ocr-batch-out-folder",
-      "data-truncate-ok": "true",
-      title: "Batch destination folder",
-      "aria-label": "Batch destination folder"
-    });
-
-    var browseFolderBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      "data-testid": "ocr-batch-browse-folder",
-      "aria-label": "Browse destination folder",
-      title: "Browse destination folder",
-      onclick: function () {
-        window.FOSS.api("select_folder", { title: "Select Destination Folder" }).then(function (res) {
-          var p = (res && (res.path || res.folder_path || res.output_dir)) || "";
-          if (p) outFolderInput.value = p;
-        });
-      }
-    }, [window.FOSS.icons.el("folder", 16), window.FOSS.dom.el("span", { text: "Browse..." })]);
-
-    var forceOverwriteCheck = window.FOSS.dom.el("input", {
-      type: "checkbox",
-      checked: !!ocrDefault("force_reocr", false),
-      "data-testid": "ocr-batch-force-reocr-check",
-      "aria-label": "Force re-OCR existing searchable text in batch",
-      title: "Force re-OCR existing searchable text in batch"
-    });
-    var forceOverwriteLabel = window.FOSS.dom.el("label", { className: "row gap-1 text-xs text-muted" }, [
-      forceOverwriteCheck,
-      window.FOSS.dom.el("span", { text: "Force re-OCR" })
-    ]);
-
-    var runBatchBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-primary",
-      "data-testid": "ocr-run-batch-btn",
-      onclick: function () {
-        executeBatch();
-      }
-    }, [window.FOSS.icons.el("play", 16), window.FOSS.dom.el("span", { text: "Run Batch OCR" })]);
-
-    var optionsBar = window.FOSS.dom.el("div", { className: "card card-compact stack-sm" }, [
-      window.FOSS.dom.el("div", { className: "row gap-3 wrap" }, [
-        window.FOSS.dom.el("div", { className: "row gap-1 text-xs text-muted" }, [
-          window.FOSS.dom.el("span", { text: "Language:" }),
-          langSelect
-        ]),
-        window.FOSS.dom.el("div", { className: "row gap-1 text-xs text-muted" }, [
-          window.FOSS.dom.el("span", { text: "DPI:" }),
-          dpiSelect
-        ]),
-        window.FOSS.dom.el("div", { className: "row gap-1 text-xs text-muted" }, [
-          window.FOSS.dom.el("span", { text: "Format:" }),
-          formatSelect
-        ]),
-        forceOverwriteLabel
-      ]),
-      window.FOSS.dom.el("div", { className: "row gap-2" }, [
-        window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Destination:" }),
-        outFolderInput,
-        browseFolderBtn,
-        runBatchBtn
-      ])
-    ]);
-
-    // Queue Table
-    var tableHost = window.FOSS.dom.el("div", { className: "grow ocr-batch-host", "data-testid": "ocr-batch-list" });
-
-    function renderQueueTable() {
-      tableHost.innerHTML = "";
-      if (queue.length === 0) {
-        tableHost.appendChild(window.FOSS.dom.el("div", { className: "empty" }, [
-          window.FOSS.icons.el("file-text", 32),
-          window.FOSS.dom.el("p", { className: "empty-title", text: "Queue is empty" }),
-          window.FOSS.dom.el("p", { className: "empty-desc", text: "Add files or entire folders to process with Batch OCR." })
-        ]));
-        return;
-      }
-
-      var rows = queue.map(function (filePath, idx) {
-        var parts = filePath.replace(/\\/g, "/").split("/");
-        var fileName = parts[parts.length - 1];
-        var parentDir = parts.slice(0, -1).join("/");
-
-        var removeBtn = window.FOSS.dom.el("button", {
-          className: "btn btn-ghost btn-sm",
-          "data-testid": "ocr-batch-remove-" + idx,
-          "aria-label": "Remove file " + fileName,
-          title: "Remove file " + fileName,
-          onclick: function () {
-            queue.splice(idx, 1);
-            renderQueueTable();
-          }
-        }, [window.FOSS.icons.el("x", 14)]);
-
-        return window.FOSS.dom.el("tr", {}, [
-          window.FOSS.dom.el("td", { text: String(idx + 1) }),
-          window.FOSS.dom.el("td", { text: fileName }),
-          window.FOSS.dom.el("td", { className: "text-muted text-xs", text: parentDir }),
-          window.FOSS.dom.el("td", { className: "text-muted text-xs", text: "Queued" }),
-          window.FOSS.dom.el("td", {}, [removeBtn])
-        ]);
-      });
-
-      var table = window.FOSS.dom.el("table", { className: "table" }, [
-        window.FOSS.dom.el("thead", {}, [
-          window.FOSS.dom.el("tr", {}, [
-            window.FOSS.dom.el("th", { className: "ocr-col-num", text: "#" }),
-            window.FOSS.dom.el("th", { text: "File / Folder" }),
-            window.FOSS.dom.el("th", { text: "Location" }),
-            window.FOSS.dom.el("th", { text: "Status" }),
-            window.FOSS.dom.el("th", { className: "ocr-col-action", text: "" })
-          ])
-        ]),
-        window.FOSS.dom.el("tbody", {}, rows)
-      ]);
-
-      tableHost.appendChild(window.FOSS.dom.el("div", { className: "ocr-batch-scroll scroll-x" }, [table]));
-    }
-
     function executeBatch() {
       if (queue.length === 0) {
-        showError("Batch queue is empty. Add files or folders first.");
+        showError("Queue is empty. Add files or folders first.");
         return;
       }
       clearError();
-
-      var params = {
+      runBatchBtn.disabled = true;
+      runBatchBtn.textContent = "Processing...";
+      window.FOSS.api("ocr_batch", {
         paths: queue.slice(),
         recursive: recursiveCheck.checked,
         language: langSelect.value,
         dpi: parseInt(dpiSelect.value, 10),
-        format: formatSelect.value,
+        format: batchFormatSelect.value,
         force_reocr: forceOverwriteCheck.checked,
-        output_dir: outFolderInput.value.trim() || undefined
-      };
-
-      runBatchBtn.disabled = true;
-      runBatchBtn.textContent = "Processing...";
-
-      window.FOSS.api("ocr_batch", params).then(function (res) {
+        output_dir: outFolderInput.value.trim() || undefined,
+        naming: namingControls.getConfig()
+      }).then(function (res) {
         runBatchBtn.disabled = false;
-        runBatchBtn.innerHTML = window.FOSS.icons.svg("play", 16) + " <span>Run Batch OCR</span>";
+        runBatchBtn.replaceChildren(window.FOSS.icons.el("play", 14), " ", window.FOSS.dom.el("span", { text: "Run Batch OCR" }));
         if (res && res.results) {
-          resultHost.innerHTML = "";
-          var card = window.FOSS.components.resultCard({
+          batchResultHost.replaceChildren();
+          batchResultHost.appendChild(window.FOSS.components.resultCard({
             testid: "ocr-batch-result-card",
             title: "Batch OCR Completed",
             message: "Processed " + (res.count || res.results.length) + " files successfully."
-          });
-          resultHost.appendChild(card);
-          resultHost.classList.remove("hidden");
+          }));
+          batchResultHost.classList.remove("hidden");
+          if (res.results.length && res.results[0].output_path) {
+            showResult(res.results[0].output_path, "Batch OCR Complete");
+          }
         }
       }).catch(function (err) {
         runBatchBtn.disabled = false;
-        runBatchBtn.innerHTML = window.FOSS.icons.svg("play", 16) + " <span>Run Batch OCR</span>";
+        runBatchBtn.replaceChildren(window.FOSS.icons.el("play", 14), " ", window.FOSS.dom.el("span", { text: "Run Batch OCR" }));
         showError(String(err));
       });
     }
 
-    panel.appendChild(window.FOSS.dom.el("div", { className: "stack grow ocr-panel-stack" }, [
-      topBar,
-      optionsBar,
+    var stage = window.FOSS.dom.el("div", { className: "tool-output-stage" }, [
+      singleSplitOutput,
+      batchTableHost
+    ]);
+
+    var workbench = window.FOSS.dom.el("div", { className: "workbench-panel tool-stack-workbench" }, [
+      setupPanel,
+      searchableBanner,
       errorBanner,
       resultHost,
-      tableHost
-    ]));
+      batchResultHost,
+      stage
+    ]);
 
-    renderQueueTable();
+    panel.appendChild(workbench);
+    window.FOSS.dropzone.attach(panel, addPaths);
+    syncUiMode();
 
     ctx.state = ctx.state || {};
-    ctx.state.addBatchPaths = addPathsToQueue;
+    ctx.state.loadFile = function (p) { queue = [p]; syncUiMode(); };
+    ctx.state.addBatchPaths = addPaths;
+
+    if (pendingPaths.length) {
+      var queued = pendingPaths;
+      pendingPaths = [];
+      addPaths(queued);
+    }
   }
 
   window.FOSS.router.register({
@@ -983,22 +940,12 @@ window.FOSS = window.FOSS || {};
     ],
     description: "Extract text from scans and images; create searchable PDFs completely offline.",
     tabs: [
-      { id: "document", label: "Document OCR", render: renderDocumentOcr },
-      { id: "batch", label: "Batch OCR", render: renderBatchOcr }
+      { id: "document", label: "OCR Studio", aliases: ["batch"], render: renderUnifiedOcr }
     ],
-    onFiles: function (paths, ctx) {
-      if (!paths || paths.length === 0) return;
-      if (paths.length === 1 && !paths[0].endsWith("/") && !paths[0].endsWith("\\")) {
-        window.FOSS.router.open("ocr", "document");
-        if (ctx.state && ctx.state.loadFile) {
-          ctx.state.loadFile(paths[0]);
-        }
-      } else {
-        window.FOSS.router.open("ocr", "batch");
-        if (ctx.state && ctx.state.addBatchPaths) {
-          ctx.state.addBatchPaths(paths);
-        }
-      }
+    onFiles: function (paths) {
+      if (!paths || !paths.length) return;
+      pendingPaths = paths.slice();
+      window.FOSS.router.open("ocr", "document");
     }
   });
 })();

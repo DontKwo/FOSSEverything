@@ -2,15 +2,7 @@ from pathlib import Path
 from typing import Any, Callable
 from playwright.sync_api import Page, expect
 
-
-def calc_clear_overlays(page: Page) -> None:
-    # Clear tooltips, toasts, and reset view scroll.
-    page.evaluate(
-        "if (window.FOSS && window.FOSS.tooltips) window.FOSS.tooltips.hide(); "
-        "var t = document.getElementById('tooltip-host'); if (t) t.innerHTML = ''; "
-        "var h = document.getElementById('toast-host'); if (h) h.innerHTML = ''; "
-        "var el = document.getElementById('view-root'); if (el) el.scrollTop = 0;"
-    )
+from tests.ui.scenarios._helpers import clear_overlays as calc_clear_overlays
 
 
 def scenario_loaded(page: Page, fixtures: dict[str, str], api: Any) -> None:
@@ -24,14 +16,15 @@ def scenario_loaded(page: Page, fixtures: dict[str, str], api: Any) -> None:
 
 
 def scenario_result(page: Page, fixtures: dict[str, str], api: Any) -> None:
-    # Load sample image fixture and verify metadata table population.
+    # Load sample image fixture and verify metadata table population (no duplicate left-panel table).
     sample_file = fixtures.get("sample.png", "sample.png")
-    api._dialog_answers.append(sample_file)
+    api._dialog_answers.append([sample_file])
     page.evaluate("window.FOSS.router.open('metadata', 'main')")
     page.click("[data-testid='metadata-choose-file']")
     page.wait_for_timeout(250)
-    diff_table = page.locator("[data-testid='metadata-diff-table']")
-    expect(diff_table).not_to_have_text("")
+    meta_table = page.locator("[data-testid='metadata-table']")
+    expect(meta_table).not_to_have_text("")
+    assert page.locator("[data-testid='metadata-diff-table']").count() == 0
     calc_clear_overlays(page)
 
 

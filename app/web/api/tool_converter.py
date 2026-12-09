@@ -11,6 +11,7 @@ from PIL import Image
 import trimesh
 import yaml
 
+from app.core.output_naming import resolve_batch_output_path
 from app.features.converter.ops import (
     BatchConversionItem,
     available_targets,
@@ -102,6 +103,14 @@ def _write_data_rows(rows: list[dict[str, Any]], out_path: str, target_fmt: str)
                 f_out.write("  </item>\n")
             f_out.write("</root>\n")
     return out_path
+
+
+def _target_format_ext(target_format: str) -> str:
+    raw = str(target_format or "").strip().lower()
+    if raw in ("pdf (searchable)", "pdf_searchable"):
+        return "pdf"
+    token = raw.split()[0] if raw else "bin"
+    return token.lstrip(".") or "bin"
 
 
 def _uses_internal_route(file_path: str, target_format: str) -> bool:
@@ -388,6 +397,7 @@ class ConverterApiMixin:
         preserve_tree = bool(params.get("preserve_tree", True))
         dpi = int(params.get("dpi", 150))
         quality = int(params.get("quality", 90))
+        naming = dict(params.get("naming") or {})
 
         if not out_dir and raw_items:
             first_path = str(raw_items[0].get("path") or raw_items[0].get("input_path", ""))
@@ -396,24 +406,58 @@ class ConverterApiMixin:
         os.makedirs(out_dir, exist_ok=True)
         results: list[dict[str, Any]] = [{} for _ in raw_items]
         grouped: dict[str, list[tuple[int, BatchConversionItem]]] = {}
+        used_paths: set[str] = set()
+        total_items = len(raw_items)
 
         for idx, item in enumerate(raw_items):
             in_p = str(item.get("path") or item.get("input_path") or item.get("source_path", ""))
             tgt_fmt = str(item.get("target_format", ""))
             rel_dir = str(item.get("rel_dir", "")).strip()
-            item_out_dir = str(Path(out_dir) / rel_dir) if (preserve_tree and rel_dir) else out_dir
+            explicit_out = item.get("output_path")
+            explicit_stem = item.get("output_stem")
+
+            if explicit_out:
+                resolved_out = str(explicit_out)
+                item_out_dir = str(Path(resolved_out).parent)
+                os.makedirs(item_out_dir, exist_ok=True)
+                eff_stem = Path(resolved_out).stem
+            elif explicit_stem and not naming:
+                item_out_dir = str(Path(out_dir) / rel_dir) if (preserve_tree and rel_dir) else out_dir
+                os.makedirs(item_out_dir, exist_ok=True)
+                eff_stem = str(explicit_stem)
+                resolved_out = None
+            else:
+                resolved_out = resolve_batch_output_path(
+                    source_path=in_p,
+                    output_dir=out_dir,
+                    target_ext=_target_format_ext(tgt_fmt),
+                    index=idx,
+                    total=total_items,
+                    naming=naming or {"scheme": "replace_ext"},
+                    rel_dir=rel_dir,
+                    preserve_tree=preserve_tree,
+                    used_paths=used_paths,
+                )
+                item_out_dir = str(Path(resolved_out).parent)
+                eff_stem = Path(resolved_out).stem
 
             if _uses_internal_route(in_p, tgt_fmt):
                 try:
                     created = _convert_single_internal(
-                        in_p, tgt_fmt, item_out_dir, output_stem=item.get("output_stem"), dpi=dpi, quality=quality
+                        in_p,
+                        tgt_fmt,
+                        item_out_dir,
+                        output_path=resolved_out,
+                        output_stem=eff_stem,
+                        dpi=dpi,
+                        quality=quality,
                     )
                     results[idx] = {"path": in_p, "output_path": created[0] if created else "", "ok": True, "error": None}
                 except Exception as exc:
                     results[idx] = {"path": in_p, "output_path": "", "ok": False, "error": str(exc)}
                 continue
 
-            batch_item = BatchConversionItem(input_path=in_p, target_format=tgt_fmt, output_stem=item.get("output_stem"))
+            batch_item = BatchConversionItem(input_path=in_p, target_format=tgt_fmt, output_stem=eff_stem)
             grouped.setdefault(item_out_dir, []).append((idx, batch_item))
 
         for group_dir, pairs in grouped.items():

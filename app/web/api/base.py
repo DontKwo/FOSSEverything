@@ -28,6 +28,21 @@ from app.system.shell_integration import (
 from app.web.api.result import api_method, fail, ok, require
 
 
+def _sanitize_filter_ext(ext: str) -> str:
+    # Normalize extension token into a pywebview-safe pattern suffix.
+    raw = str(ext).lstrip(".*").lower().strip()
+    parts = [re.sub(r"[^a-z0-9_]", "", seg) for seg in raw.split(".") if seg]
+    return ".".join(p for p in parts if p)
+
+
+def _sanitize_filter_label(label: str) -> str:
+    # Strip trailing (*.ext) and replace non-[A-Za-z0-9_ ] chars so parse_file_type always passes.
+    base = re.sub(r"\s*\(\*\.[^)]*\)\s*$", "", str(label or ""))
+    cleaned = re.sub(r"[^A-Za-z0-9_ ]+", " ", base)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned or "Files"
+
+
 def format_dialog_file_types(types_param: Any) -> tuple[str, ...]:
     # Format file extensions for pywebview create_file_dialog.
     if not types_param:
@@ -35,7 +50,8 @@ def format_dialog_file_types(types_param: Any) -> tuple[str, ...]:
     if isinstance(types_param, str):
         types_param = [t.strip() for t in types_param.split(',') if t.strip()]
     if isinstance(types_param, (list, tuple, set)):
-        clean_exts = [str(ext).lstrip('.*').lower() for ext in types_param if str(ext).strip()]
+        clean_exts = [_sanitize_filter_ext(ext) for ext in types_param if str(ext).strip()]
+        clean_exts = [e for e in clean_exts if e]
         if clean_exts:
             patterns = ';'.join(f'*.{e}' for e in clean_exts)
             return (f'Supported Files ({patterns})', 'All Files (*.*)')
@@ -54,21 +70,24 @@ def _split_extension(name: str) -> tuple[str, str]:
 
 
 def _build_save_types(file_types: Any, name_ext: str) -> tuple[tuple[str, ...], list[str]]:
-    # Build pywebview filter strings and the flat list of allowed extensions.
+    # Build pywebview-valid filter strings and the flat list of allowed extensions.
     dialog_types: list[str] = []
     allowed: list[str] = []
     entries: list[Any] = list(file_types) if isinstance(file_types, (list, tuple)) else []
     if not entries and name_ext:
-        entries = [{"name": f"{name_ext.upper()} File", "extensions": [name_ext]}]
+        clean_ext = _sanitize_filter_ext(name_ext)
+        if clean_ext:
+            entries = [{"name": f"{clean_ext.upper()} File", "extensions": [clean_ext]}]
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        exts = [str(e).lstrip(".*").lower() for e in entry.get("extensions", []) if str(e).strip()]
+        exts = [_sanitize_filter_ext(e) for e in entry.get("extensions", []) if str(e).strip()]
+        exts = [e for e in exts if e]
         if not exts:
             continue
         patterns = ";".join(f"*.{e}" for e in exts)
-        label = str(entry.get("name", "Files"))
-        dialog_types.append(label if "(*." in label else f"{label} ({patterns})")
+        clean_label = _sanitize_filter_label(str(entry.get("name", "Files")))
+        dialog_types.append(f"{clean_label} ({patterns})")
         allowed.extend(e for e in exts if e not in allowed)
     return tuple(dialog_types), allowed
 
@@ -116,7 +135,9 @@ class BaseApi:
     @api_method
     def get_version(self, params: dict[str, Any]) -> dict[str, Any]:
         # Return application version string.
-        return ok(version="0.1.0")
+        from app._version import APP_VERSION  # noqa: 13
+
+        return ok(version=APP_VERSION)
 
     @api_method
     def get_data_dir(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -152,7 +173,7 @@ class BaseApi:
     def search_tools(self, params: dict[str, Any]) -> dict[str, Any]:
         # Perform ranking search over registered tools using synonym-aware ToolRegistry.
         query = str(params.get("query", "")).strip()
-        from app.core.tool_registry import get_default_registry
+        from app.core.tool_registry import get_default_registry  # noqa: 13
         registry = get_default_registry()
         search_results = registry.search(query, limit=16)
 
@@ -319,7 +340,7 @@ class BaseApi:
     def get_theme_palette(self, params: dict[str, Any]) -> dict[str, Any]:
         # Return theme color palette dictionary.
         theme_name = str(params.get("theme_name", "ut_austin_dark"))
-        from app.core.theme import default_palette
+        from app.core.theme import default_palette  # noqa: 13
         palette = default_palette(theme_name)
         return ok(**palette, palette=palette)
 
@@ -387,7 +408,7 @@ class BaseApi:
         # Open URL in default web browser.
         require(params, "url")
         target_url = str(params["url"]).strip()
-        import webbrowser
+        import webbrowser  # noqa: 13
         webbrowser.open(target_url)
         return ok()
 
@@ -505,14 +526,14 @@ class BaseApi:
     @api_method
     def diagnostics_report(self, params: dict[str, Any]) -> dict[str, Any]:
         # Generate sanitized system and tool diagnostics report.
-        from app.system.diagnostics import generate_diagnostics_report
+        from app.system.diagnostics import generate_diagnostics_report  # noqa: 13
         report = generate_diagnostics_report()
         return ok(**report)
 
     @api_method
     def get_sample_file(self, params: dict[str, Any]) -> dict[str, Any]:
         # Generate or return cached sample file metadata for supported studios.
-        from app.system.samples import SUPPORTED_SAMPLE_STUDIOS, get_or_create_sample_file
+        from app.system.samples import SUPPORTED_SAMPLE_STUDIOS, get_or_create_sample_file  # noqa: 13
         require(params, "studio")
         studio_key = str(params["studio"]).strip().lower()
         if studio_key not in SUPPORTED_SAMPLE_STUDIOS:
@@ -526,7 +547,7 @@ class BaseApi:
     @api_method
     def tool_inventory_list(self, params: dict[str, Any]) -> dict[str, Any]:
         # Return canonical tool inventory entries.
-        from app.core.tool_inventory import get_tool_inventory
+        from app.core.tool_inventory import get_tool_inventory  # noqa: 13
         inventory = get_tool_inventory()
         items = [
             {
@@ -546,3 +567,49 @@ class BaseApi:
             for t in inventory
         ]
         return ok(tools=items, total=len(items))
+
+    @api_method
+    def updater_detect_installs(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Detect existing installations on disk / registry and report current app version.
+        _ = params
+        from app.system.updater import detect_installations, get_current_version  # noqa: 13
+
+        return ok(
+            current_version=get_current_version(),
+            installations=detect_installations(),
+        )
+
+    @api_method
+    def updater_validate_path(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Validate whether a user-entered folder contains an existing installation.
+        from app.system.updater import inspect_install_location  # noqa: 13
+
+        require(params, "path")
+        return ok(**inspect_install_location(str(params["path"])))
+
+    @api_method
+    def updater_check(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Check GitHub Releases for a newer version when explicitly confirmed.
+        from app.system.updater import check_for_updates, get_current_version  # noqa: 13
+
+        if not params.get("confirm"):
+            return ok(skipped=True, current_version=get_current_version(), update_available=False)
+        timeout = float(params.get("timeout", 10.0) or 10.0)
+        return ok(**check_for_updates(timeout=timeout))
+
+    @api_method
+    def updater_apply(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Download and apply an update into a validated target installation folder.
+        from app.system.updater import apply_update  # noqa: 13
+
+        require(params, "target_dir")
+        if not params.get("confirm"):
+            return ok(skipped=True, target_dir=str(params["target_dir"]))
+        progress_cb = params.get("_progress_cb")
+        res = apply_update(
+            target_dir=str(params["target_dir"]),
+            asset_url=str(params.get("asset_url", "")),
+            expected_sha256=str(params.get("expected_sha256", "")),
+            progress_cb=progress_cb if callable(progress_cb) else None,
+        )
+        return ok(**res)

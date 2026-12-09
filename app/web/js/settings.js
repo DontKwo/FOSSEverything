@@ -8,7 +8,7 @@ window.FOSS = window.FOSS || {};
 
   function render(container, targetSection) {
     if (targetSection) activeSection = targetSection;
-    container.innerHTML = "";
+    container.replaceChildren();
 
     var page = window.FOSS.dom.el("div", { className: "page settings-page", "data-testid": "settings-view" });
 
@@ -18,15 +18,7 @@ window.FOSS = window.FOSS || {};
     ]);
     page.appendChild(header);
 
-    var savedSplitWidth = window.FOSS.store ? window.FOSS.store.get("split_settings-split_left", "18rem") : "18rem";
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable settings-split",
-      "data-testid": "settings-split",
-      "data-split-key": "settings-split",
-      style: "--split-left: " + savedSplitWidth + ";"
-    });
-
-    // Left nav sections list
+    // Horizontal top tabs navigation above full-width settings body
     var sections = [
       { id: "appearance", label: "Appearance & Theme" },
       { id: "sidebar", label: "Sidebar & Apps" },
@@ -36,50 +28,48 @@ window.FOSS = window.FOSS || {};
       { id: "keybindings", label: "Keybindings" },
       { id: "shell", label: "File Associations & Shell" },
       { id: "privacy", label: "Privacy & Data" },
-      { id: "about", label: "About" }
+      { id: "about", label: "Updates & About" }
     ];
 
-    var contentPanel = window.FOSS.dom.el("div", { className: "card settings-content", "data-testid": "settings-content-panel" });
+    var contentPanel = window.FOSS.dom.el("div", { className: "card settings-content tool-output-stage", "data-testid": "settings-content-panel" });
 
-    var navEl = window.FOSS.dom.el("div", { className: "card settings-nav stack-sm", style: "min-width: 14rem;" });
+    var navEl = window.FOSS.dom.el("div", { className: "tabs settings-nav", "data-testid": "settings-nav-tabs" });
     sections.forEach(function (sec) {
       var isAct = activeSection === sec.id;
       var btn = window.FOSS.dom.el("button", {
-        className: "btn " + (isAct ? "btn-primary" : "btn-ghost"),
+        title: sec.label,
+        className: "tab" + (isAct ? " active" : ""),
+        type: "button",
         text: sec.label,
         "data-testid": "settings-nav-" + sec.id,
         onClick: function () {
           activeSection = sec.id;
           navEl.querySelectorAll("button").forEach(function (b) {
             var bAct = b.getAttribute("data-testid") === "settings-nav-" + sec.id;
-            b.className = "btn " + (bAct ? "btn-primary" : "btn-ghost");
+            b.className = "tab" + (bAct ? " active" : "");
           });
           renderSectionContent(contentPanel, sec.id);
         }
       });
       navEl.appendChild(btn);
     });
-    split.appendChild(navEl);
 
-    var divider = window.FOSS.dom.el("div", {
-      className: "split-divider",
-      "data-side": "left",
-      role: "separator",
-      "aria-label": "Resize settings panels",
-      tabindex: "0"
-    });
-    split.appendChild(divider);
-
-    // Right content panel
     renderSectionContent(contentPanel, activeSection);
-    split.appendChild(contentPanel);
 
-    page.appendChild(split);
+    var workbench = window.FOSS.dom.el("div", {
+      className: "workbench-panel tool-stack-workbench",
+      "data-testid": "settings-split"
+    }, [
+      navEl,
+      contentPanel
+    ]);
+
+    page.appendChild(workbench);
     container.appendChild(page);
   }
 
   function renderSectionContent(panel, secId) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     if (secId === "appearance") {
       renderAppearance(panel);
@@ -122,25 +112,26 @@ window.FOSS = window.FOSS || {};
       "data-testid": "settings-ui-scale-slider",
       "aria-label": "UI font and scale factor",
       onInput: function (e) {
-        var val = parseFloat(e.target.value);
-        scaleOutput.textContent = Math.round(val * 100) + "%";
+        var scaleValue = parseFloat(e.target.value);
+        scaleOutput.textContent = Math.round(scaleValue * 100) + "%";
         if (visualDebounceTimer) cancelAnimationFrame(visualDebounceTimer);
         visualDebounceTimer = requestAnimationFrame(function () {
-          window.FOSS.theme.applyScale(val);
+          window.FOSS.theme.applyScale(scaleValue);
         });
         if (scaleDebounceTimer) clearTimeout(scaleDebounceTimer);
         scaleDebounceTimer = setTimeout(function () {
-          window.FOSS.theme.setScale(val);
+          window.FOSS.theme.setScale(scaleValue);
         }, 150);
       },
       onChange: function (e) {
         if (scaleDebounceTimer) clearTimeout(scaleDebounceTimer);
-        var val = parseFloat(e.target.value);
-        window.FOSS.theme.setScale(val);
+        var scaleValue = parseFloat(e.target.value);
+        window.FOSS.theme.setScale(scaleValue);
       }
     });
 
     var stepDownBtn = window.FOSS.dom.el("button", {
+      title: "Decrease UI scale",
       className: "btn btn-secondary btn-sm",
       "data-testid": "settings-scale-step-down",
       "aria-label": "Decrease UI scale",
@@ -155,6 +146,7 @@ window.FOSS = window.FOSS || {};
     }, [window.FOSS.icons.el("minus", 14)]);
 
     var stepUpBtn = window.FOSS.dom.el("button", {
+      title: "Increase UI scale",
       className: "btn btn-secondary btn-sm",
       "data-testid": "settings-scale-step-up",
       "aria-label": "Increase UI scale",
@@ -171,15 +163,16 @@ window.FOSS = window.FOSS || {};
     var presets = [50, 75, 100, 125, 150, 200, 250];
     var presetBtns = presets.map(function (pct) {
       return window.FOSS.dom.el("button", {
+        title: "Set interface zoom to " + pct + "%",
         className: "btn btn-secondary btn-sm",
         text: pct + "%",
         "data-testid": "settings-scale-preset-" + pct,
         onClick: function () {
           if (scaleDebounceTimer) clearTimeout(scaleDebounceTimer);
-          var val = pct / 100;
-          scaleInput.value = String(val);
+          var scaleValue = pct / 100;
+          scaleInput.value = String(scaleValue);
           scaleOutput.textContent = pct + "%";
-          window.FOSS.theme.setScale(val);
+          window.FOSS.theme.setScale(scaleValue);
         }
       });
     });
@@ -235,7 +228,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderSidebarCustomizer(panel) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.appendChild(window.FOSS.dom.el("h2", { className: "card-title", text: "Sidebar and Navigation Customizer" }));
     panel.appendChild(window.FOSS.dom.el("p", {
       className: "desc",
@@ -285,6 +278,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var addSecBtn = window.FOSS.dom.el("button", {
+      title: "Add Section",
       className: "btn btn-primary btn-sm",
       text: "Add Section",
       "data-testid": "settings-add-section-btn",
@@ -299,6 +293,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var resetBtn = window.FOSS.dom.el("button", {
+      title: "Reset Sidebar Layout",
       className: "btn btn-secondary btn-sm",
       text: "Reset Sidebar Layout",
       "data-testid": "settings-reset-sidebar-btn",
@@ -357,7 +352,7 @@ window.FOSS = window.FOSS || {};
               }
             }
           }
-        } catch (err) {}
+        } catch (dropErr) { return; }
       };
 
       var nameInput = window.FOSS.dom.el("input", {
@@ -374,6 +369,7 @@ window.FOSS = window.FOSS || {};
       });
 
       var deleteBtn = window.FOSS.dom.el("button", {
+        title: "Delete",
         className: "btn btn-ghost btn-sm",
         text: "Delete",
         "data-testid": "settings-delete-section-" + sec.id,
@@ -433,7 +429,7 @@ window.FOSS = window.FOSS || {};
                 }
               }
             }
-          } catch (err) {}
+          } catch (dropErr) { return; }
         };
 
         var removeAppBtn = window.FOSS.dom.el("button", {
@@ -489,7 +485,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderToolDefaults(panel) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.appendChild(window.FOSS.dom.el("h2", { className: "card-title", text: "Per-App Defaults" }));
     panel.appendChild(window.FOSS.dom.el("p", {
       className: "desc",
@@ -510,7 +506,7 @@ window.FOSS = window.FOSS || {};
 
     function showForm() {
       collected = {};
-      formHost.innerHTML = "";
+      formHost.replaceChildren();
       formHost.appendChild(window.FOSS.toolDefaults.buildForm(selectedId, collected));
     }
 
@@ -527,6 +523,7 @@ window.FOSS = window.FOSS || {};
     }));
 
     var saveBtn = window.FOSS.dom.el("button", {
+      title: "Save Defaults",
       className: "btn btn-primary",
       text: "Save Defaults",
       "data-testid": "settings-defaults-save-btn",
@@ -538,6 +535,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var resetBtn = window.FOSS.dom.el("button", {
+      title: "Restore App Defaults",
       className: "btn btn-secondary",
       text: "Restore App Defaults",
       "data-testid": "settings-defaults-reset-btn",
@@ -619,6 +617,7 @@ window.FOSS = window.FOSS || {};
     stack.appendChild(collapsedLabel);
 
     var clearRecentsBtn = window.FOSS.dom.el("button", {
+      title: "Clear Recent Files History",
       className: "btn btn-secondary",
       text: "Clear Recent Files History",
       "data-testid": "settings-clear-recents-btn",
@@ -635,7 +634,7 @@ window.FOSS = window.FOSS || {};
 
   function renderKeybindings(panel) {
     // Implements interactive Rebind, Clear, and Reset buttons
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.appendChild(window.FOSS.dom.el("h2", { className: "card-title", text: "Keyboard Shortcuts" }));
     panel.appendChild(window.FOSS.dom.el("p", {
       className: "desc",
@@ -661,6 +660,7 @@ window.FOSS = window.FOSS || {};
     }
 
     var resetBtn = window.FOSS.dom.el("button", {
+      title: "Reset to Defaults",
       className: "btn btn-secondary btn-sm mb-3",
       text: "Reset to Defaults",
       "data-testid": "settings-reset-shortcuts-btn",
@@ -711,6 +711,7 @@ window.FOSS = window.FOSS || {};
       var kbdCell = window.FOSS.dom.el("td", {}, [kbdBadge]);
 
       var rebindBtn = window.FOSS.dom.el("button", {
+        title: isListening,
         className: "btn " + (isListening ? "btn-primary" : "btn-secondary") + " btn-sm",
         text: isListening ? "Listening..." : "Rebind",
         "data-testid": "settings-rebind-" + action,
@@ -756,21 +757,28 @@ window.FOSS = window.FOSS || {};
       });
 
       var clearBtn = window.FOSS.dom.el("button", {
+        title: "Clear",
         className: "btn btn-ghost btn-sm",
         text: "Clear",
         "data-testid": "settings-clear-" + action,
         onClick: function () {
-          activeRebindAction = null;
-          keymap[action] = {
-            label: binding.label || defaultKeymap[action].label,
-            key: "",
-            ctrl: false,
-            alt: false,
-            shift: false,
-            display: "None"
-          };
-          window.FOSS.store.set("custom_keybindings", keymap);
-          renderKeybindings(panel);
+          window.FOSS.confirm({
+            title: "Confirm Shortcut Removal",
+            message: "Remove the custom shortcut for " + (binding.label || action) + "?"
+          }).then(function (confirmed) {
+            if (!confirmed) return;
+            activeRebindAction = null;
+            keymap[action] = {
+              label: binding.label || defaultKeymap[action].label,
+              key: "",
+              ctrl: false,
+              alt: false,
+              shift: false,
+              display: "None"
+            };
+            window.FOSS.store.set("custom_keybindings", keymap);
+            renderKeybindings(panel);
+          });
         }
       });
 
@@ -795,6 +803,7 @@ window.FOSS = window.FOSS || {};
     panel.appendChild(window.FOSS.dom.el("h2", { className: "card-title", text: "File Associations & Windows Shell" }));
 
     var regBtn = window.FOSS.dom.el("button", {
+      title: "Register Windows Context Menu",
       className: "btn btn-primary",
       text: "Register Windows Context Menu",
       "data-testid": "settings-shell-register-btn",
@@ -806,6 +815,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var unregBtn = window.FOSS.dom.el("button", {
+      title: "Unregister Context Menu",
       className: "btn btn-secondary",
       text: "Unregister Context Menu",
       "data-testid": "settings-shell-unregister-btn",
@@ -823,6 +833,7 @@ window.FOSS = window.FOSS || {};
     panel.appendChild(window.FOSS.dom.el("h2", { className: "card-title", text: "Privacy & Data Storage" }));
 
     var openDataBtn = window.FOSS.dom.el("button", {
+      title: "Open Data Directory",
       className: "btn btn-secondary",
       text: "Open Data Directory",
       "data-testid": "settings-open-data-dir-btn",
@@ -834,6 +845,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var resetDefaultsBtn = window.FOSS.dom.el("button", {
+      title: "Reset All Settings",
       className: "btn btn-secondary",
       text: "Reset All Settings",
       "data-testid": "settings-reset-defaults-btn",
@@ -917,7 +929,7 @@ window.FOSS = window.FOSS || {};
 
     function loadModelsAndDiagnostics() {
       window.FOSS.api("images_models_status", {}, { silent: true }).then(function (res) {
-        modelsHost.innerHTML = "";
+        modelsHost.replaceChildren();
         modelsHost.appendChild(D.el("h3", { className: "card-title text-sm", text: "Background Removal ONNX Models (~/.u2net)" }));
         if (!res || !res.models) {
           modelsHost.appendChild(D.el("p", { className: "text-xs text-muted", text: "Unable to load model catalog." }));
@@ -993,7 +1005,7 @@ window.FOSS = window.FOSS || {};
       });
 
       window.FOSS.api("diagnostics_report", {}, { silent: true }).then(function (rep) {
-        toolsHost.innerHTML = "";
+        toolsHost.replaceChildren();
         toolsHost.appendChild(D.el("h3", { className: "card-title text-sm", text: "Local External Tools & Optional Runtimes" }));
         var deps = (rep && rep.dependencies) || {};
         var keys = Object.keys(deps);
@@ -1022,8 +1034,264 @@ window.FOSS = window.FOSS || {};
   }
 
   function renderAbout(panel) {
-    panel.appendChild(window.FOSS.dom.el("h2", { className: "card-title", text: "About FOSSEverything" }));
-    panel.appendChild(window.FOSS.dom.el("p", { className: "desc", text: "Version 0.1.0 | MIT License" }));
+    var D = window.FOSS.dom;
+    panel.replaceChildren();
+
+    var latestAssetUrl = "";
+    var currentInstallValid = false;
+    var currentInstallKind = "";
+    var activeJob = null;
+
+    var versionBadge = D.el("span", {
+      className: "badge badge-neutral text-xs font-mono",
+      "data-testid": "settings-about-version",
+      text: "v0.1.0"
+    });
+
+    var detectedSelect = D.el("select", {
+      className: "select select-sm grow",
+      "data-testid": "settings-updater-detected",
+      "aria-label": "Detected installations"
+    });
+
+    var pathInput = D.el("input", {
+      type: "text",
+      className: "input input-sm grow font-mono",
+      "data-testid": "settings-updater-path",
+      placeholder: "Enter existing FOSSEverything folder or executable directory...",
+      "aria-label": "Installation location"
+    });
+
+    var validationBadge = D.el("span", {
+      className: "badge badge-neutral text-xs",
+      "data-testid": "settings-updater-validation",
+      text: "Checking..."
+    });
+
+    var validationReason = D.el("div", {
+      className: "text-xs text-muted",
+      "data-testid": "settings-updater-reason",
+      text: ""
+    });
+
+    var updateStatus = D.el("div", {
+      className: "text-xs text-muted",
+      "data-testid": "settings-updater-status",
+      text: "Click Check for Updates to check GitHub releases for newer builds."
+    });
+
+    var notesBox = D.el("pre", {
+      className: "code-block hidden",
+      "data-testid": "settings-updater-notes",
+      text: ""
+    });
+
+    var progressComp = window.FOSS.components.progress({
+      testid: "settings-updater-progress",
+      message: "",
+      onCancel: function () {
+        if (activeJob && activeJob.cancel) activeJob.cancel();
+      }
+    });
+    progressComp.el.classList.add("hidden");
+
+    var applyBtn = D.el("button", {
+      className: "btn btn-primary btn-sm",
+      type: "button",
+      "data-testid": "settings-updater-apply",
+      disabled: true,
+      text: "Download & Install Update",
+      onClick: function () {
+        var targetDir = pathInput.value.trim();
+        if (!targetDir || !currentInstallValid) return;
+        progressComp.el.classList.remove("hidden");
+        progressComp.update(5, "Starting update...");
+        updateStatus.textContent = "Applying update into " + targetDir + "...";
+        applyBtn.disabled = true;
+
+        window.FOSS.job("updater_apply", {
+          confirm: true,
+          target_dir: targetDir,
+          asset_url: latestAssetUrl
+        }, {
+          onStart: function (h) { activeJob = h; },
+          onProgress: function (pct, msg) {
+            progressComp.update(pct, msg || "Installing update...");
+          }
+        }).then(function (res) {
+          activeJob = null;
+          progressComp.el.classList.add("hidden");
+          applyBtn.disabled = false;
+          if (res && res.ok === false) {
+            updateStatus.textContent = "Update failed: " + (res.error || "Unknown error");
+          } else if (res && res.launched) {
+            updateStatus.textContent = "Installer launched targeting " + targetDir + ".";
+          } else {
+            updateStatus.textContent = (res && res.output) || ("Updated installation at " + targetDir + ".");
+          }
+        }).catch(function (err) {
+          activeJob = null;
+          progressComp.el.classList.add("hidden");
+          applyBtn.disabled = false;
+          updateStatus.textContent = "Update error: " + ((err && err.message) || String(err));
+        });
+      }
+    });
+
+    function refreshApplyEnabled() {
+      var canGitPull = currentInstallKind === "git";
+      var canBinaryUpdate = Boolean(latestAssetUrl);
+      applyBtn.disabled = !(currentInstallValid && (canGitPull || canBinaryUpdate));
+    }
+
+    function validatePath(rawPath) {
+      var trimmedPath = String(rawPath || "").trim();
+      if (!trimmedPath) {
+        currentInstallValid = false;
+        currentInstallKind = "";
+        validationBadge.className = "badge badge-warning text-xs";
+        validationBadge.textContent = "Path empty";
+        validationReason.textContent = "Enter or browse to an existing install folder.";
+        refreshApplyEnabled();
+        return;
+      }
+      window.FOSS.api("updater_validate_path", { path: trimmedPath }, { silent: true }).then(function (res) {
+        currentInstallValid = Boolean(res && res.valid);
+        currentInstallKind = (res && res.kind) || "";
+        var verTag = (res && res.detected_version) ? (" (v" + res.detected_version + ")") : "";
+        if (currentInstallValid) {
+          validationBadge.className = "badge badge-success text-xs";
+          validationBadge.textContent = "Valid " + currentInstallKind + verTag;
+        } else {
+          validationBadge.className = "badge badge-danger text-xs";
+          validationBadge.textContent = "Not detected";
+        }
+        validationReason.textContent = (res && res.reason) || "";
+        refreshApplyEnabled();
+      });
+    }
+
+    function runAutoDetect() {
+      window.FOSS.api("updater_detect_installs", {}, { silent: true }).then(function (res) {
+        if (!res) return;
+        if (res.current_version) versionBadge.textContent = "v" + res.current_version;
+        var installs = res.installations || [];
+        detectedSelect.replaceChildren();
+        if (!installs.length) {
+          detectedSelect.appendChild(D.el("option", { value: "", text: "No existing install auto-detected" }));
+          validatePath(pathInput.value);
+          return;
+        }
+        installs.forEach(function (item) {
+          var tag = item.is_current ? "[Current] " : "";
+          var ver = item.detected_version ? ("v" + item.detected_version + " - ") : "";
+          detectedSelect.appendChild(D.el("option", {
+            value: item.path,
+            text: tag + ver + item.kind + " (" + item.path + ")"
+          }));
+        });
+        if (!pathInput.value.trim()) {
+          pathInput.value = installs[0].path;
+        }
+        validatePath(pathInput.value);
+      });
+    }
+
+    detectedSelect.addEventListener("change", function () {
+      if (detectedSelect.value) {
+        pathInput.value = detectedSelect.value;
+        validatePath(pathInput.value);
+      }
+    });
+
+    pathInput.addEventListener("input", function () {
+      validatePath(pathInput.value);
+    });
+
+    var browseBtn = D.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "settings-updater-browse",
+      text: "Browse...",
+      onClick: function () {
+        window.FOSS.api("select_folder", { title: "Select Existing FOSSEverything Install Folder" }).then(function (res) {
+          var dir = (res && (res.output_dir || res.path || (res.paths && res.paths[0]))) || "";
+          if (dir) {
+            pathInput.value = dir;
+            validatePath(dir);
+          }
+        });
+      }
+    });
+
+    var detectBtn = D.el("button", {
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "settings-updater-detect",
+      text: "Auto-Detect",
+      onClick: function () {
+        pathInput.value = "";
+        runAutoDetect();
+      }
+    });
+
+    var checkBtn = D.el("button", {
+      className: "btn btn-primary btn-sm",
+      type: "button",
+      "data-testid": "settings-updater-check",
+      text: "Check for Updates",
+      onClick: function () {
+        updateStatus.textContent = "Checking GitHub Releases...";
+        window.FOSS.api("updater_check", { confirm: true }, { silent: true }).then(function (res) {
+          if (!res || res.ok === false) {
+            updateStatus.textContent = "Update check failed: " + ((res && res.error) || "Offline or unreachable");
+            return;
+          }
+          latestAssetUrl = res.asset_url || "";
+          if (res.update_available) {
+            updateStatus.textContent = "Update available: v" + res.latest_version + " (current: v" + res.current_version + ")";
+          } else {
+            updateStatus.textContent = "Up to date (v" + res.current_version + ").";
+          }
+          if (res.release_notes) {
+            notesBox.textContent = res.release_notes;
+            notesBox.classList.remove("hidden");
+          }
+          refreshApplyEnabled();
+        });
+      }
+    });
+
+    panel.appendChild(D.el("div", { className: "stack-sm" }, [
+      D.el("div", { className: "row items-center justify-between flex-wrap gap-2" }, [
+        D.el("h2", { className: "card-title", text: "Updates & About FOSSEverything" }),
+        versionBadge
+      ]),
+      D.el("p", { className: "desc", text: "MIT License | 100% Local & Offline Processing | GitHub: DontKwo/FOSSEverything" }),
+      D.el("div", { className: "card card-compact stack-sm", "data-testid": "settings-updater-card" }, [
+        D.el("h3", { className: "card-title text-sm font-semibold", text: "Target Installation Location" }),
+        D.el("div", { className: "row gap-2 items-center flex-wrap" }, [
+          D.el("span", { className: "text-xs text-muted", text: "Detected:" }),
+          detectedSelect,
+          detectBtn
+        ]),
+        D.el("div", { className: "row gap-2 items-center flex-wrap" }, [
+          pathInput,
+          browseBtn,
+          validationBadge
+        ]),
+        validationReason,
+        D.el("div", { className: "row gap-2 items-center flex-wrap" }, [
+          checkBtn,
+          applyBtn
+        ]),
+        progressComp.el,
+        updateStatus,
+        notesBox
+      ])
+    ]));
+
+    runAutoDetect();
   }
 
   window.FOSS.settings = {

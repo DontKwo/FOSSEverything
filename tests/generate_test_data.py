@@ -205,10 +205,11 @@ def make_sample_docx(out: Path) -> None:
 
 
 def fix_pdf_trailer_id(path: Path) -> None:
-    # Replace the random trailer /ID hex strings with fixed same-length values.
+    # Replace the random trailer /ID strings (hex or literal PDF string) with fixed values.
     data = path.read_bytes()
     fixed = b"/ID[<" + b"0" * 32 + b"><" + b"0" * 32 + b">]"
-    path.write_bytes(re.sub(rb"/ID\[<[0-9A-Fa-f]{32}><[0-9A-Fa-f]{32}>\]", fixed, data))
+    pattern = rb"/ID\[(?:<[0-9A-Fa-f]+>|\((?:\\.|[^\\)])*\)){2}\]"
+    path.write_bytes(re.sub(pattern, fixed, data))
 
 
 def make_sample_pdf(out: Path) -> None:

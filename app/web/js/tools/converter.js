@@ -1,14 +1,8 @@
-// File Format Converter: single file, recursive batch queue, and format interoperability.
+// File Format Converter: unified single/batch queue with top setup, naming schemes, and full-width output.
 window.FOSS = window.FOSS || {};
 
 (function () {
-  function formatBytes(bytes) {
-    if (!bytes || bytes <= 0) return "0 B";
-    var k = 1024;
-    var sizes = ["B", "KB", "MB", "GB"];
-    var i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-  }
+  var formatBytes = window.FOSS.dom.formatBytes;
 
   var pendingPaths = [];
 
@@ -32,7 +26,11 @@ window.FOSS = window.FOSS || {};
     var lower = String(target || "").toLowerCase();
     if (lower.indexOf("pdf") === 0) return "pdf";
     if (lower === "jpeg") return "jpg";
-    return lower.replace(/[^a-z0-9]/g, "");
+    return lower.split(" ")[0].replace(/[^a-z0-9]/g, "");
+  }
+
+  function sanitizeFilterLabel(label) {
+    return String(label || "File").replace(/[^A-Za-z0-9_ ]+/g, " ").replace(/\s+/g, " ").trim() || "File";
   }
 
   function buildFileTypes(selected, targets) {
@@ -44,7 +42,8 @@ window.FOSS = window.FOSS || {};
       var ext = extForTarget(t);
       if (!ext || seen[ext]) return;
       seen[ext] = true;
-      types.push({ name: t + " (*." + ext + ")", extensions: ext === "jpg" ? ["jpg", "jpeg"] : [ext] });
+      var cleanLabel = sanitizeFilterLabel(t);
+      types.push({ name: cleanLabel + " (*." + ext + ")", extensions: ext === "jpg" ? ["jpg", "jpeg"] : [ext] });
     });
     return types;
   }
@@ -59,31 +58,42 @@ window.FOSS = window.FOSS || {};
     return matches[0];
   }
 
-  // Unified Single File & Batch Queue Converter
-  function renderUnified(panel, ctx) {
-    panel.innerHTML = "";
+  function renderUnified(panel) {
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "converter-page");
 
-    var currentFile = "";
-    var currentFamily = "Generic";
-    var availableTargetsList = [];
     var queueItems = [];
+    var availableTargetsList = [];
     var isProcessing = false;
 
-    var statusBar = window.FOSS.dom.el("div", {
-      className: "text-xs text-muted mb-sm",
+    var statusBar = window.FOSS.dom.el("span", {
+      className: "text-xs text-muted",
       "data-testid": "converter-status",
       text: "Ready"
     });
 
-    var queueStatusBar = window.FOSS.dom.el("div", {
-      className: "text-xs text-muted mb-sm",
+    var sourceDisplay = window.FOSS.dom.el("span", {
+      className: "font-mono text-xs text-muted",
+      "data-testid": "converter-source-display",
+      "data-truncate-ok": "true",
+      title: "No file selected",
+      text: "No file selected"
+    });
+
+    var familyBadge = window.FOSS.dom.el("span", {
+      className: "badge badge-neutral",
+      "data-testid": "converter-family-badge",
+      text: "Auto-detect"
+    });
+
+    var queueStatusBar = window.FOSS.dom.el("span", {
+      className: "text-xs text-muted",
       "data-testid": "converter-queue-status",
       text: "Queue idle: 0 items"
     });
 
     var errorBanner = window.FOSS.dom.el("div", {
-      className: "banner danger hidden mb-sm",
+      className: "banner danger hidden",
       "data-testid": "converter-error-banner"
     }, [
       window.FOSS.icons.el("alert", 18),
@@ -91,7 +101,7 @@ window.FOSS = window.FOSS || {};
     ]);
 
     var batchErrorBanner = window.FOSS.dom.el("div", {
-      className: "banner danger hidden mb-sm",
+      className: "banner danger hidden",
       "data-testid": "converter-batch-error"
     }, [
       window.FOSS.icons.el("alert", 18),
@@ -115,311 +125,24 @@ window.FOSS = window.FOSS || {};
     }
 
     var resultHost = window.FOSS.dom.el("div", {
-      className: "hidden mb-sm",
+      className: "hidden",
       "data-testid": "converter-result"
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
-      var card = window.FOSS.components.resultCard({
+      resultHost.replaceChildren();
+      resultHost.appendChild(window.FOSS.components.resultCard({
         testid: "converter-result-card",
         title: titleText || "Conversion Complete",
         outputPath: path
-      });
-      resultHost.appendChild(card);
+      }));
       resultHost.classList.remove("hidden");
     }
 
-    // Left Column: Source Selection and Summary Card
-    var fileDisplay = window.FOSS.dom.el("div", {
-      className: "font-mono text-sm text-muted grow",
-      "data-testid": "converter-source-display",
-      "data-truncate-ok": "true",
-      title: "No file selected",
-      text: "No file selected"
-    });
-
-    var familyBadge = window.FOSS.dom.el("span", {
-      className: "badge badge-neutral",
-      "data-testid": "converter-family-badge",
-      text: "Auto-detect"
-    });
-
-    var sizeDisplay = window.FOSS.dom.el("div", {
-      className: "text-xs text-muted font-mono",
-      text: ""
-    });
-
-    var chooseBtn = window.FOSS.dom.el("button", {
+    // Top Setup Controls
+    var addFilesBtn = window.FOSS.dom.el("button", {
       className: "btn btn-primary btn-sm",
       "data-testid": "converter-choose-file",
-      "aria-label": "Choose file",
-      title: "Choose file",
-      type: "button",
-      onClick: function () {
-        clearError();
-        window.FOSS.api("select_files", { title: "Select File to Convert" }).then(function (res) {
-          if (!res || res.cancelled || !res.paths || !res.paths.length) return;
-          loadFile(res.paths[0]);
-        });
-      }
-    }, [window.FOSS.icons.el("file-plus", 14), window.FOSS.dom.el("span", { text: "Choose File..." })]);
-
-    var sourceCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3"
-    }, [
-      window.FOSS.dom.el("div", { className: "card-title text-sm font-semibold", text: "Single File Conversion" }),
-      window.FOSS.dom.el("div", { className: "flex-col gap-2" }, [
-        chooseBtn,
-        fileDisplay,
-        window.FOSS.dom.el("div", { className: "row gap-2 items-center flex-wrap" }, [familyBadge, sizeDisplay])
-      ])
-    ]);
-
-    // Single Target Options
-    var targetSelect = window.FOSS.dom.el("select", {
-      className: "input",
-      "data-testid": "converter-target-select",
-      "aria-label": "Target Format",
-      title: "Target Format",
-      onChange: function () {
-        updateContextualOptions();
-      }
-    });
-
-    var outputStemInput = window.FOSS.dom.el("input", {
-      type: "text",
-      className: "input font-mono",
-      "data-testid": "converter-output-stem",
-      placeholder: "Same name as input file",
-      "aria-label": "Suggested Filename",
-      title: "Suggested Filename"
-    });
-
-    var qualitySlider = window.FOSS.components.slider({
-      testid: "converter-quality",
-      label: "Image Quality",
-      min: 10,
-      max: 100,
-      value: window.FOSS.toolDefaults.get("converter", "quality", 90),
-      step: 5,
-      unit: "%"
-    });
-
-    var dpiInput = window.FOSS.dom.el("input", {
-      type: "number",
-      className: "input",
-      "data-testid": "converter-pdf-dpi",
-      value: "150",
-      min: "72",
-      max: "600",
-      "aria-label": "Render DPI",
-      title: "Render DPI"
-    });
-
-    var contextualOptionsContainer = window.FOSS.dom.el("div", { className: "flex-col gap-2" });
-
-    function updateContextualOptions() {
-      contextualOptionsContainer.innerHTML = "";
-      var fmt = (targetSelect.value || "").toUpperCase();
-      if (["JPEG", "JPG", "WEBP"].indexOf(fmt) >= 0) {
-        contextualOptionsContainer.appendChild(qualitySlider.el);
-      }
-      if (fmt.indexOf("PDF") >= 0 || fmt === "DOCX") {
-        contextualOptionsContainer.appendChild(window.FOSS.components.field("Rendering DPI", dpiInput));
-      }
-    }
-
-    var convertBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-primary",
-      "data-testid": "converter-convert-btn",
-      type: "button",
-      onClick: function () {
-        if (!currentFile) {
-          showError("Please select a file to convert.");
-          return;
-        }
-        clearError();
-        var tgt = targetSelect.value;
-        var stem = outputStemInput.value.trim();
-        var fileStem = (currentFile ? currentFile.split(/[/\\]/).pop().replace(/\.[^/.]*$/, "") : "") || "converted";
-        var finalStem = (stem || fileStem).replace(/\.[^/.]*$/, "");
-        var ext = extForTarget(tgt);
-        var defaultName = ext ? (finalStem + "." + ext) : finalStem;
-        var dpi = parseInt(dpiInput.value, 10) || 150;
-        var q = qualitySlider.getValue();
-
-        window.FOSS.api("select_save_path", {
-          title: "Save Converted File",
-          default_name: defaultName,
-          file_types: buildFileTypes(tgt, availableTargetsList)
-        }).then(function (res) {
-          var outPath = (res && res.path) || "";
-          if (!outPath) {
-            statusBar.textContent = "Save cancelled";
-            return null;
-          }
-          statusBar.textContent = "Converting file...";
-          return window.FOSS.api("converter_convert_file", {
-            file_path: currentFile,
-            output_path: outPath,
-            target_format: targetFromPath(outPath, tgt, availableTargetsList),
-            dpi: dpi,
-            quality: q
-          }).then(function (convRes) {
-            if (convRes && convRes.output_path) {
-              statusBar.textContent = "Conversion complete: " + convRes.output_path;
-              showResult(convRes.output_path, "Conversion Complete");
-            } else {
-              showError("Conversion produced no output file.");
-            }
-          });
-        }).catch(function (err) {
-          showError((err && err.message) || String(err));
-        });
-      }
-    }, [window.FOSS.icons.el("refresh", 16), window.FOSS.dom.el("span", { text: "Convert Single File" })]);
-
-    var singleOptionsCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3 converter-card-bound"
-    }, [
-      window.FOSS.dom.el("div", { className: "card-title text-sm font-semibold", text: "Single File Options" }),
-      window.FOSS.components.field("Target Format", targetSelect),
-      contextualOptionsContainer,
-      window.FOSS.components.field("Suggested Filename (Optional)", outputStemInput),
-      convertBtn
-    ]);
-
-    // Batch Controls
-    var defaultBatchRecursive = !!window.FOSS.toolDefaults.get("converter", "batch_recursive", true);
-    var defaultPreserveTree = !!window.FOSS.toolDefaults.get("converter", "preserve_tree", true);
-
-    var recursiveCheck = window.FOSS.dom.el("input", {
-      type: "checkbox",
-      className: "checkbox checkbox-sm",
-      "data-testid": "converter-batch-recursive",
-      "aria-label": "Include Subfolders",
-      title: "Include Subfolders",
-      checked: defaultBatchRecursive
-    });
-
-    var preserveTreeCheck = window.FOSS.dom.el("input", {
-      type: "checkbox",
-      className: "checkbox checkbox-sm",
-      "data-testid": "converter-batch-preserve-tree",
-      "aria-label": "Preserve Folder Structure",
-      title: "Preserve Folder Structure",
-      checked: defaultPreserveTree
-    });
-
-    var familyFilterSelect = window.FOSS.dom.el("select", {
-      className: "select select-sm",
-      "data-testid": "converter-batch-family-filter",
-      "aria-label": "Filter Family",
-      title: "Filter Family",
-      onChange: function () {
-        renderQueueTable();
-      }
-    }, [
-      window.FOSS.dom.el("option", { value: "all", text: "All Supported Families" }),
-      window.FOSS.dom.el("option", { value: "image", text: "Images" }),
-      window.FOSS.dom.el("option", { value: "document", text: "Documents & Office" }),
-      window.FOSS.dom.el("option", { value: "media", text: "Audio & Video" }),
-      window.FOSS.dom.el("option", { value: "data", text: "Structured Data" }),
-      window.FOSS.dom.el("option", { value: "model3d", text: "3D Models" })
-    ]);
-
-    var targetAllSelect = window.FOSS.dom.el("select", {
-      className: "select select-sm",
-      "data-testid": "converter-batch-target-all",
-      "aria-label": "Target format for all",
-      title: "Target format for all",
-      onChange: function () {
-        var fmt = targetAllSelect.value;
-        if (!fmt) return;
-        queueItems.forEach(function (it) {
-          if (it.targets && it.targets.indexOf(fmt) !== -1) {
-            it.target_format = fmt;
-          }
-        });
-        renderQueueTable();
-      }
-    }, [window.FOSS.dom.el("option", { value: "", text: "Apply Target to All..." })]);
-
-    function updateTargetAllOptions() {
-      var union = [];
-      queueItems.forEach(function (it) {
-        (it.targets || []).forEach(function (t) {
-          if (union.indexOf(t) === -1) union.push(t);
-        });
-      });
-      targetAllSelect.innerHTML = "";
-      targetAllSelect.appendChild(window.FOSS.dom.el("option", { value: "", text: "Apply Target to All..." }));
-      union.sort().forEach(function (t) {
-        targetAllSelect.appendChild(window.FOSS.dom.el("option", { value: t, text: t }));
-      });
-    }
-
-    var outputDirInput = window.FOSS.dom.el("input", {
-      type: "text",
-      className: "input font-mono grow text-xs",
-      "data-testid": "converter-batch-out-dir",
-      placeholder: "Default: <common_folder>/converted",
-      "aria-label": "Batch Output Folder",
-      title: "Batch Output Folder"
-    });
-
-    var browseBatchDirBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      "data-testid": "converter-batch-browse-btn",
-      type: "button",
-      onClick: function () {
-        window.FOSS.api("select_folder", { title: "Select Output Folder" }).then(function (res) {
-          if (res && res.path) outputDirInput.value = res.path;
-        });
-      }
-    }, [window.FOSS.icons.el("folder", 14), window.FOSS.dom.el("span", { text: "Browse..." })]);
-
-    var batchRunBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-primary",
-      "data-testid": "converter-batch-start-btn",
-      type: "button",
-      onClick: function () {
-        executeBatch();
-      }
-    }, [window.FOSS.icons.el("refresh", 16), window.FOSS.dom.el("span", { text: "Convert Queue" })]);
-
-    var batchOptionsCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3 converter-full-width"
-    }, [
-      window.FOSS.dom.el("div", { className: "card-title text-sm font-semibold", text: "Batch Queue Settings" }),
-      window.FOSS.components.field("Filter Family", familyFilterSelect),
-      window.FOSS.components.field("Apply Format to All", targetAllSelect),
-      window.FOSS.dom.el("div", { className: "flex-col gap-2 pt-1" }, [
-        window.FOSS.dom.el("label", { className: "row gap-2 items-center text-xs cursor-pointer" }, [
-          recursiveCheck,
-          window.FOSS.dom.el("span", { text: "Include Subfolders Recursively" })
-        ]),
-        window.FOSS.dom.el("label", { className: "row gap-2 items-center text-xs cursor-pointer" }, [
-          preserveTreeCheck,
-          window.FOSS.dom.el("span", { text: "Preserve Folder Hierarchy" })
-        ])
-      ]),
-      window.FOSS.dom.el("div", { className: "flex-col gap-1 pt-1" }, [
-        window.FOSS.dom.el("label", { className: "text-xs font-semibold text-muted", text: "Batch Output Folder" }),
-        window.FOSS.dom.el("div", { className: "row gap-2" }, [outputDirInput, browseBatchDirBtn])
-      ]),
-      batchRunBtn
-    ]);
-
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "converter-sidebar-pane flex-col gap-3 converter-full-width"
-    }, [sourceCard, singleOptionsCard, batchOptionsCard]);
-
-    // Batch Queue Table on Right Stage
-    var addFilesBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      "data-testid": "converter-queue-add-btn",
       type: "button",
       onClick: function () {
         clearError();
@@ -428,305 +151,526 @@ window.FOSS = window.FOSS || {};
           addPathsToQueue(res.paths);
         });
       }
-    }, [window.FOSS.icons.el("file-plus", 14), window.FOSS.dom.el("span", { text: "Add Files to Queue..." })]);
+    }, [window.FOSS.icons.el("file-plus", 14), window.FOSS.dom.el("span", { text: "Add Files..." })]);
+
+    var defaultRecursive = !!window.FOSS.toolDefaults.get("converter", "batch_recursive", true);
+    var defaultPreserveTree = !!window.FOSS.toolDefaults.get("converter", "preserve_tree", true);
+
+    var recursiveCheck = window.FOSS.dom.el("input", {
+      type: "checkbox",
+      checked: defaultRecursive,
+      "data-testid": "converter-recursive-chk",
+      "aria-label": "Include subfolders recursively",
+      id: "conv-recursive-chk"
+    });
+    var preserveTreeCheck = window.FOSS.dom.el("input", {
+      type: "checkbox",
+      checked: defaultPreserveTree,
+      "data-testid": "converter-preserve-tree-chk",
+      "aria-label": "Preserve folder structure",
+      id: "conv-preserve-chk"
+    });
+
+    var familyFilterSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm",
+      "data-testid": "converter-family-filter",
+      "aria-label": "Folder scan filter"
+    }, [
+      window.FOSS.dom.el("option", { value: "all", text: "All Files" }),
+      window.FOSS.dom.el("option", { value: "image", text: "Images Only" }),
+      window.FOSS.dom.el("option", { value: "document", text: "Documents Only" }),
+      window.FOSS.dom.el("option", { value: "media", text: "Audio & Video" }),
+      window.FOSS.dom.el("option", { value: "data", text: "Data Files" }),
+      window.FOSS.dom.el("option", { value: "model3d", text: "3D Models" })
+    ]);
 
     var addFolderBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
-      "data-testid": "converter-queue-add-folder-btn",
+      "data-testid": "converter-folder-add-btn",
       type: "button",
       onClick: function () {
         clearError();
-        window.FOSS.api("select_folder", { title: "Select Folder to Convert" }).then(function (res) {
-          if (!res || res.cancelled || !res.path) return;
-          addPathsToQueue([res.path]);
+        window.FOSS.api("select_folder", { title: "Select Folder to Add" }).then(function (res) {
+          if (!res || res.cancelled || (!res.output_dir && !res.path)) return;
+          var folderPath = res.output_dir || res.path;
+          addPathsToQueue([folderPath]);
         });
       }
     }, [window.FOSS.icons.el("folder", 14), window.FOSS.dom.el("span", { text: "Add Folder..." })]);
 
-    var clearCompletedBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-ghost btn-sm",
-      "data-testid": "converter-batch-clear-btn",
-      type: "button",
-      onClick: function () {
-        queueItems = queueItems.filter(function (it) { return it.status !== "Done"; });
-        renderQueueTable();
-      }
-    }, [window.FOSS.icons.el("trash", 14), window.FOSS.dom.el("span", { text: "Clear Completed" })]);
-
-    function addPathsToQueue(paths) {
-      queueStatusBar.textContent = "Scanning input files...";
-      window.FOSS.api("converter_scan_inputs", {
-        paths: paths,
-        recursive: recursiveCheck.checked
-      }).then(function (res) {
-        if (!res || !res.items) return;
-        res.items.forEach(function (it) {
-          var exists = queueItems.some(function (q) { return q.path === it.path; });
-          if (!exists) {
-            queueItems.push({
-              path: it.path,
-              name: it.name,
-              rel_dir: it.rel_dir || "",
-              size_bytes: it.size_bytes || 0,
-              family: it.family || "File",
-              targets: it.targets || [],
-              target_format: pickDefaultTarget(it.family, it.targets) || it.default_target || "",
-              status: "Queued",
-              error: null,
-              output_path: ""
-            });
+    var targetSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm",
+      "data-testid": "converter-target-select",
+      "aria-label": "Target Format",
+      onChange: function () {
+        var fmt = targetSelect.value;
+        queueItems.forEach(function (item) {
+          if (item.targets && item.targets.indexOf(fmt) >= 0) {
+            item.target_format = fmt;
           }
         });
-        updateTargetAllOptions();
+        updateContextualOptions();
+        refreshNamingPreview();
         renderQueueTable();
-        queueStatusBar.textContent = "Queue: " + queueItems.length + " item(s) ready";
-      }).catch(function (err) {
-        showError((err && err.message) || String(err));
-      });
+      }
+    });
+
+    var qualityInput = window.FOSS.dom.el("input", {
+      type: "number",
+      className: "input input-sm input-compact",
+      "data-testid": "converter-quality",
+      value: String(window.FOSS.toolDefaults.get("converter", "quality", 90)),
+      min: "10",
+      max: "100",
+      step: "5",
+      "aria-label": "Quality %"
+    });
+
+    var dpiInput = window.FOSS.dom.el("input", {
+      type: "number",
+      className: "input input-sm input-compact",
+      "data-testid": "converter-pdf-dpi",
+      value: "150",
+      min: "72",
+      max: "600",
+      "aria-label": "Render DPI"
+    });
+
+    var qualityGroup = window.FOSS.dom.el("div", { className: "row gap-1 items-center hidden" }, [
+      window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Quality:" }),
+      qualityInput
+    ]);
+    var dpiGroup = window.FOSS.dom.el("div", { className: "row gap-1 items-center hidden" }, [
+      window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "DPI:" }),
+      dpiInput
+    ]);
+
+    function updateContextualOptions() {
+      var formats = queueItems.length
+        ? queueItems.map(function (it) { return String(it.target_format || "").toUpperCase(); })
+        : [String(targetSelect.value || "").toUpperCase()];
+      var needQ = formats.some(function (f) { return ["JPEG", "JPG", "WEBP"].indexOf(f) >= 0; });
+      var needDpi = formats.some(function (f) { return f.indexOf("PDF") >= 0 || f === "DOCX" || f === "PNG" || f === "JPEG"; });
+      qualityGroup.classList.toggle("hidden", !needQ);
+      dpiGroup.classList.toggle("hidden", !needDpi);
     }
 
+    var namingControls = window.FOSS.outputNaming.createControls({
+      testidPrefix: "converter",
+      samplePath: "photo.png",
+      sampleExt: "jpg",
+      onChange: function () {
+        renderQueueTable();
+      }
+    });
+
+    function refreshNamingPreview() {
+      var sample = queueItems.length ? queueItems[0].path : "photo.png";
+      var fmt = (queueItems.length ? queueItems[0].target_format : targetSelect.value) || "jpg";
+      namingControls.updatePreview(sample, extForTarget(fmt), Math.max(1, queueItems.length));
+    }
+
+    var outDirInput = window.FOSS.dom.el("input", {
+      type: "text",
+      className: "input input-sm grow",
+      "data-testid": "converter-batch-outdir",
+      "aria-label": "Batch output folder",
+      title: "Batch output folder",
+      "data-truncate-ok": "true",
+      placeholder: "Auto (converted/ next to first file) or browse..."
+    });
+
+    var browseOutBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      "data-testid": "converter-batch-browse-outdir",
+      type: "button",
+      text: "Output Folder...",
+      onClick: function () {
+        window.FOSS.api("select_folder", { title: "Select Output Folder" }).then(function (res) {
+          if (res && !res.cancelled && (res.output_dir || res.path)) {
+            outDirInput.value = res.output_dir || res.path;
+          }
+        });
+      }
+    });
+
+    var batchOutRow = window.FOSS.dom.el("div", {
+      className: "tool-setup-bar hidden",
+      "data-testid": "converter-outdir-row"
+    }, [
+      browseOutBtn,
+      outDirInput,
+      window.FOSS.dom.el("label", { className: "row gap-1 items-center text-xs" }, [
+        recursiveCheck,
+        window.FOSS.dom.el("span", { text: "Recursive" })
+      ]),
+      window.FOSS.dom.el("label", { className: "row gap-1 items-center text-xs" }, [
+        preserveTreeCheck,
+        window.FOSS.dom.el("span", { text: "Preserve folders" })
+      ])
+    ]);
+
+    var convertBtnLabel = window.FOSS.dom.el("span", { text: "Convert" });
+    var convertBtn = window.FOSS.dom.el("button", {
+      title: "Clear",
+      className: "btn btn-primary btn-sm",
+      "data-testid": "converter-convert-btn",
+      type: "button",
+      onClick: function () {
+        runConversion();
+      }
+    }, [window.FOSS.icons.el("refresh", 14), convertBtnLabel]);
+
+    var clearBtn = window.FOSS.dom.el("button", {
+      title: "Clear",
+      className: "btn btn-ghost btn-sm",
+      "data-testid": "converter-clear-btn",
+      type: "button",
+      text: "Clear",
+      onClick: function () {
+        if (isProcessing) return;
+        queueItems = [];
+        availableTargetsList = [];
+        targetSelect.replaceChildren();
+        resultHost.classList.add("hidden");
+        clearError();
+        syncSummaryUi();
+        renderQueueTable();
+        statusBar.textContent = "Ready";
+        queueStatusBar.textContent = "Queue idle: 0 items";
+      }
+    });
+
+    var setupCard = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "converter-setup-panel"
+    }, [
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        addFilesBtn,
+        addFolderBtn,
+        familyFilterSelect,
+        window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+          window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Target:" }),
+          targetSelect
+        ]),
+        qualityGroup,
+        dpiGroup,
+        convertBtn,
+        clearBtn
+      ]),
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        namingControls.el
+      ]),
+      batchOutRow,
+      window.FOSS.dom.el("div", { className: "tool-status-strip" }, [
+        familyBadge,
+        sourceDisplay,
+        queueStatusBar,
+        statusBar
+      ])
+    ]);
+
     var tableHost = window.FOSS.dom.el("div", {
-      className: "grow flex-col gap-2 overflow-x-auto converter-card-bound",
+      className: "tool-output-scroll",
       "data-testid": "converter-queue-table"
     });
 
-    function renderQueueTable() {
-      tableHost.innerHTML = "";
-      var famFilter = familyFilterSelect.value;
-      var visibleItems = queueItems.filter(function (it) {
-        if (famFilter === "all") return true;
-        var fam = (it.family || "").toLowerCase();
-        if (famFilter === "image") return fam === "image";
-        if (famFilter === "document") return ["document", "office", "pdf"].indexOf(fam) >= 0;
-        if (famFilter === "media") return ["audio", "video"].indexOf(fam) >= 0;
-        if (famFilter === "data") return fam === "data";
-        if (famFilter === "model3d") return fam === "model3d";
-        return true;
-      });
+    function syncSummaryUi() {
+      var n = queueItems.length;
+      batchOutRow.classList.toggle("hidden", n <= 1);
+      if (n === 0) {
+        sourceDisplay.textContent = "No file selected";
+        sourceDisplay.setAttribute("title", "No file selected");
+        familyBadge.textContent = "Auto-detect";
+        convertBtnLabel.textContent = "Convert";
+      } else if (n === 1) {
+        var one = queueItems[0];
+        sourceDisplay.textContent = one.name;
+        sourceDisplay.setAttribute("title", one.path);
+        familyBadge.textContent = one.family || "File";
+        convertBtnLabel.textContent = "Convert File";
+      } else {
+        sourceDisplay.textContent = n + " files selected";
+        sourceDisplay.setAttribute("title", n + " files queued");
+        familyBadge.textContent = "Batch (" + n + ")";
+        convertBtnLabel.textContent = "Convert All (" + n + ")";
+      }
+      refreshNamingPreview();
+      updateContextualOptions();
+    }
 
-      if (visibleItems.length === 0) {
-        tableHost.appendChild(window.FOSS.dom.el("div", {
-          className: "text-muted text-sm p-8 text-center font-mono",
-          text: queueItems.length === 0 ? "Batch queue is empty. Click Add Files or Add Folder above." : "No queue items match the active family filter."
+    function populateTopTargetSelect() {
+      var union = [];
+      var seen = {};
+      queueItems.forEach(function (it) {
+        (it.targets || []).forEach(function (t) {
+          if (!seen[t]) {
+            seen[t] = true;
+            union.push(t);
+          }
+        });
+      });
+      availableTargetsList = union;
+      targetSelect.replaceChildren();
+      union.forEach(function (t) {
+        targetSelect.appendChild(window.FOSS.dom.el("option", { value: t, text: t }));
+      });
+      if (queueItems.length && queueItems[0].target_format) {
+        targetSelect.value = queueItems[0].target_format;
+      }
+    }
+
+    function renderQueueTable() {
+      tableHost.replaceChildren();
+      if (!queueItems.length) {
+        tableHost.appendChild(window.FOSS.components.emptyState({
+          icon: "converter",
+          title: "Add 1 or 1000+ files to convert",
+          message: "Use Add Files or drop files anywhere here. Single files ask where to save; multiple files convert into an output folder using your selected naming scheme."
         }));
-        batchRunBtn.textContent = "Convert 0 Files";
-        batchRunBtn.disabled = true;
         return;
       }
 
-      batchRunBtn.textContent = "Convert " + visibleItems.length + " Files";
-      batchRunBtn.disabled = false;
+      var table = window.FOSS.dom.el("table", { className: "data-table" });
+      var thead = window.FOSS.dom.el("thead", {}, [
+        window.FOSS.dom.el("tr", {}, [
+          window.FOSS.dom.el("th", { text: "Source File" }),
+          window.FOSS.dom.el("th", { text: "Family" }),
+          window.FOSS.dom.el("th", { text: "Size" }),
+          window.FOSS.dom.el("th", { text: "Target" }),
+          window.FOSS.dom.el("th", { text: "Output Name" }),
+          window.FOSS.dom.el("th", { text: "Status" }),
+          window.FOSS.dom.el("th", { text: "" })
+        ])
+      ]);
+      table.appendChild(thead);
 
-      var rows = visibleItems.map(function (it, idx) {
-        var relHint = it.rel_dir ? it.rel_dir + "/" : "";
-        var nameText = relHint + it.name;
-
-        var targetSelectEl = window.FOSS.dom.el("select", {
-          className: "select select-sm w-full font-mono text-xs",
-          "data-testid": "converter-row-target-" + idx,
-          "aria-label": "Row Target Format",
-          title: "Select target format for " + it.name,
+      var tbody = window.FOSS.dom.el("tbody");
+      var namingCfg = namingControls.getConfig();
+      queueItems.forEach(function (item, idx) {
+        var rowSelect = window.FOSS.dom.el("select", {
+          className: "select select-sm",
+          "aria-label": "Target format for " + item.name,
+          disabled: isProcessing,
           onChange: function () {
-            it.target_format = targetSelectEl.value;
-          }
-        }, (it.targets || []).map(function (t) {
-          var opt = window.FOSS.dom.el("option", { value: t, text: t });
-          if (t === it.target_format) opt.selected = true;
-          return opt;
-        }));
-
-        var statusEl;
-        if (it.status === "Done") {
-          statusEl = window.FOSS.dom.el("span", {
-            className: "badge badge-success text-xs",
-            text: "Done"
-          });
-        } else if (it.status === "Failed") {
-          statusEl = window.FOSS.dom.el("span", {
-            className: "badge badge-danger text-xs",
-            text: "Failed",
-            title: it.error || "Conversion failed"
-          });
-        } else if (it.status === "Converting...") {
-          statusEl = window.FOSS.dom.el("span", {
-            className: "badge badge-warning text-xs",
-            text: "Converting..."
-          });
-        } else {
-          statusEl = window.FOSS.dom.el("span", {
-            className: "badge badge-neutral text-xs",
-            text: "Queued"
-          });
-        }
-
-        var removeBtn = window.FOSS.dom.el("button", {
-          className: "btn btn-ghost btn-sm btn-icon text-muted",
-          title: "Remove from queue",
-          "aria-label": "Remove from queue",
-          onClick: function () {
-            var rIdx = queueItems.indexOf(it);
-            if (rIdx >= 0) queueItems.splice(rIdx, 1);
-            updateTargetAllOptions();
+            item.target_format = rowSelect.value;
+            updateContextualOptions();
             renderQueueTable();
           }
-        }, [window.FOSS.icons.el("close", 12)]);
+        }, (item.targets || []).map(function (t) {
+          return window.FOSS.dom.el("option", { value: t, text: t, selected: t === item.target_format });
+        }));
 
-        return window.FOSS.dom.el("tr", {}, [
-          window.FOSS.dom.el("td", {
-            className: "font-mono text-xs font-semibold converter-col-file",
-            text: nameText,
-            "data-truncate-ok": "true",
-            title: it.path
-          }),
-          window.FOSS.dom.el("td", {
-            className: "text-xs text-muted converter-col-meta",
-            text: it.family,
-            "data-truncate-ok": "true",
-            title: it.family
-          }),
-          window.FOSS.dom.el("td", {
-            className: "text-xs font-mono text-muted converter-col-meta",
-            text: formatBytes(it.size_bytes),
-            "data-truncate-ok": "true",
-            title: formatBytes(it.size_bytes)
-          }),
-          window.FOSS.dom.el("td", { className: "converter-col-target" }, [targetSelectEl]),
-          window.FOSS.dom.el("td", { className: "converter-col-status" }, [statusEl]),
-          window.FOSS.dom.el("td", { className: "converter-col-action" }, [removeBtn])
-        ]);
-      });
+        var rowNaming = Object.assign({}, namingCfg, { index: idx, total: queueItems.length });
+        var previewName = window.FOSS.outputNaming.buildFilename(
+          item.path,
+          extForTarget(item.target_format),
+          rowNaming
+        );
 
-      var table = window.FOSS.dom.el("table", {
-        className: "table w-full converter-table-fixed"
-      }, [
-        window.FOSS.dom.el("thead", {}, [
-          window.FOSS.dom.el("tr", {}, [
-            window.FOSS.dom.el("th", { className: "converter-col-file", text: "Source File", "data-truncate-ok": "true", title: "Source File" }),
-            window.FOSS.dom.el("th", { className: "converter-col-meta", text: "Family", "data-truncate-ok": "true", title: "Family" }),
-            window.FOSS.dom.el("th", { className: "converter-col-meta", text: "Size", "data-truncate-ok": "true", title: "Size" }),
-            window.FOSS.dom.el("th", { className: "converter-col-target", text: "Target Format", "data-truncate-ok": "true", title: "Target Format" }),
-            window.FOSS.dom.el("th", { className: "converter-col-status", text: "Status", "data-truncate-ok": "true", title: "Status" }),
-            window.FOSS.dom.el("th", { className: "converter-col-action", text: "", "data-truncate-ok": "true", title: "Actions" })
+        var stBadgeCls = "badge-neutral";
+        if (item.status === "Done") stBadgeCls = "badge-success";
+        else if (item.status === "Error") stBadgeCls = "badge-danger";
+        else if (item.status === "Running") stBadgeCls = "badge-info";
+
+        var tr = window.FOSS.dom.el("tr", {}, [
+          window.FOSS.dom.el("td", {
+            className: "font-mono text-xs",
+            title: item.path,
+            text: (item.rel_dir ? item.rel_dir + "/" : "") + item.name
+          }),
+          window.FOSS.dom.el("td", { text: item.family }),
+          window.FOSS.dom.el("td", { className: "font-mono text-xs", text: formatBytes(item.size_bytes) }),
+          window.FOSS.dom.el("td", {}, [rowSelect]),
+          window.FOSS.dom.el("td", { className: "font-mono text-xs text-muted", text: previewName }),
+          window.FOSS.dom.el("td", {}, [
+            window.FOSS.dom.el("span", { className: "badge " + stBadgeCls, text: item.status || "Pending" })
+          ]),
+          window.FOSS.dom.el("td", {}, [
+            window.FOSS.dom.el("button", {
+              title: "Remove",
+              className: "btn btn-ghost btn-sm",
+              type: "button",
+              text: "Remove",
+              disabled: isProcessing,
+              onClick: function () {
+                queueItems.splice(idx, 1);
+                populateTopTargetSelect();
+                syncSummaryUi();
+                renderQueueTable();
+                queueStatusBar.textContent = "Queue ready: " + queueItems.length + " item(s)";
+              }
+            })
           ])
-        ]),
-        window.FOSS.dom.el("tbody", {}, rows)
-      ]);
-
+        ]);
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
       tableHost.appendChild(table);
     }
 
-    function executeBatch() {
-      if (queueItems.length === 0 || isProcessing) return;
-      isProcessing = true;
+    function addPathsToQueue(paths) {
+      if (!paths || !paths.length || isProcessing) return;
       clearError();
-      queueStatusBar.textContent = "Processing batch conversions...";
-
-      queueItems.forEach(function (it) { it.status = "Converting..."; });
-      renderQueueTable();
-
-      var outDir = outputDirInput.value.trim();
-      var preserve = preserveTreeCheck.checked;
-
-      window.FOSS.api("converter_batch_convert", {
-        items: queueItems.map(function (it) {
-          return {
-            path: it.path,
-            target_format: it.target_format,
-            rel_dir: it.rel_dir
-          };
-        }),
-        output_dir: outDir || undefined,
-        preserve_tree: preserve,
-        quality: window.FOSS.toolDefaults.get("converter", "quality", 90)
+      statusBar.textContent = "Scanning files...";
+      queueStatusBar.textContent = "Scanning " + paths.length + " path(s)...";
+      window.FOSS.api("converter_scan_inputs", {
+        paths: paths,
+        recursive: recursiveCheck.checked,
+        family_filter: familyFilterSelect.value
       }).then(function (res) {
-        isProcessing = false;
-        if (res && res.results) {
-          res.results.forEach(function (r, i) {
-            if (queueItems[i]) {
-              queueItems[i].status = r.ok ? "Done" : "Failed";
-              queueItems[i].error = r.error;
-              queueItems[i].output_path = r.output_path;
-            }
-          });
-          queueStatusBar.textContent = "Batch complete (" + (res.succeeded || 0) + " succeeded, " + (res.failed || 0) + " failed)";
-        } else {
-          queueStatusBar.textContent = "Batch complete";
-        }
+        var added = (res && res.items) || [];
+        var newCount = 0;
+        added.forEach(function (it) {
+          var exists = queueItems.some(function (q) { return q.path === it.path; });
+          if (!exists) {
+            it.target_format = pickDefaultTarget(it.family, it.targets || []) || it.default_target || "PNG";
+            it.status = "Pending";
+            queueItems.push(it);
+            newCount += 1;
+          }
+        });
+        populateTopTargetSelect();
+        syncSummaryUi();
         renderQueueTable();
+        if (queueItems.length === 1) {
+          statusBar.textContent = "Ready (" + (queueItems[0].targets || []).length + " compatible formats)";
+        } else {
+          statusBar.textContent = "Ready";
+        }
+        queueStatusBar.textContent = "Queue ready: " + queueItems.length + " item(s) (added " + newCount + ")";
       }).catch(function (err) {
-        isProcessing = false;
         showError((err && err.message) || String(err));
-        queueStatusBar.textContent = "Batch stopped with error";
       });
     }
 
-    var stageCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3 grow converter-card-bound"
-    }, [
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center justify-between flex-wrap" }, [
-        window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap" }, [
-          addFilesBtn,
-          addFolderBtn
-        ]),
-        window.FOSS.dom.el("div", { className: "row gap-2" }, [clearCompletedBtn])
-      ]),
+    function runConversion() {
+      if (!queueItems.length) {
+        showError("Please select a file to convert.");
+        return;
+      }
+      if (isProcessing) return;
+      clearError();
+
+      var dpi = parseInt(dpiInput.value, 10) || 150;
+      var quality = parseInt(qualityInput.value, 10) || 90;
+      var namingCfg = namingControls.getConfig();
+
+      // Single file mode: prompt Save As directly (no output folder required)
+      if (queueItems.length === 1) {
+        var item = queueItems[0];
+        var tgt = item.target_format || targetSelect.value;
+        var suggested = window.FOSS.outputNaming.buildFilename(
+          item.path,
+          extForTarget(tgt),
+          Object.assign({}, namingCfg, { index: 0 })
+        );
+        window.FOSS.api("select_save_path", {
+          title: "Save Converted File",
+          default_name: suggested,
+          file_types: buildFileTypes(tgt, item.targets || availableTargetsList)
+        }).then(function (res) {
+          var outPath = (res && res.path) || "";
+          if (!outPath) {
+            statusBar.textContent = "Save cancelled";
+            return null;
+          }
+          isProcessing = true;
+          item.status = "Running";
+          renderQueueTable();
+          statusBar.textContent = "Converting file...";
+          return window.FOSS.api("converter_convert_file", {
+            file_path: item.path,
+            output_path: outPath,
+            target_format: targetFromPath(outPath, tgt, item.targets || availableTargetsList),
+            dpi: dpi,
+            quality: quality
+          }).then(function (convRes) {
+            isProcessing = false;
+            if (convRes && convRes.output_path) {
+              item.status = "Done";
+              statusBar.textContent = "Conversion complete: " + convRes.output_path;
+              queueStatusBar.textContent = "Converted 1 file";
+              showResult(convRes.output_path, "Conversion Complete");
+            } else {
+              item.status = "Error";
+              showError("Conversion produced no output file.");
+            }
+            renderQueueTable();
+          });
+        }).catch(function (err) {
+          isProcessing = false;
+          queueItems[0].status = "Error";
+          renderQueueTable();
+          showError((err && err.message) || String(err));
+        });
+        return;
+      }
+
+      // Multi-file mode: convert batch into output folder with naming scheme
+      isProcessing = true;
+      queueItems.forEach(function (it) { it.status = "Running"; });
+      renderQueueTable();
+      statusBar.textContent = "Converting " + queueItems.length + " files...";
+      queueStatusBar.textContent = "Processing batch (" + queueItems.length + " items)...";
+
+      var payloadItems = queueItems.map(function (it) {
+        return { path: it.path, rel_dir: it.rel_dir || "", target_format: it.target_format };
+      });
+
+      window.FOSS.api("converter_batch_convert", {
+        items: payloadItems,
+        output_dir: outDirInput.value.trim(),
+        preserve_tree: preserveTreeCheck.checked,
+        naming: namingCfg,
+        dpi: dpi,
+        quality: quality
+      }).then(function (res) {
+        isProcessing = false;
+        var resList = (res && res.results) || [];
+        resList.forEach(function (r, idx) {
+          if (queueItems[idx]) {
+            queueItems[idx].status = r.ok ? "Done" : "Error";
+          }
+        });
+        renderQueueTable();
+        var summary = (res && res.summary) || ("Converted " + queueItems.length + " file(s)");
+        statusBar.textContent = "Batch complete: " + summary;
+        queueStatusBar.textContent = "Batch complete: " + summary;
+        if (resList.length && resList[0].output_path) {
+          showResult(resList[0].output_path, "Batch Complete (" + summary + ")");
+        }
+        window.FOSS.toast.show(summary, (res && res.failed) ? "warning" : "success");
+      }).catch(function (err) {
+        isProcessing = false;
+        queueItems.forEach(function (it) { it.status = "Error"; });
+        renderQueueTable();
+        showError((err && err.message) || String(err));
+      });
+    }
+
+    var stage = window.FOSS.dom.el("div", { className: "tool-output-stage" }, [
       tableHost
     ]);
 
-    var stageWrapper = window.FOSS.dom.el("div", {
-      className: "converter-stage-pane grow converter-full-width"
-    }, [stageCard]);
-
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable converter-workbench"
-    }, [
-      sidebar,
-      window.FOSS.components.splitDivider({ vertical: true }),
-      stageWrapper
+    var workbench = window.FOSS.dom.el("div", { className: "workbench-panel tool-stack-workbench" }, [
+      setupCard,
+      errorBanner,
+      resultHost,
+      stage
     ]);
 
-    function loadFile(filePath) {
-      currentFile = filePath;
-      var fileName = filePath.split(/[/\\]/).pop();
-      var fileStem = fileName.replace(/\.[^/.]*$/, "");
-      fileDisplay.textContent = fileName;
-      fileDisplay.setAttribute("title", filePath);
-      outputStemInput.value = fileStem;
-      outputStemInput.placeholder = fileStem;
-      statusBar.textContent = "Analyzing " + fileName + "...";
-
-      window.FOSS.api("converter_available_targets", { file_path: filePath }).then(function (res) {
-        if (!res) return;
-        currentFamily = res.family || "File";
-        familyBadge.textContent = currentFamily;
-        availableTargetsList = res.targets || [];
-        targetSelect.innerHTML = "";
-        availableTargetsList.forEach(function (t) {
-          targetSelect.appendChild(window.FOSS.dom.el("option", { value: t, text: t }));
-        });
-        targetSelect.value = pickDefaultTarget(currentFamily, availableTargetsList);
-        updateContextualOptions();
-        statusBar.textContent = "Ready (" + availableTargetsList.length + " compatible target formats)";
-      }).catch(function (err) {
-        showError((err && err.message) || String(err));
-      });
-    }
-
-    panel.appendChild(statusBar);
-    panel.appendChild(queueStatusBar);
-    panel.appendChild(errorBanner);
-    panel.appendChild(batchErrorBanner);
-    panel.appendChild(resultHost);
-    panel.appendChild(split);
+    panel.appendChild(workbench);
+    window.FOSS.dropzone.attach(panel, function (paths) {
+      addPathsToQueue(paths);
+    });
 
     renderQueueTable();
+    syncSummaryUi();
 
     if (pendingPaths.length) {
       var pathsToAdd = pendingPaths;
       pendingPaths = [];
-      if (pathsToAdd.length === 1) {
-        loadFile(pathsToAdd[0]);
-      }
       addPathsToQueue(pathsToAdd);
     }
   }
@@ -748,7 +692,7 @@ window.FOSS = window.FOSS || {};
     tabs: [
       { id: "single", label: "Converter", aliases: ["main", "batch", "queue"], render: renderUnified }
     ],
-    onFiles: function (paths, ctx) {
+    onFiles: function (paths) {
       if (!paths || !paths.length) return;
       pendingPaths = paths.slice();
       window.FOSS.router.open("converter", "single");

@@ -165,14 +165,14 @@ window.FOSS = window.FOSS || {};
     });
 
     function rebuild() {
-      container.innerHTML = "";
+      container.replaceChildren();
       var order = getToolbarOrder(toolbarId, defaultKeys);
       var itemMap = {};
       items.forEach(function (it) { itemMap[it.id] = it; });
 
-      order.forEach(function (k) {
-        if (itemMap[k] && itemMap[k].el) {
-          container.appendChild(itemMap[k].el);
+      order.forEach(function (itemKey) {
+        if (itemMap[itemKey] && itemMap[itemKey].el) {
+          container.appendChild(itemMap[itemKey].el);
         }
       });
 
@@ -204,34 +204,36 @@ window.FOSS = window.FOSS || {};
     var listEl = window.FOSS.dom.el("div", { className: "stack-sm" });
 
     function renderList() {
-      listEl.innerHTML = "";
-      currentOrder.forEach(function (k, idx) {
-        var it = items.find(function (i) { return i.id === k; });
-        var label = (it && it.label) || k;
+      listEl.replaceChildren();
+      currentOrder.forEach(function (itemKey, idx) {
+        var it = items.find(function (i) { return i.id === itemKey; });
+        var label = (it && it.label) || itemKey;
 
         var upBtn = window.FOSS.dom.el("button", {
+          title: "\u25b2",
           className: "btn btn-ghost btn-sm",
           disabled: idx === 0,
           text: "\u25b2",
           onClick: function () {
             if (idx > 0) {
-              var tmp = currentOrder[idx - 1];
+              var swapKey = currentOrder[idx - 1];
               currentOrder[idx - 1] = currentOrder[idx];
-              currentOrder[idx] = tmp;
+              currentOrder[idx] = swapKey;
               renderList();
             }
           }
         });
 
         var downBtn = window.FOSS.dom.el("button", {
+          title: "\u25bc",
           className: "btn btn-ghost btn-sm",
           disabled: idx === currentOrder.length - 1,
           text: "\u25bc",
           onClick: function () {
             if (idx < currentOrder.length - 1) {
-              var tmp = currentOrder[idx + 1];
+              var swapKey = currentOrder[idx + 1];
               currentOrder[idx + 1] = currentOrder[idx];
-              currentOrder[idx] = tmp;
+              currentOrder[idx] = swapKey;
               renderList();
             }
           }

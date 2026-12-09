@@ -99,7 +99,7 @@ window.FOSS = window.FOSS || {};
   function createResultHost() {
     var host = window.FOSS.dom.el("div", { className: "hidden", "data-testid": "media-result" });
     function show(path, titleText) {
-      host.innerHTML = "";
+      host.replaceChildren();
       window.FOSS.dom.append(host, window.FOSS.components.resultCard({
         testid: "media-result-card",
         title: titleText || "Export Complete",
@@ -111,8 +111,8 @@ window.FOSS = window.FOSS || {};
   }
 
   function accentColor(name, fallback) {
-    var val = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return val || fallback;
+    var computedColor = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return computedColor || fallback;
   }
 
   function loadMedia(path, onReady) {
@@ -235,7 +235,7 @@ window.FOSS = window.FOSS || {};
     ]);
 
     function updateMetaUI(info) {
-      detailsEl.innerHTML = "";
+      detailsEl.replaceChildren();
       if (!info) {
         detailsEl.textContent = "Open a file to inspect stream parameters.";
         return;
@@ -342,7 +342,7 @@ window.FOSS = window.FOSS || {};
 
   function buildTab(panel, statusText, buildSidebar) {
     var D = window.FOSS.dom;
-    panel.innerHTML = "";
+    panel.replaceChildren();
     var statusBar = D.el("div", { className: "text-xs text-muted", "data-testid": "media-status", text: statusText });
     var resHost = createResultHost();
     var stage = createPlayerStage(function (tabId) { window.FOSS.router.open(TOOL_ID, tabId); });
@@ -373,22 +373,25 @@ window.FOSS = window.FOSS || {};
       }
     };
 
-    var sidebarPane = D.el("div", { className: "media-sidebar-pane" }, buildSidebar(ui));
-    var divider = window.FOSS.components.splitDivider({ vertical: true, side: "right", testid: "media-split-divider" });
-    var split = D.el("div", {
-      className: "split resizable split-main-first media-workbench",
+    var setupPanel = D.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "media-setup-panel"
+    }, [
+      D.el("div", { className: "tool-setup-bar" }, buildSidebar(ui)),
+      statusBar
+    ]);
+    var outputStage = D.el("div", { className: "tool-output-stage" }, [stage.el]);
+    var stackRoot = D.el("div", {
+      className: "workbench-panel tool-stack-workbench",
       "data-testid": "media-workbench"
-    }, [stage.el, divider, sidebarPane]);
-
-    D.append(panel, statusBar);
-    D.append(panel, resHost.el);
-    D.append(panel, split);
+    }, [setupPanel, resHost.el, outputStage]);
+    D.append(panel, stackRoot);
   }
 
   function numberInput(testid, label, value, extra) {
     var attrs = {
       type: "number",
-      className: "input font-mono",
+      className: "input input-sm w-20 font-mono",
       "data-testid": testid,
       value: value,
       "aria-label": label,
@@ -538,32 +541,37 @@ window.FOSS = window.FOSS || {};
       };
 
       var runBtn = D.el("button", {
-        className: "btn btn-primary",
-        "data-testid": "media-trim-btn",
-        type: "button",
-        onClick: handleTrim
-      }, [window.FOSS.icons.el("scissors", 16), D.el("span", { text: "Trim Video" })]);
-
-      var runBtnAlias = D.el("button", {
-        className: "btn btn-secondary",
+        className: "btn btn-primary btn-sm",
         "data-testid": "media-trim-run-btn",
         type: "button",
         onClick: handleTrim
-      }, [window.FOSS.icons.el("scissors", 16), D.el("span", { text: "Export Trimmed Clip..." })]);
+      }, [window.FOSS.icons.el("scissors", 14), D.el("span", { text: "Export Trimmed Clip..." })]);
 
-      return [D.el("div", { className: "card card-compact" }, [
-        D.el("div", { className: "card-title text-sm font-semibold", text: "Trim Parameters" }),
-        readoutEl,
-        D.el("div", { className: "grid grid-cols-2 gap-3 mb-2" }, [
-          D.el("div", { className: "flex-col gap-1" }, [window.FOSS.components.field("Start Time (sec)", startInput), setStartBtn]),
-          D.el("div", { className: "flex-col gap-1" }, [window.FOSS.components.field("End Time (sec)", endInput), setEndBtn])
+      return [D.el("div", { className: "card card-compact w-full" }, [
+        D.el("div", { className: "row justify-between items-center flex-wrap" }, [
+          D.el("div", { className: "card-title text-xs font-semibold", text: "Trim Parameters" }),
+          readoutEl
         ]),
-        D.el("div", { className: "grid grid-cols-2 gap-3 mb-2" }, [
-          D.el("div", { className: "flex-col gap-1" }, [window.FOSS.components.field("Start Frame", startFrameInput)]),
-          D.el("div", { className: "flex-col gap-1" }, [window.FOSS.components.field("End Frame", endFrameInput)])
-        ]),
-        fastCopySwitch.el,
-        D.el("div", { className: "row gap-2 flex-wrap" }, [runBtn, runBtnAlias])
+        D.el("div", { className: "tool-setup-bar" }, [
+          D.el("div", { className: "row gap-1 items-center" }, [
+            D.el("span", { className: "text-xs text-muted nowrap", text: "Start (s):" }),
+            startInput,
+            setStartBtn
+          ]),
+          D.el("div", { className: "row gap-1 items-center" }, [
+            D.el("span", { className: "text-xs text-muted nowrap", text: "End (s):" }),
+            endInput,
+            setEndBtn
+          ]),
+          D.el("div", { className: "row gap-1 items-center" }, [
+            D.el("span", { className: "text-xs text-muted nowrap", text: "Frames:" }),
+            startFrameInput,
+            D.el("span", { className: "text-xs text-muted", text: "-" }),
+            endFrameInput
+          ]),
+          fastCopySwitch.el,
+          runBtn
+        ])
       ])];
     });
   }
@@ -868,7 +876,7 @@ window.FOSS = window.FOSS || {};
   // TAB 4: Multi-Clip Joiner (Timeline)
   function renderTimeline(panel) {
     var D = window.FOSS.dom;
-    panel.innerHTML = "";
+    panel.replaceChildren();
     state.stage = null;
     var statusBar = D.el("div", { className: "text-xs text-muted", "data-testid": "media-status", text: "Assemble multiple clips into a continuous movie." });
     var resHost = createResultHost();
@@ -877,14 +885,14 @@ window.FOSS = window.FOSS || {};
     var clipsListEl = D.el("div", { className: "flex-col gap-2 media-timeline-list", "data-testid": "media-timeline-list" });
 
     function moveClip(idx, delta) {
-      var tmp = clipsQueue[idx + delta];
+      var swappedClip = clipsQueue[idx + delta];
       clipsQueue[idx + delta] = clipsQueue[idx];
-      clipsQueue[idx] = tmp;
+      clipsQueue[idx] = swappedClip;
       renderClipsList();
     }
 
     function renderClipsList() {
-      clipsListEl.innerHTML = "";
+      clipsListEl.replaceChildren();
       if (clipsQueue.length === 0) {
         clipsListEl.appendChild(D.el("div", { className: "text-sm text-muted p-4 text-center font-mono", text: "No clips added yet. Add video files to assemble." }));
         return;

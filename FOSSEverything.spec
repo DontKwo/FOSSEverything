@@ -41,21 +41,22 @@ try:
 except Exception:
     pass
 
-# The optional CAD backend (cadquery-ocp) ships native binaries PyInstaller's
-# static analysis can't discover on its own; collect it only if installed, so
-# a base install without the `[cad]` extra still produces a working build.
-ocp_datas, ocp_binaries, ocp_hidden = [], [], []
-try:
-    ocp_datas, ocp_binaries, ocp_hidden = collect_all('OCP')
-except Exception:
-    pass
+# Built-in CAD backend (cadquery-ocp) ships native binaries PyInstaller's
+# static analysis can't discover on its own; always collect it so every
+# frozen build supports STEP/IGES out of the box.
+ocp_datas, ocp_binaries, ocp_hidden = collect_all('OCP')
+
+sherlock_data = os.path.join(ROOT_DIR, 'app', 'features', 'sherlock', 'data.json')
+sherlock_datas = [(sherlock_data, 'app/features/sherlock')] if os.path.isfile(sherlock_data) else []
+data_brokers_dir = os.path.join(ROOT_DIR, 'app', 'features', 'data_brokers', 'vendor', 'data')
+data_brokers_datas = [(data_brokers_dir, 'app/features/data_brokers/vendor/data')] if os.path.isdir(data_brokers_dir) else []
 
 a = Analysis(
     [os.path.join(ROOT_DIR, 'main.py')],
     pathex=[ROOT_DIR],
     binaries=[] + ocp_binaries + lt_binaries + pint_binaries,
-    datas=assets_datas + web_datas + ffmpeg_datas + ocp_datas + lt_datas + webview_datas + pint_datas,
-    hiddenimports=['webview', 'pythonnet', 'clr_loader', 'bottle', 'proxy_tools', 'pymupdf', 'fitz', 'PIL', 'PIL.Image', 'imageio_ffmpeg', 'mutagen', 'tinytag', 'yaml', 'cv2', 'trimesh', 'shapely', 'mapbox_earcut', 'psutil', 'matplotlib', 'pint'] + ocp_hidden + lt_hidden + pint_hidden,
+    datas=assets_datas + web_datas + ffmpeg_datas + ocp_datas + lt_datas + webview_datas + pint_datas + sherlock_datas + data_brokers_datas,
+    hiddenimports=['webview', 'pythonnet', 'clr_loader', 'bottle', 'proxy_tools', 'pymupdf', 'fitz', 'PIL', 'PIL.Image', 'imageio_ffmpeg', 'mutagen', 'tinytag', 'yaml', 'cv2', 'trimesh', 'shapely', 'mapbox_earcut', 'psutil', 'matplotlib', 'pint', 'yt_dlp'] + ocp_hidden + lt_hidden + pint_hidden,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

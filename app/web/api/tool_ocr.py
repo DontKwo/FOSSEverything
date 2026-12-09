@@ -18,7 +18,7 @@ def _force_reocr(params: dict[str, Any]) -> bool:
 class OcrApiMixin:
     @api_method
     def ocr_recognize_image(self, params: dict[str, Any]) -> dict[str, Any]:
-        from app.features.ocr.ops import (
+        from app.features.ocr.ops import (  # noqa: 13
             ocr_image,
             save_ocr_text,
         )
@@ -44,7 +44,7 @@ class OcrApiMixin:
 
     @api_method
     def ocr_recognize_pdf(self, params: dict[str, Any]) -> dict[str, Any]:
-        from app.features.ocr.ops import (
+        from app.features.ocr.ops import (  # noqa: 13
             inspect_pdf_searchable_status,
             ocr_pdf,
             parse_page_selection,
@@ -100,7 +100,7 @@ class OcrApiMixin:
 
     @api_method
     def ocr_inspect_file(self, params: dict[str, Any]) -> dict[str, Any]:
-        from app.features.ocr.ops import (
+        from app.features.ocr.ops import (  # noqa: 13
             inspect_pdf_searchable_status,
         )
         # Inspect searchable status and page breakdown for a PDF or image.
@@ -133,7 +133,7 @@ class OcrApiMixin:
 
     @api_method
     def ocr_languages(self, params: dict[str, Any]) -> dict[str, Any]:
-        from app.features.ocr.ops import (
+        from app.features.ocr.ops import (  # noqa: 13
             SUPPORTED_LANGUAGES,
             discover_tesseract_languages,
             get_supported_languages,
@@ -147,7 +147,7 @@ class OcrApiMixin:
 
     @api_method
     def ocr_scan_inputs(self, params: dict[str, Any]) -> dict[str, Any]:
-        from app.features.ocr.ops import (
+        from app.features.ocr.ops import (  # noqa: 13
             expand_ocr_inputs,
         )
         # Expand directory path into list of individual supported OCR files.
@@ -158,7 +158,7 @@ class OcrApiMixin:
 
     @api_method
     def ocr_create_searchable_pdf(self, params: dict[str, Any]) -> dict[str, Any]:
-        from app.features.ocr.ops import (
+        from app.features.ocr.ops import (  # noqa: 13
             create_searchable_pdf,
             inspect_pdf_searchable_status,
             parse_page_selection,
@@ -195,7 +195,8 @@ class OcrApiMixin:
 
     @api_method
     def ocr_batch(self, params: dict[str, Any]) -> dict[str, Any]:
-        from app.features.ocr.ops import (
+        from app.core.output_naming import resolve_batch_output_path  # noqa: 13
+        from app.features.ocr.ops import (  # noqa: 13
             create_searchable_pdf,
             expand_ocr_inputs,
             ocr_file,
@@ -217,32 +218,44 @@ class OcrApiMixin:
         make_pdf = bool(params.get("searchable_pdf", False)) or out_format == "pdf"
         force_ow = _force_reocr(params)
         out_dir = params.get("output_dir")
+        raw_naming = params.get("naming")
+        naming_cfg = dict(raw_naming) if isinstance(raw_naming, dict) and raw_naming else {
+            "scheme": "suffix",
+            "suffix": "_searchable" if make_pdf else "_ocr",
+        }
+        out_ext = "pdf" if make_pdf else ("md" if out_format == "md" else "txt")
+        used_paths: set[str] = set()
+        total_files = len(expanded_files)
 
         results: list[dict[str, Any]] = []
-        for p in expanded_files:
+        for idx, p in enumerate(expanded_files):
             try:
                 p_obj = Path(p)
-                dest_dir = Path(out_dir) if out_dir else p_obj.parent
-                dest_dir.mkdir(parents=True, exist_ok=True)
+                dest = resolve_batch_output_path(
+                    source_path=p,
+                    output_dir=str(out_dir) if out_dir else str(p_obj.parent),
+                    target_ext=out_ext,
+                    index=idx,
+                    total=total_files,
+                    naming=naming_cfg,
+                    used_paths=used_paths,
+                )
 
                 if make_pdf:
-                    dest = str(dest_dir / f"{p_obj.stem}_searchable.pdf")
                     res_p = create_searchable_pdf(
                         p, dest, language=lang, dpi=dpi, force_overwrite=force_ow
                     )
                     results.append({"path": p, "ok": True, "output_path": res_p})
                 else:
-                    ext = ".md" if out_format == "md" else ".txt"
-                    txt_dest = str(dest_dir / f"{p_obj.stem}_ocr{ext}")
                     res_dict = ocr_file(
                         p, language=lang, dpi=dpi, force_overwrite=force_ow
                     )
-                    save_ocr_text(res_dict, txt_dest, as_markdown=(out_format == "md"))
+                    save_ocr_text(res_dict, dest, as_markdown=(out_format == "md"))
                     results.append(
                         {
                             "path": p,
                             "ok": True,
-                            "output_path": txt_dest,
+                            "output_path": dest,
                             "length": len(res_dict.get("text", "")),
                         }
                     )

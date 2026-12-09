@@ -25,6 +25,7 @@ window.FOSS.components = window.FOSS.components || {};
     }, [thead, tbody]);
 
     var showMoreBtn = window.FOSS.dom.el("button", {
+      title: "Show more",
       className: "btn btn-secondary btn-sm",
       text: "Show more",
       "data-testid": testid + "-more",
@@ -41,17 +42,17 @@ window.FOSS.components = window.FOSS.components || {};
     }, [tableEl]);
 
     function renderRows() {
-      tbody.innerHTML = "";
+      tbody.replaceChildren();
       var slice = rows.slice(0, displayedLimit);
-      slice.forEach(function (r, idx) {
+      slice.forEach(function (rowItem, idx) {
         var tr = window.FOSS.dom.el("tr", { "data-row-idx": String(idx) });
         columns.forEach(function (col) {
-          var val = r[col.key];
+          var cellValue = rowItem[col.key];
           var cellContent;
           if (col.render) {
-            cellContent = col.render(val, r, idx);
+            cellContent = col.render(cellValue, rowItem, idx);
           } else {
-            cellContent = String(val !== undefined && val !== null ? val : "");
+            cellContent = String(cellValue !== undefined && cellValue !== null ? cellValue : "");
           }
           var td = window.FOSS.dom.el("td", {}, [cellContent]);
           tr.appendChild(td);

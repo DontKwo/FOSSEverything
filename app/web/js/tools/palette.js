@@ -33,21 +33,25 @@ window.FOSS = window.FOSS || {};
     return bestName;
   }
 
-  function rgbToHsl(r, g, b) {
-    var rn = r / 255, gn = g / 255, bn = b / 255;
-    var max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
-    var d = max - min;
-    var l = (max + min) / 2;
-    var h = 0, s = 0;
-    if (d !== 0) {
-      s = l < 0.5 ? d / (max + min) : d / (2 - max - min);
-      if (max === rn) h = ((gn - bn) / d) % 6;
-      else if (max === gn) h = (bn - rn) / d + 2;
-      else h = (rn - gn) / d + 4;
-      h = Math.round(h * 60);
-      if (h < 0) h += 360;
+  function rgbToHsl(redVal, greenVal, blueVal) {
+    var rNorm = redVal / 255;
+    var gNorm = greenVal / 255;
+    var bNorm = blueVal / 255;
+    var maxCh = Math.max(rNorm, gNorm, bNorm);
+    var minCh = Math.min(rNorm, gNorm, bNorm);
+    var deltaCh = maxCh - minCh;
+    var lightVal = (maxCh + minCh) / 2;
+    var hueVal = 0;
+    var satVal = 0;
+    if (deltaCh !== 0) {
+      satVal = lightVal < 0.5 ? deltaCh / (maxCh + minCh) : deltaCh / (2 - maxCh - minCh);
+      if (maxCh === rNorm) hueVal = ((gNorm - bNorm) / deltaCh) % 6;
+      else if (maxCh === gNorm) hueVal = (bNorm - rNorm) / deltaCh + 2;
+      else hueVal = (rNorm - gNorm) / deltaCh + 4;
+      hueVal = Math.round(hueVal * 60);
+      if (hueVal < 0) hueVal += 360;
     }
-    return [h, Math.round(s * 100), Math.round(l * 100)];
+    return [hueVal, Math.round(satVal * 100), Math.round(lightVal * 100)];
   }
 
   function parseHex(hex) {
@@ -62,11 +66,14 @@ window.FOSS = window.FOSS || {};
   }
 
   function calcLuminance(r, g, b) {
-    function lum(ch) {
-      var v = ch / 255;
-      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    function linearizeChannel(ch) {
+      var normalized = ch / 255;
+      return normalized <= 0.03928 ? normalized / 12.92 : Math.pow((normalized + 0.055) / 1.055, 2.4);
     }
-    return 0.2126 * lum(r) + 0.7152 * lum(g) + 0.0722 * lum(b);
+    var redWeight = 0.2126 * linearizeChannel(r);
+    var greenWeight = 0.7152 * linearizeChannel(g);
+    var blueWeight = 0.0722 * linearizeChannel(b);
+    return redWeight + greenWeight + blueWeight;
   }
 
   function calcContrastRatio(r1, g1, b1, r2, g2, b2) {
@@ -106,26 +113,18 @@ window.FOSS = window.FOSS || {};
   });
 
   function copyToClipboard(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () {});
-    }
     if (window.FOSS.toast) {
       window.FOSS.toast.show("Copied: " + (text.length > 30 ? text.slice(0, 30) + "..." : text), "success");
     }
-    var ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.setProperty("position", "fixed");
-    ta.style.setProperty("opacity", "0");
-    document.body.appendChild(ta);
-    ta.select();
-    try {
-      document.execCommand("copy");
-    } catch (e) {}
-    document.body.removeChild(ta);
+    window.FOSS.dom.copyText(text).catch(function () {
+      if (window.FOSS.toast) {
+        window.FOSS.toast.show("Clipboard copy unavailable in this context.", "warning");
+      }
+    });
   }
 
   function renderPalette(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     var toolDefaults = window.FOSS.toolDefaults.all("palette");
     var copyFormat = String(toolDefaults.copy_format);
 
@@ -169,7 +168,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "palette-result-card",
         title: titleText || "Export Complete",
@@ -191,57 +190,39 @@ window.FOSS = window.FOSS || {};
 
     var openBtn = window.FOSS.dom.el("button", {
       className: "btn btn-primary btn-sm",
-      "data-testid": "palette-open-btn",
-      type: "button",
-      onClick: function () {
-        window.FOSS.api("select_file", {
-          title: "Select Image File",
-          file_types: ["png", "jpg", "jpeg", "webp", "bmp", "gif", "tiff"]
-        }).then(function (res) {
-          if (res && res.paths && res.paths.length > 0) {
-            currentImagePath = res.paths[0];
-            clearError();
-            loadImageAndExtract();
-          }
-        });
-      }
-    }, [window.FOSS.icons.el("folder", 14), window.FOSS.dom.el("span", { text: "Open Image" })]);
-    openBtn.setAttribute("data-testid", "palette-file-picker-browse");
-
-    var multiBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-secondary btn-sm",
-      "data-testid": "palette-multi-btn",
+      "data-testid": "palette-file-picker-browse",
       type: "button",
       onClick: function () {
         window.FOSS.api("select_files", {
-          title: "Select Multiple Images for Aggregation",
-          file_types: ["png", "jpg", "jpeg", "webp"]
+          title: "Select Image(s)",
+          file_types: ["png", "jpg", "jpeg", "webp", "bmp", "gif", "tiff"]
         }).then(function (res) {
-          if (res && res.paths && res.paths.length > 0) {
+          if (!res || res.cancelled || !res.paths || res.paths.length === 0) return;
+          clearError();
+          if (res.paths.length === 1) {
+            currentImagePath = res.paths[0];
+            loadImageAndExtract();
+          } else {
             aggregateMultipleImages(res.paths);
           }
         }).catch(function (err) {
           showError(err && err.message ? err.message : String(err));
         });
       }
-    }, [window.FOSS.icons.el("layers", 14), window.FOSS.dom.el("span", { text: "Multi-Image Palette" })]);
+    }, [window.FOSS.icons.el("folder", 14), window.FOSS.dom.el("span", { text: "Add Image(s)..." })]);
 
     var sourceCard = window.FOSS.dom.el("div", {
-      className: "card card-compact",
+      className: "row gap-2 items-center flex-wrap",
       "data-testid": "palette-source-card"
     }, [
-      window.FOSS.dom.el("div", { className: "card-title text-sm font-semibold", text: "Image Source" }),
-      window.FOSS.dom.el("div", { className: "row gap-2 items-center flex-wrap" }, [
-        openBtn,
-        multiBtn
-      ]),
+      openBtn,
       fileNameBadge
     ]);
 
     // Extraction Controls
     var countInput = window.FOSS.dom.el("input", {
       type: "number",
-      className: "input",
+      className: "input input-sm w-16",
       "data-testid": "palette-count-input",
       "aria-label": "Swatches count",
       title: "Swatches count (2 to 24)",
@@ -260,7 +241,7 @@ window.FOSS = window.FOSS || {};
 
     var defaultMethod = String(toolDefaults.extraction_method || "kmeans");
     var methodSelect = window.FOSS.dom.el("select", {
-      className: "input",
+      className: "select select-sm",
       "data-testid": "palette-method-select",
       "aria-label": "Extraction Method",
       title: "Extraction Method"
@@ -271,6 +252,7 @@ window.FOSS = window.FOSS || {};
     methodSelect.value = defaultMethod;
 
     var extractBtn = window.FOSS.dom.el("button", {
+      title: "Extract Palette",
       className: "btn btn-primary",
       "data-testid": "palette-extract-btn",
       type: "button",
@@ -284,14 +266,13 @@ window.FOSS = window.FOSS || {};
     }, [window.FOSS.icons.el("palette", 16), window.FOSS.dom.el("span", { text: "Extract Palette" })]);
 
     var extractionCard = window.FOSS.dom.el("div", {
-      className: "card card-compact",
+      className: "row gap-2 items-center flex-wrap",
       "data-testid": "palette-extraction-card"
     }, [
-      window.FOSS.dom.el("div", { className: "card-title text-sm font-semibold", text: "Image Extraction" }),
-      window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap" }, [
-        window.FOSS.components.field("Swatches", countInput),
-        window.FOSS.components.field("Algorithm", methodSelect)
-      ]),
+      window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Swatches:" }),
+      countInput,
+      window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Algorithm:" }),
+      methodSelect,
       extractBtn
     ]);
 
@@ -300,11 +281,11 @@ window.FOSS = window.FOSS || {};
       width: 80,
       height: 80,
       "data-testid": "palette-loupe-canvas",
-      style: "width: 5rem; height: 5rem; border-radius: var(--radius-sm); border: 1px solid var(--border); image-rendering: pixelated; flex-shrink: 0;"
+      style: "width: 5rem; height: 5rem; border-radius: var(--radius-sm); border: var(--border-w) solid var(--border); image-rendering: pixelated; flex-shrink: 0;"
     });
 
     var hudColorSwatch = window.FOSS.dom.el("div", {
-      style: "width: 2.25rem; height: 2.25rem; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-surface-sunken); flex-shrink: 0;"
+      style: "width: 2.25rem; height: 2.25rem; border-radius: var(--radius-sm); border: var(--border-w) solid var(--border); background: var(--bg-surface-sunken); flex-shrink: 0;"
     });
 
     var hudHexLabel = window.FOSS.dom.el("span", {
@@ -399,7 +380,7 @@ window.FOSS = window.FOSS || {};
       var ratio = calcContrastRatio(rgb1[0], rgb1[1], rgb1[2], rgb2[0], rgb2[1], rgb2[2]);
       contrastRatioDisplay.textContent = ratio.toFixed(2) + " : 1";
 
-      contrastBadgesRow.innerHTML = "";
+      contrastBadgesRow.replaceChildren();
       var normalAA = ratio >= 4.5;
       var normalAAA = ratio >= 7.0;
       var largeAA = ratio >= 3.0;
@@ -484,7 +465,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function updateHarmonizerCard(baseHex) {
-      harmonizerSwatchesRow.innerHTML = "";
+      harmonizerSwatchesRow.replaceChildren();
       var list = generateHarmonies(baseHex || fgColor || "#3b82f6");
       list.forEach(function (item) {
         var chip = window.FOSS.dom.el("div", {
@@ -497,7 +478,7 @@ window.FOSS = window.FOSS || {};
           }
         }, [
           window.FOSS.dom.el("div", {
-            style: "width: 1rem; height: 1rem; border-radius: 2px; background-color: " + item.hex + "; border: 1px solid var(--border);"
+            style: "width: 1rem; height: 1rem; border-radius: var(--border-w-2); background-color: " + item.hex + "; border: var(--border-w) solid var(--border);"
           }),
           window.FOSS.dom.el("span", { className: "font-mono font-semibold", text: item.hex })
         ]);
@@ -514,15 +495,20 @@ window.FOSS = window.FOSS || {};
     ]);
     updateHarmonizerCard("#3b82f6");
 
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "palette-sidebar",
+    var setupPanel = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
       "data-testid": "palette-sidebar"
     }, [
-      sourceCard,
-      extractionCard,
-      eyedropperHud,
-      harmonizerCard,
-      contrastCard
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        sourceCard,
+        extractionCard
+      ]),
+      window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-sm" }, [
+        eyedropperHud,
+        harmonizerCard,
+        contrastCard
+      ]),
+      statusBar
     ]);
 
     // --- RIGHT COLUMN WORKSPACE ---
@@ -530,7 +516,7 @@ window.FOSS = window.FOSS || {};
     // Interactive Stage Canvas
     var previewCanvas = window.FOSS.dom.el("canvas", {
       "data-testid": "palette-preview-canvas",
-      style: "max-width: 100%; max-height: 20rem; width: auto; height: auto; display: none; cursor: crosshair; border-radius: var(--radius-md); border: 1px solid var(--border);"
+      style: "max-width: 100%; max-height: 20rem; width: auto; height: auto; display: none; cursor: crosshair; border-radius: var(--radius-md); border: var(--border-w) solid var(--border);"
     });
 
     var emptyPlaceholder = window.FOSS.dom.el("div", {
@@ -566,6 +552,7 @@ window.FOSS = window.FOSS || {};
     if (samTabBtn) samTabBtn.setAttribute("data-testid", "palette-tab-samples");
 
     var clearSamplesBtn = window.FOSS.dom.el("button", {
+      title: "Clear Samples",
       className: "btn btn-secondary btn-sm hidden",
       "data-testid": "palette-clear-samples-btn",
       type: "button",
@@ -586,6 +573,7 @@ window.FOSS = window.FOSS || {};
 
     // Unified Export Toolbar
     var copyAllBtn = window.FOSS.dom.el("button", {
+      title: "Copy All",
       className: "btn btn-secondary btn-sm",
       "data-testid": "palette-copy-hex-btn",
       type: "button",
@@ -607,11 +595,10 @@ window.FOSS = window.FOSS || {};
 
     var defaultExportFormat = String(toolDefaults.export_format || "json");
     var formatSelect = window.FOSS.dom.el("select", {
-      className: "input btn-sm",
+      className: "select select-sm",
       "data-testid": "palette-export-format-select",
       "aria-label": "Export Format",
-      title: "Export Format",
-      style: "min-width: 10rem;"
+      title: "Export Format"
     }, [
       window.FOSS.dom.el("option", { value: "json", text: "JSON (.json)" }),
       window.FOSS.dom.el("option", { value: "css", text: "CSS Variables (.css)" }),
@@ -623,6 +610,7 @@ window.FOSS = window.FOSS || {};
     formatSelect.value = defaultExportFormat;
 
     var exportBtn = window.FOSS.dom.el("button", {
+      title: "Export Palette...",
       className: "btn btn-primary btn-sm",
       "data-testid": "palette-export-btn",
       type: "button",
@@ -670,26 +658,17 @@ window.FOSS = window.FOSS || {};
       swatchContainer
     ]);
 
-    // Split Assembly
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable palette-workbench",
+    var workbench = window.FOSS.dom.el("div", {
+      className: "workbench-panel tool-stack-workbench",
       "data-testid": "palette-workbench"
     }, [
-      sidebar,
-      window.FOSS.components.splitDivider({ vertical: true, testid: "palette-split-divider" }),
-      stagePane
+      setupPanel,
+      errorBanner,
+      resultHost,
+      window.FOSS.dom.el("div", { className: "tool-output-stage" }, [stagePane])
     ]);
 
-    var header = window.FOSS.dom.el("div", { className: "card-header pb-2" }, [
-      window.FOSS.dom.el("h2", { className: "card-title text-lg font-bold", text: "Dominant Color Palette" }),
-      window.FOSS.dom.el("p", { className: "text-muted text-xs", text: "Extract dominant color swatches, sample live pixel colors, and verify WCAG contrast compliance." })
-    ]);
-
-    panel.appendChild(header);
-    panel.appendChild(statusBar);
-    panel.appendChild(errorBanner);
-    panel.appendChild(resultHost);
-    panel.appendChild(split);
+    panel.appendChild(workbench);
 
     renderActiveSwatches();
     renderStripBar();
@@ -733,7 +712,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderStripBar() {
-      stripBar.innerHTML = "";
+      stripBar.replaceChildren();
       var swatches = getActiveSwatches();
       if (!swatches || swatches.length === 0) {
         stripBar.style.setProperty("display", "none");
@@ -777,7 +756,7 @@ window.FOSS = window.FOSS || {};
       var row1 = window.FOSS.dom.el("div", { className: "row justify-between items-center" }, [
         window.FOSS.dom.el("span", { className: "font-mono font-bold text-sm", text: hexCode }),
         window.FOSS.dom.el("span", { className: "badge neutral text-xs", text: colorName }),
-        swatch.percentage != null && swatch.percentage > 0
+        swatch.percentage !== null && swatch.percentage !== undefined && swatch.percentage > 0
           ? window.FOSS.dom.el("span", { className: "badge success text-xs", text: swatch.percentage + "%" })
           : window.FOSS.dom.el("span")
       ]);
@@ -867,10 +846,13 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderActiveSwatches() {
-      swatchGrid.innerHTML = "";
+      swatchGrid.replaceChildren();
       var swatches = getActiveSwatches();
       if (swatches.length === 0) {
-        swatchGrid.innerHTML = '<div class="text-sm text-muted p-4 text-center font-mono">No palette extracted yet. Open an image above.</div>';
+        swatchGrid.appendChild(window.FOSS.dom.el("div", {
+          className: "text-sm text-muted p-4 text-center font-mono",
+          text: "No palette extracted yet. Open an image above."
+        }));
         return;
       }
       swatches.forEach(function (s) {
@@ -892,10 +874,10 @@ window.FOSS = window.FOSS || {};
           ctx2d.fillStyle = sw.hex;
           ctx2d.fill();
           ctx2d.lineWidth = 2;
-          ctx2d.strokeStyle = "#FFFFFF";
+          ctx2d.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--page-paper-bg").trim();
           ctx2d.stroke();
-          ctx2d.fillStyle = "#000000";
-          ctx2d.font = "bold 9px sans-serif";
+          ctx2d.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--page-paper-fg").trim();
+          ctx2d.font = "bold 0.6rem sans-serif";
           ctx2d.textAlign = "center";
           ctx2d.textBaseline = "middle";
           ctx2d.fillText(String(idx + 1), px, py - 10);

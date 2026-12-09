@@ -73,7 +73,7 @@ window.FOSS = window.FOSS || {};
 
   // TAB 1: Standard & All Units
   function renderStandard(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "unit_converter-page");
 
     var currentCategory = null;
@@ -99,6 +99,46 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("span", { className: "banner-msg", text: "" })
     ]);
 
+    var prefixWarnBanner = window.FOSS.dom.el("div", {
+      className: "banner warning hidden mb-sm",
+      "data-testid": "unit_converter-prefix-warning"
+    }, [
+      window.FOSS.icons.el("alert", 18),
+      window.FOSS.dom.el("span", { className: "banner-msg", text: "" })
+    ]);
+
+    var SI_BINARY_PREFIX_RE = /^(kilo|mega|giga|tera|peta|exa|milli|micro|nano|pico|femto|atto|centi|deci|hecto|deca|deka|kibi|mebi|gibi|tebi)(meter|metre|gram|liter|litre|second|watt|volt|ampere|amp|ohm|hertz|pascal|joule|newton|byte|bit|bar|kelvin|mole|candela|henry|farad|tesla|weber|lumen|lux|calorie|electronvolt|ton)/i;
+
+    function isPrefixedUnitOption(opt) {
+      if (!opt) return false;
+      var txt = String(opt.textContent || "");
+      var idVal = String(opt.value || "");
+      return SI_BINARY_PREFIX_RE.test(txt) || SI_BINARY_PREFIX_RE.test(idVal);
+    }
+
+    function checkPrefixDoubleWarning() {
+      var hasMultiplier = String(prefixSelect.value || "1") !== "1";
+      if (!hasMultiplier) {
+        prefixWarnBanner.classList.add("hidden");
+        return;
+      }
+      var fromOpt = fromUnitSelect.options[fromUnitSelect.selectedIndex];
+      var toOpt = toUnitSelect.options[toUnitSelect.selectedIndex];
+      var flagged = [];
+      if (isPrefixedUnitOption(fromOpt)) flagged.push(fromOpt.textContent);
+      if (isPrefixedUnitOption(toOpt) && (!fromOpt || toOpt.value !== fromOpt.value)) flagged.push(toOpt.textContent);
+      if (flagged.length === 0) {
+        prefixWarnBanner.classList.add("hidden");
+        return;
+      }
+      var prefixLabel = prefixSelect.options[prefixSelect.selectedIndex] ? prefixSelect.options[prefixSelect.selectedIndex].textContent : prefixSelect.value;
+      var msgEl = prefixWarnBanner.querySelector(".banner-msg");
+      if (msgEl) {
+        msgEl.textContent = "Double-prefix warning: '" + prefixLabel + "' is combined with already-prefixed unit(s) (" + flagged.join(", ") + "). Please double-check that this scaling is intended.";
+      }
+      prefixWarnBanner.classList.remove("hidden");
+    }
+
     function showError(msg) {
       var span = errorBanner.querySelector(".banner-msg");
       if (span) span.textContent = msg;
@@ -111,7 +151,7 @@ window.FOSS = window.FOSS || {};
 
     // Left Column Controls
     var categorySelect = window.FOSS.dom.el("select", {
-      className: "select select-sm w-full font-semibold text-xs",
+      className: "select select-sm font-semibold text-xs",
       "data-testid": "unit_converter-category-select",
       "aria-label": "Measurement Category",
       title: "Measurement Category",
@@ -122,7 +162,7 @@ window.FOSS = window.FOSS || {};
 
     var valueInput = window.FOSS.dom.el("input", {
       type: "number",
-      className: "input font-mono text-sm",
+      className: "input input-sm w-24 font-mono text-xs",
       "data-testid": "unit_converter-input-value",
       value: "1",
       step: "any",
@@ -199,7 +239,7 @@ window.FOSS = window.FOSS || {};
     notationSelect.value = defaultNotation;
 
     var fromUnitSelect = window.FOSS.dom.el("select", {
-      className: "select select-sm w-full font-mono text-xs",
+      className: "select select-sm font-mono text-xs",
       "data-testid": "unit_converter-from-unit-select",
       "aria-label": "Source Unit",
       title: "Source Unit",
@@ -209,7 +249,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var toUnitSelect = window.FOSS.dom.el("select", {
-      className: "select select-sm w-full font-mono text-xs",
+      className: "select select-sm font-mono text-xs",
       "data-testid": "unit_converter-to-unit-select",
       "aria-label": "Target Unit",
       title: "Target Unit",
@@ -225,15 +265,16 @@ window.FOSS = window.FOSS || {};
       title: "Swap Source and Target Units",
       type: "button",
       onClick: function () {
-        var temp = fromUnitSelect.value;
+        var swappedUnit = fromUnitSelect.value;
         fromUnitSelect.value = toUnitSelect.value;
-        toUnitSelect.value = temp;
+        toUnitSelect.value = swappedUnit;
         triggerConvert();
       }
     }, [window.FOSS.icons.el("refresh", 14), window.FOSS.dom.el("span", { text: "Swap" })]);
 
     var convertBtn = window.FOSS.dom.el("button", {
-      className: "btn btn-primary w-full",
+      title: "Convert",
+      className: "btn btn-primary btn-sm",
       "data-testid": "unit_converter-convert-btn",
       type: "button",
       onClick: function () {
@@ -249,48 +290,62 @@ window.FOSS = window.FOSS || {};
       text: "-"
     });
     var resultBanner = window.FOSS.dom.el("div", {
-      className: "banner info",
+      className: "badge info tool-result-pill",
       "data-testid": "unit_converter-result-banner"
     }, [
-      window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Result" }),
+      window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Result:" }),
       resultValue
     ]);
 
     var primaryCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-2 mb-3",
+      className: "tool-setup-bar",
       "data-testid": "unit_converter-primary-card"
     }, [
-      window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Standard Unit Conversion" }),
-      window.FOSS.components.field("Physical Dimension", categorySelect),
-      window.FOSS.components.field("Value", valueInput),
-      window.FOSS.components.field("From Unit", fromUnitSelect),
-      window.FOSS.dom.el("div", { className: "row justify-center" }, [swapBtn]),
-      window.FOSS.components.field("To Unit", toUnitSelect),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Category:" }),
+        categorySelect
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Value:" }),
+        valueInput
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "From:" }),
+        fromUnitSelect
+      ]),
+      swapBtn,
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "To:" }),
+        toUnitSelect
+      ]),
       convertBtn,
       resultBanner
     ]);
 
-    var optionsRow = window.FOSS.dom.el("div", { className: "flex-col gap-2" }, [
-      window.FOSS.components.field("Prefix Multiplier", prefixSelect),
-      window.FOSS.components.field("Output Notation", notationSelect),
-      window.FOSS.components.field("Significant Digits", precisionSelect),
-      window.FOSS.dom.el("label", { className: "row gap-2 items-center text-xs" }, [
+    var optionsCard = window.FOSS.dom.el("div", {
+      className: "tool-setup-bar",
+      "data-testid": "unit_converter-options-card"
+    }, [
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Prefix:" }),
+        prefixSelect
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Notation:" }),
+        notationSelect
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Digits:" }),
+        precisionSelect
+      ]),
+      window.FOSS.dom.el("label", { className: "row gap-1 items-center text-xs" }, [
         includeAllCheck,
-        window.FOSS.dom.el("span", { text: "Include every available unit in the table" })
+        window.FOSS.dom.el("span", { text: "All units" })
       ])
     ]);
 
-    var optionsCard = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-2",
-      "data-testid": "unit_converter-options-card"
-    }, [
-      window.FOSS.dom.el("div", { className: "font-semibold text-xs text-muted", text: "Advanced Options" }),
-      optionsRow
-    ]);
-
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "unit_converter-sidebar-pane",
-      style: "width: 100%; min-width: 0;"
+    var setupPanel = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel"
     }, [primaryCard, optionsCard]);
 
     // Right Column: Hero Result + Full Compatible Units Table
@@ -331,6 +386,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var copyValBtn = window.FOSS.dom.el("button", {
+      title: String(currentHeroResult),
       className: "btn btn-secondary btn-sm",
       "data-testid": "unit_converter-copy-val-btn",
       type: "button",
@@ -343,6 +399,7 @@ window.FOSS = window.FOSS || {};
     }, [window.FOSS.icons.el("copy", 14), window.FOSS.dom.el("span", { text: "Copy Number" })]);
 
     var copyEqBtn = window.FOSS.dom.el("button", {
+      title: heroFormula.textContent,
       className: "btn btn-secondary btn-sm",
       "data-testid": "unit_converter-copy-eq-btn",
       type: "button",
@@ -392,8 +449,8 @@ window.FOSS = window.FOSS || {};
       if (!cachedCatalog) return;
       var catId = categorySelect.value;
       currentCategory = cachedCatalog.categories.find(function (c) { return c.id === catId; }) || cachedCatalog.categories[0];
-      fromUnitSelect.innerHTML = "";
-      toUnitSelect.innerHTML = "";
+      fromUnitSelect.replaceChildren();
+      toUnitSelect.replaceChildren();
 
       if (currentCategory && currentCategory.units) {
         currentCategory.units.forEach(function (u, idx) {
@@ -411,10 +468,11 @@ window.FOSS = window.FOSS || {};
 
     function triggerConvert() {
       clearError();
+      checkPrefixDoubleWarning();
       var rawVal = parseFloat(valueInput.value);
       if (isNaN(rawVal)) rawVal = 0.0;
       var mult = parseFloat(prefixSelect.value) || 1.0;
-      var val = rawVal * mult;
+      var scaledVal = rawVal * mult;
       var u1 = fromUnitSelect.value;
       var u2 = toUnitSelect.value;
       if (!u1 || !u2) return;
@@ -423,7 +481,7 @@ window.FOSS = window.FOSS || {};
       var prec = parseInt(precisionSelect.value, 10) || 7;
 
       window.FOSS.api("units_convert", {
-        value: val,
+        value: scaledVal,
         from_unit: u1,
         to_unit: u2,
         format_mode: mode,
@@ -453,7 +511,7 @@ window.FOSS = window.FOSS || {};
       var rawVal = parseFloat(valueInput.value);
       if (isNaN(rawVal)) rawVal = 0.0;
       var mult = parseFloat(prefixSelect.value) || 1.0;
-      var val = rawVal * mult;
+      var scaledVal = rawVal * mult;
       var u1 = fromUnitSelect.value;
       if (!u1) return;
       var catId = categorySelect.value;
@@ -462,7 +520,7 @@ window.FOSS = window.FOSS || {};
       var prec = parseInt(precisionSelect.value, 10) || 7;
 
       window.FOSS.api("units_compatible_table", {
-        value: val,
+        value: scaledVal,
         from_unit: u1,
         category_id: catId,
         include_all: incAll,
@@ -478,7 +536,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderCompatibleTable() {
-      tableHost.innerHTML = "";
+      tableHost.replaceChildren();
       var filterTxt = tableFilterInput.value.toLowerCase().trim();
       var filtered = currentCompatibleList.filter(function (it) {
         if (!filterTxt) return true;
@@ -565,24 +623,23 @@ window.FOSS = window.FOSS || {};
     ]);
 
     var stageWrapper = window.FOSS.dom.el("div", {
-      className: "unit_converter-stage-pane grow",
-      style: "width: 100%; min-width: 0;"
+      className: "tool-output-stage"
     }, [stageCard]);
 
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable unit_converter-workbench"
+    var workbench = window.FOSS.dom.el("div", {
+      className: "workbench-panel tool-stack-workbench"
     }, [
-      sidebar,
-      window.FOSS.components.splitDivider({ vertical: true }),
+      setupPanel,
+      statusBar,
+      errorBanner,
+      prefixWarnBanner,
       stageWrapper
     ]);
 
-    panel.appendChild(statusBar);
-    panel.appendChild(errorBanner);
-    panel.appendChild(split);
+    panel.appendChild(workbench);
 
     fetchCatalog(function (catData) {
-      categorySelect.innerHTML = "";
+      categorySelect.replaceChildren();
       catData.categories.forEach(function (c) {
         categorySelect.appendChild(window.FOSS.dom.el("option", {
           value: c.id,
@@ -598,7 +655,7 @@ window.FOSS = window.FOSS || {};
 
   // TAB 2: Compound Expression Calculator
   function renderExpression(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "unit_converter-page");
 
     var statusBar = window.FOSS.dom.el("div", {
@@ -646,6 +703,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var viewUnitsBtn = window.FOSS.dom.el("button", {
+      title: "View Valid Units",
       className: "btn btn-secondary",
       "data-testid": "unit_converter-view-units-btn",
       type: "button",
@@ -655,6 +713,7 @@ window.FOSS = window.FOSS || {};
     }, [window.FOSS.icons.el("book-open", 14), window.FOSS.dom.el("span", { text: "View Valid Units" })]);
 
     var evaluateBtn = window.FOSS.dom.el("button", {
+      title: "Evaluate Expression",
       className: "btn btn-primary",
       "data-testid": "unit_converter-expr-btn",
       type: "button",
@@ -705,7 +764,7 @@ window.FOSS = window.FOSS || {};
         var listContainer = window.FOSS.dom.el("div", { className: "stack-sm" });
 
         function renderFilteredUnits() {
-          listContainer.innerHTML = "";
+          listContainer.replaceChildren();
           var q = filterBox.value.toLowerCase().trim();
           (catalog.categories || []).forEach(function (cat) {
             var matching = (cat.units || []).filter(function (u) {
@@ -761,9 +820,8 @@ window.FOSS = window.FOSS || {};
       examplesContainer
     ]);
 
-    var sidebar = window.FOSS.dom.el("div", {
-      className: "unit_converter-sidebar-pane",
-      style: "width: 100%; min-width: 0;"
+    var exprSetupPanel = window.FOSS.dom.el("div", {
+      className: "tool-setup-panel"
     }, [leftCard]);
 
     // Right Column: Result + History
@@ -801,7 +859,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function renderHistory() {
-      historyHost.innerHTML = "";
+      historyHost.replaceChildren();
       if (expressionHistory.length === 0) {
         historyHost.appendChild(window.FOSS.dom.el("div", {
           className: "text-muted text-xs p-4 text-center font-mono",
@@ -878,21 +936,19 @@ window.FOSS = window.FOSS || {};
     ]);
 
     var stageWrapper = window.FOSS.dom.el("div", {
-      className: "unit_converter-stage-pane grow",
-      style: "width: 100%; min-width: 0;"
+      className: "tool-output-stage"
     }, [stageCard]);
 
-    var split = window.FOSS.dom.el("div", {
-      className: "split resizable unit_converter-workbench"
+    var workbenchExpr = window.FOSS.dom.el("div", {
+      className: "workbench-panel tool-stack-workbench"
     }, [
-      sidebar,
-      window.FOSS.components.splitDivider({ vertical: true }),
+      exprSetupPanel,
+      statusBar,
+      errorBanner,
       stageWrapper
     ]);
 
-    panel.appendChild(statusBar);
-    panel.appendChild(errorBanner);
-    panel.appendChild(split);
+    panel.appendChild(workbenchExpr);
 
     renderHistory();
     evaluateExpression();
