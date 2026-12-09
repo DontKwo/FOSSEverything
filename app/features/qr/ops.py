@@ -11,6 +11,7 @@ import numpy as np
 import pymupdf
 import barcode as _barcode_lib
 from barcode.writer import ImageWriter
+import cv2
 
 ERROR_CORRECTION_LEVELS = {
     "L": ERROR_CORRECT_L,  # ~7% recovery
@@ -234,7 +235,6 @@ def generate_qr_with_logo(
     back_color: str | tuple = "white",
 ) -> Image.Image:
     """Generate a high-redundancy QR code with a centered logo image."""
-    from PIL import ImageDraw
 
     # Generate base QR with high error correction (H gives ~30% recovery)
     base_qr = generate_qr_code(
@@ -737,7 +737,6 @@ def generate_label_sheet(
 
 def decode_qr_and_barcodes(source: str | Image.Image | object) -> list[dict]:
     """Decode all QR codes and barcodes found in an image, document, or OpenCV frame."""
-    import cv2
     if isinstance(source, str):
         if source.lower().endswith(".pdf"):
             doc = pymupdf.open(source)
@@ -833,5 +832,4 @@ def decode_qr_and_barcodes(source: str | Image.Image | object) -> list[dict]:
         pass
 
     return results
-
 

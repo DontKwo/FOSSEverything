@@ -98,7 +98,18 @@ if [ "${IN_PLACE}" -eq 1 ]; then
 else
     TARGET="${PREFIX}"
     if [ "${TARGET}" != "${SCRIPT_DIR}" ]; then
-        echo "Copying files to ${TARGET}..."
+        if [ -x "${TARGET}/FOSSEverything" ]; then
+            if [ "${ASSUME_YES}" -eq 0 ] && [ -t 0 ]; then
+                if [ "$(ask "Existing FOSSEverything found in ${TARGET}. Update in place? (y/n)" 'y')" != "y" ]; then
+                    echo "Update cancelled. Preferences remain in ~/.fosseverything."
+                    exit 0
+                fi
+            fi
+            echo "Updating existing installation in ${TARGET} (preserving ~/.fosseverything and ~/.u2net)..."
+            rm -rf "${TARGET}/_internal"
+        else
+            echo "Copying files to ${TARGET}..."
+        fi
         mkdir -p "${TARGET}"
         cp -a "${SCRIPT_DIR}/." "${TARGET}/"
     fi

@@ -20,6 +20,7 @@ import qrcode
 import toml
 import trimesh
 import yaml
+import h5py
 
 ALL_FAMILIES = (
     "pdf", "png", "jpg", "webp", "bmp", "tiff", "gif", "svg", "heic", "raw", "psd",
@@ -270,7 +271,6 @@ class FixtureFactory:
         elif fam == "xml":
             target.write_text("<root><item id='1'>Text</item></root>", encoding="utf-8")
         elif fam in ("h5", "hdf5"):
-            import h5py
             with h5py.File(str(target), "w") as hf:
                 hf.create_dataset("numbers", data=[1, 2, 3, 4])
         elif fam in ("txt", "md"):

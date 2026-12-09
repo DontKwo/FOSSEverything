@@ -6,6 +6,12 @@ window.FOSS = window.FOSS || {};
   var activeRebindAction = null;
   var rebindKeyHandler = null;
 
+  function clearContainer(node) {
+    while (node && node.firstChild) {
+      node.removeChild(node.firstChild);
+    }
+  }
+
   function render(container, targetSection) {
     if (targetSection) activeSection = targetSection;
     container.replaceChildren();
@@ -48,7 +54,7 @@ window.FOSS = window.FOSS || {};
             var bAct = b.getAttribute("data-testid") === "settings-nav-" + sec.id;
             b.className = "tab" + (bAct ? " active" : "");
           });
-          renderSectionContent(contentPanel, sec.id);
+          renderSectionContent(contentPanel, sec.id, navEl);
         }
       });
       navEl.appendChild(btn);
@@ -87,8 +93,10 @@ window.FOSS = window.FOSS || {};
       renderShell(panel);
     } else if (secId === "privacy") {
       renderPrivacy(panel);
+    } else if (secId === "updates") {
+      renderUpdates(panel, false);
     } else if (secId === "about") {
-      renderAbout(panel);
+      renderAbout(panel, navEl);
     }
   }
 

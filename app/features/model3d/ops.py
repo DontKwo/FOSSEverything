@@ -13,6 +13,8 @@ from typing import Any, Literal
 import numpy as np
 
 from app.core.file_formats import normalized_format
+import trimesh
+from app.features.model3d import brep_backend
 
 _TRIMESH_CACHE: Any = None
 

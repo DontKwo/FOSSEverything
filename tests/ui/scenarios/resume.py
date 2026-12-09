@@ -1,21 +1,7 @@
 from pathlib import Path
 from typing import Any, Callable
 from playwright.sync_api import Page, expect
-
-
-def calc_clear_overlays(page: Page) -> None:
-    # Clear tooltips, toasts, and reset view scroll.
-    try:
-        page.mouse.move(0, 0)
-    except Exception:
-        page.wait_for_timeout(0)
-    page.evaluate(
-        "if (window.FOSS && window.FOSS.tooltips) window.FOSS.tooltips.hide(); "
-        "var t = document.getElementById('tooltip-host'); if (t) t.innerHTML = ''; "
-        "var h = document.getElementById('toast-host'); if (h) h.innerHTML = ''; "
-        "document.querySelectorAll('*').forEach(function (el) { if (el.scrollTop) el.scrollTop = 0; if (el.scrollLeft) el.scrollLeft = 0; }); "
-        "window.scrollTo(0, 0);"
-    )
+from tests.ui.harness import calc_clear_overlays
 
 
 def scenario_personal(page: Page, fixtures: dict[str, str], api: Any) -> None:

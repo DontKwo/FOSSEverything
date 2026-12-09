@@ -4,6 +4,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from typing import Any
 import webview
 from webview.dom import DOMEventHandler
 
+from app.core.theme import THEME_BG_MAP
 from app.system.install_options import apply_install_options
 from app.system.settings import get_setting
 from app.system.shell_integration import (
@@ -65,10 +67,113 @@ def calc_app_base_dir() -> Path:
     return Path(__file__).parent
 
 
+_JS_CALL_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r'(?:FOSS|ctx)\.(?:api|job)\(\s*["\']([a-zA-Z0-9_]+)["\']'),
+    re.compile(r"\bui\.run\(\s*[\"']([a-zA-Z0-9_]+)[\"']"),
+    re.compile(r"\bcallApi\(\s*[\"']([a-zA-Z0-9_]+)[\"']"),
+)
+_JS_MAP_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bapi:\s*[\"']([a-zA-Z0-9_]+)[\"']"),
+    re.compile(r"\bmethod:\s*[\"']([a-zA-Z0-9_]+)[\"']"),
+)
+_JS_APIMETHOD_RHS_RE = re.compile(r"\bapiMethod\s*=([^;\n]+)")
+_JS_STRING_IDENT_RE = re.compile(r"[\"']([a-z][a-z0-9_]+)[\"']")
+
+
+def collect_js_api_targets(js_root: Path) -> set[str]:
+    # Extract every API method name invoked statically or via dispatch tables in JS.
+    targets: set[str] = set()
+    if not js_root.is_dir():
+        return targets
+    for js_file in js_root.rglob("*.js"):
+        if "vendor" in js_file.parts:
+            continue
+        text = js_file.read_text(encoding="utf-8", errors="replace")
+        for pat in _JS_CALL_PATTERNS:
+            for match in pat.finditer(text):
+                targets.add(match.group(1))
+        for pat in _JS_MAP_PATTERNS:
+            for match in pat.finditer(text):
+                if "_" in match.group(1):
+                    targets.add(match.group(1))
+        for rhs_match in _JS_APIMETHOD_RHS_RE.finditer(text):
+            for str_match in _JS_STRING_IDENT_RE.finditer(rhs_match.group(1)):
+                if "_" in str_match.group(1):
+                    targets.add(str_match.group(1))
+    return targets
+
+
+def verify_api_completeness() -> tuple[bool, dict[str, Any]]:
+    # Resolve every WebApi lazy method, check JS targets, and smoke-probe bundled data.
+    api = WebApi()
+    resolved_methods: list[str] = []
+    import_errors: list[dict[str, str]] = []
+    for name in sorted(dir(api)):
+        if name.startswith("_"):
+            continue
+        try:
+            member = getattr(api, name)
+            if callable(member):
+                resolved_methods.append(name)
+        except Exception as exc:
+            import_errors.append({"method": name, "error": f"{type(exc).__name__}: {exc}"})
+
+    js_root = calc_app_base_dir() / "app" / "web" / "js"
+    js_targets = collect_js_api_targets(js_root)
+    resolved_set = set(resolved_methods)
+    missing_js_targets = sorted(js_targets - resolved_set)
+
+    probe_failures: list[dict[str, str]] = []
+    probes: tuple[tuple[str, dict[str, Any]], ...] = (
+        ("ping", {}),
+        ("get_version", {}),
+        ("metadata_presets", {}),
+        ("units_catalog", {}),
+        ("collage_presets", {}),
+        ("ocr_languages", {}),
+        ("archive_presets", {}),
+        ("images_models_status", {}),
+        ("sherlock_get_sites", {}),
+    )
+    for method_name, probe_params in probes:
+        if method_name not in resolved_set:
+            probe_failures.append({"method": method_name, "error": "Method not resolved on WebApi"})
+            continue
+        try:
+            res = getattr(api, method_name)(probe_params)
+            if not isinstance(res, dict) or not res.get("ok"):
+                probe_failures.append({"method": method_name, "error": str(res)})
+            elif method_name == "sherlock_get_sites" and int(res.get("total_count", 0)) <= 0:
+                probe_failures.append({"method": method_name, "error": "Bundled sherlock site database is empty"})
+        except Exception as exc:
+            probe_failures.append({"method": method_name, "error": f"{type(exc).__name__}: {exc}"})
+
+    passed = (
+        len(resolved_methods) >= 300
+        and not import_errors
+        and not missing_js_targets
+        and not probe_failures
+    )
+    report: dict[str, Any] = {
+        "ok": passed,
+        "resolved_count": len(resolved_methods),
+        "resolved_methods": resolved_methods,
+        "js_targets_count": len(js_targets),
+        "import_errors": import_errors,
+        "missing_js_targets": missing_js_targets,
+        "probe_failures": probe_failures,
+    }
+    return passed, report
+
+
 def run_selftest(window: webview.Window) -> None:
-    # Execute in-window selftest hook and output findings JSON.
+    # Execute in-window selftest hook across all WebApi methods and fail on any gap.
     out_path = os.environ.get("FOSS_SELFTEST_OUT", "selftest_result.json")
+    passed = False
     try:
+        api_ok, api_report = verify_api_completeness()
+        expected_methods = api_report.get("resolved_methods", [])
+
         for _ in range(50):
             time.sleep(0.2)
             try:
@@ -92,15 +197,27 @@ def run_selftest(window: webview.Window) -> None:
             result_data["brep_ok"] = False
             result_data.setdefault("findings", []).append({"severity": "error", "message": f"CAD backend check failed: {cad_exc}"})
         Path(out_path).write_text(json.dumps(result_data, indent=2), encoding="utf-8")
+
+        error_findings = [f for f in result_data.get("findings", []) if isinstance(f, dict) and f.get("severity") == "error"]
+        passed = (
+            api_ok
+            and bool(result_data.get("ready"))
+            and not result_data.get("missing_api")
+            and not error_findings
+        )
+        if not passed:
+            sys.stderr.write(f"Self-test failed: {json.dumps(result_data, indent=2)}\n")
     except Exception as exc:
         err_data = {"ready": False, "error": str(exc), "findings": [{"severity": "error", "message": str(exc)}]}
         Path(out_path).write_text(json.dumps(err_data, indent=2), encoding="utf-8")
+        sys.stderr.write(f"Self-test crashed: {exc}\n")
+        passed = False
     finally:
         try:
             window.destroy()
         except Exception:  # noqa: 10
             pass
-        os._exit(0)
+        os._exit(0 if passed else 1)
 
 
 class _QuietWebHandler(SimpleHTTPRequestHandler):
@@ -188,6 +305,18 @@ def _capture_headless_screenshot(raw_out: str) -> int:
 
 def main() -> None:
     # Desktop application entry point.
+    if "--verify-api" in sys.argv:
+        api_ok, report = verify_api_completeness()
+        summary = {
+            "ok": report["ok"],
+            "resolved_count": report["resolved_count"],
+            "js_targets_count": report["js_targets_count"],
+            "import_errors": report["import_errors"],
+            "missing_js_targets": report["missing_js_targets"],
+            "probe_failures": report["probe_failures"],
+        }
+        sys.stdout.write(json.dumps(summary, indent=2) + "\n")
+        raise SystemExit(0 if api_ok else 1)
     shot_arg = _parse_screenshot_arg(sys.argv[1:])
     if shot_arg:
         raise SystemExit(_capture_headless_screenshot(shot_arg))

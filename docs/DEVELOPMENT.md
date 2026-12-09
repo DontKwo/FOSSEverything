@@ -64,11 +64,11 @@ Output directory: `dist/FOSSEverything/`.
 ```bash
 uv run pytest
 uv run pytest tests/test_api_contract.py tests/test_web_static.py tests/ui/test_ui_shell.py tests/ui/test_ui_tools.py
-uv run --no-project python ../ai-dev-tools/scripts/claudemd_linter.py . --level strict --full
+uv run --no-project python ../ai-dev-tools/scripts/ai_linter.py . --level strict
 uv run --no-project python ../ai-dev-tools/scripts/link_checker.py .
 ```
 
-The consolidated CI workflow publishes single-platform assets (`FOSSEverything-Windows.exe`, `FOSSEverything-macOS.dmg`, `FOSSEverything-Linux.tar.gz`) under monotonic `vX.Y.Z` tags.
+The consolidated CI workflow publishes single-platform assets (`FOSSEverything-Windows-Installer.exe`, `FOSSEverything-macOS.dmg`, `FOSSEverything-Linux.tar.gz`) under monotonic `vX.Y.Z` tags.
 
 ---
 

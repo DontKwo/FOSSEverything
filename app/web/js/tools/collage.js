@@ -111,13 +111,13 @@ window.FOSS = window.FOSS || {};
         if (presetChoice === "1080x1080") {
           canvasWInput.value = 1080;
           canvasHInput.value = 1080;
-        } else if (val === "1920x1080") {
+        } else if (presetKey === "1920x1080") {
           canvasWInput.value = 1920;
           canvasHInput.value = 1080;
-        } else if (val === "1080x1350") {
+        } else if (presetKey === "1080x1350") {
           canvasWInput.value = 1080;
           canvasHInput.value = 1350;
-        } else if (val === "2000x2000") {
+        } else if (presetKey === "2000x2000") {
           canvasWInput.value = 2000;
           canvasHInput.value = 2000;
         }

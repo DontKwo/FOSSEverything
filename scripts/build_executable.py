@@ -1,14 +1,17 @@
 """One-click standalone executable compilation script for FOSSEverything using PyInstaller."""
 import os
+import re
 import sys
 import subprocess
 from pathlib import Path
 
 import imageio_ffmpeg
+import webview
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENTRY_POINT = os.path.join(ROOT_DIR, "main.py")
 DIST_DIR = os.path.join(ROOT_DIR, "dist")
+BUILD_DIR = os.path.join(ROOT_DIR, "build")
 HOOKS_DIR = os.path.join(ROOT_DIR, "scripts", "pyinstaller_hooks")
 GUI_AND_TEST_EXCLUDES = [
     "PyQt6",
@@ -23,6 +26,76 @@ GUI_AND_TEST_EXCLUDES = [
     "pytest",
     "playwright",
 ]
+
+
+def _resolve_build_version(version_arg: str | None = None) -> str:
+    # Resolve semantic build version from CLI argument or pyproject.toml.
+    if version_arg:
+        cleaned = version_arg.strip().lstrip("vV")
+        if cleaned:
+            return cleaned
+    pyproject_path = Path(ROOT_DIR) / "pyproject.toml"
+    if pyproject_path.is_file():
+        match = re.search(r'^\s*version\s*=\s*"([^"]+)"', pyproject_path.read_text(encoding="utf-8"), re.MULTILINE)
+        if match and match.group(1).strip():
+            return match.group(1).strip().lstrip("vV")
+    return "0.1.0"
+
+
+def _parse_win_version_quad(version_str: str) -> tuple[int, int, int, int]:
+    core = version_str.split("+", 1)[0].split("-", 1)[0]
+    nums = [int(p) for p in core.split(".") if p.isdigit()]
+    while len(nums) < 4:
+        nums.append(0)
+    return (nums[0], nums[1], nums[2], nums[3])
+
+
+def _write_version_artifacts(version_str: str) -> tuple[Path, Path | None]:
+    # Write app_version.txt and optional Windows VSVersionInfo resource script.
+    build_path = Path(BUILD_DIR)
+    build_path.mkdir(parents=True, exist_ok=True)
+    app_version_path = build_path / "app_version.txt"
+    app_version_path.write_text(f"{version_str}\n", encoding="utf-8")
+
+    if sys.platform != "win32":
+        return app_version_path, None
+
+    quad = _parse_win_version_quad(version_str)
+    win_info_path = build_path / "version_info.txt"
+    win_info = (
+        "VSVersionInfo(\n"
+        "  ffi=FixedFileInfo(\n"
+        f"    filevers={quad},\n"
+        f"    prodvers={quad},\n"
+        "    mask=0x3f,\n"
+        "    flags=0x0,\n"
+        "    OS=0x40004,\n"
+        "    fileType=0x1,\n"
+        "    subtype=0x0,\n"
+        "    date=(0, 0)\n"
+        "  ),\n"
+        "  kids=[\n"
+        "    StringFileInfo([\n"
+        "      StringTable(\n"
+        "        '040904B0',\n"
+        "        [\n"
+        "          StringStruct('CompanyName', 'DontKwo'),\n"
+        "          StringStruct('FileDescription', 'FOSSEverything'),\n"
+        f"          StringStruct('FileVersion', '{version_str}'),\n"
+        "          StringStruct('InternalName', 'FOSSEverything'),\n"
+        "          StringStruct('LegalCopyright', 'Copyright (c) 2026 DontKwo'),\n"
+        "          StringStruct('OriginalFilename', 'FOSSEverything.exe'),\n"
+        "          StringStruct('ProductName', 'FOSSEverything'),\n"
+        f"          StringStruct('ProductVersion', '{version_str}')\n"
+        "        ]\n"
+        "      )\n"
+        "    ]),\n"
+        "    VarFileInfo([VarStruct('Translation', [1033, 1200])])\n"
+        "  ]\n"
+        ")\n"
+    )
+    win_info_path.write_text(win_info, encoding="utf-8")
+    return app_version_path, win_info_path
 
 
 def _prune_discovery_cache_documents(bundle_root: str) -> int:
@@ -59,7 +132,7 @@ def _write_app_version(version: str | None) -> None:
 def build(onefile: bool = False, skip_tests: bool = False, version: str | None = None) -> None:
     _write_app_version(version)
     print("=" * 60)  # noqa: 25 (CLI status output, not debug)
-    print("   FOSSEverything - One-Click Standalone Executable Builder")  # noqa: 25 (CLI status output, not debug)
+    print(f"   FOSSEverything v{resolved_ver} - Standalone Executable Builder")  # noqa: 25 (CLI status output, not debug)
     print("=" * 60)  # noqa: 25 (CLI status output, not debug)
     print(f"Project Root: {ROOT_DIR}")  # noqa: 25 (CLI status output, not debug)
     print(f"Entry Point:  {ENTRY_POINT}")  # noqa: 25 (CLI status output, not debug)
@@ -90,6 +163,7 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
         "--name", "FOSSEverything",
         "--windowed",
         "--clean",
+        "--specpath", BUILD_DIR,
     ]
 
     if onefile:
@@ -115,6 +189,8 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
         icon_path = os.path.join(assets_dir, "icon.ico")
         if os.path.isfile(icon_path):
             cmd.extend(["--icon", icon_path])
+        if win_version_file is not None and win_version_file.is_file():
+            cmd.extend(["--version-file", str(win_version_file)])
     elif sys.platform == "darwin":
         icns_path = os.path.join(assets_dir, "icon.icns")
         png_path = os.path.join(assets_dir, "icon.png")
@@ -149,12 +225,23 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
     ]
     for imp in hidden_imports:
         cmd.extend(["--hidden-import", imp])
+    if sys.platform.startswith("linux"):
+        for linux_imp in ("gi", "gi.repository.Gtk", "gi.repository.WebKit2", "gi.repository.GLib", "gi.repository.Gdk"):
+            cmd.extend(["--hidden-import", linux_imp])
 
     for exc in GUI_AND_TEST_EXCLUDES:
         cmd.extend(["--exclude-module", exc])
 
     if os.path.isdir(HOOKS_DIR):
         cmd.extend(["--additional-hooks-dir", HOOKS_DIR])
+
+    # Collect all dynamic app submodules, package data, and native runtimes.
+    for pkg in ("app", "rembg"):
+        cmd.extend(["--collect-submodules", pkg])
+    for pkg in ("app.features", "spellchecker", "barcode", "googleapiclient"):
+        cmd.extend(["--collect-data", pkg])
+    for pkg in ("onnxruntime", "pillow_heif", "rawpy"):
+        cmd.extend(["--collect-binaries", pkg])
 
     cmd.extend(["--collect-all", "language_tool_python"])
     cmd.extend(["--collect-all", "pint"])

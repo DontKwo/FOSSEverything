@@ -16,3 +16,4 @@ def test_qr_walkthrough(
 ) -> None:
     # Execute parametrized QR scenario.
     scenario_func(page, fixtures, api)
+    assert page.locator("#view-root > *").count() > 0

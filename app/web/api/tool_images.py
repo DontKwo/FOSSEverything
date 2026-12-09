@@ -7,7 +7,46 @@ from typing import Any
 from PIL import Image
 
 
+from app.core.theme import COLOR_BLACK, COLOR_WHITE
 from app.web.api.result import api_method, fail, ok, require
+from app.features.image.ops import (
+    ASCII_CHARSET_PRESETS,
+    ASPECT_RATIO_PRESETS,
+    BACKGROUND_REMOVAL_MODELS,
+    FILTER_PRESETS,
+    ModelDownloadCancelledError,
+    SINGLE_IMAGE_EXPORT_FORMATS,
+    SUPPORTED_FORMATS,
+    _normalize_model_name,
+    add_border,
+    adjust_image,
+    apply_filter_preset,
+    aspect_ratio_crop_box,
+    auto_enhance,
+    batch_process,
+    blur_region,
+    circle_crop_image,
+    crop_image,
+    delete_rembg_model,
+    download_rembg_model_with_progress,
+    extract_gif_frames,
+    flip_image,
+    frames_to_gif,
+    gif_to_video,
+    image_to_ascii,
+    list_rembg_models_status,
+    load_image,
+    pixelate_region,
+    prefetch_background_removal_models,
+    remove_background,
+    replace_background_color,
+    resize_image,
+    rotate_image,
+    save_ascii_art,
+    save_image,
+)
+import app.system.jobs as jobs_mod
+from app.features.ocr.ops import ocr_image
 
 
 def _calc_load_img(file_path: str) -> Image.Image:
@@ -88,7 +127,7 @@ class ImagesApiMixin:
         # Download specified background removal model into ~/.u2net with job progress.
         require(params, "model")
         target_model = str(params["model"])
-        ctx = get_current_job_ctx()
+        ctx = jobs_mod.get_current_job_ctx()
         progress_cb = ctx.update if ctx else None
         cancel_check = ctx.is_cancelled if ctx else None
         try:

@@ -8,6 +8,19 @@ from PIL import Image
 
 
 from app.web.api.result import api_method, ok, require
+from app.features.ocr.ops import (
+    SUPPORTED_LANGUAGES,
+    create_searchable_pdf,
+    discover_tesseract_languages,
+    expand_ocr_inputs,
+    get_supported_languages,
+    inspect_pdf_searchable_status,
+    ocr_file,
+    ocr_image,
+    ocr_pdf,
+    parse_page_selection,
+    save_ocr_text,
+)
 
 
 def _force_reocr(params: dict[str, Any]) -> bool:

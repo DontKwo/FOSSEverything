@@ -17,6 +17,8 @@ window.FOSS = window.FOSS || {};
     return window.FOSS.toolDefaults.get("data", key, fallback);
   }
 
+  var tokenColor = window.FOSS.theme.tokenColor;
+
   function copyTextToClipboard(text) {
     window.FOSS.dom.copyText(text).catch(function () {
       showToast("Clipboard copy unavailable in this context.", "warning");

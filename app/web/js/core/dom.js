@@ -70,6 +70,13 @@ window.FOSS = window.FOSS || {};
     return element;
   }
 
+  function svg(tag, attrs, parent) {
+    var node = document.createElementNS("http://www.w3.org/2000/svg", tag); // noqa: 26
+    Object.keys(attrs || {}).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
   function append(parent, child) {
     if (!parent || !child) return;
     var pNode = parent.nodeType ? parent : (parent.el && parent.el.nodeType ? parent.el : null);
@@ -137,6 +144,7 @@ window.FOSS = window.FOSS || {};
 
   window.FOSS.dom = {
     el: el,
+    svg: svg,
     qs: qs,
     qsa: qsa,
     on: on,

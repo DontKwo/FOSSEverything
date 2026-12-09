@@ -3,21 +3,21 @@
 ; Build both in one step with: python scripts\build_installer.py
 ; Version override: ISCC.exe /DMyAppVersion=1.2.3 installer\FOSSEverything.iss
 ;
-; Silent install options:
-;   FOSSEverything-Setup.exe /VERYSILENT /DIR="<install folder>" /GROUP="Tools\FOSSEverything"
+; Silent install / update options:
+;   FOSSEverything-Windows-Installer.exe /VERYSILENT /DIR="<install folder>"
 ;     /TYPE=compact|standard|full  /COMPONENTS="ctx,assoc\pdf,assoc\images"
 ;     /TASKS="desktopicon,sendtomenu,addtopath,autostart"
 ;     /Theme=dark|light|solarized|monokai|cyberpunk|burnt_orange|burnt_orange_dark
 ;     /Scale=1.25  /Sidebar=expanded|collapsed
 ;     /StartupView=home|pdf|images|media|converter|data|model3d|network_monitor
-;     /CURRENTUSER|/ALLUSERS
+;     /CURRENTUSER|/ALLUSERS  /UPDATE /RELAUNCH
 
 #ifndef MyAppVersion
   #define MyAppVersion "0.1.0"
 #endif
 #define MyAppName "FOSSEverything"
 #define MyAppExeName "FOSSEverything.exe"
-#define MyAppPublisher "FOSSEverything"
+#define MyAppPublisher "DontKwo"
 #define MyAppURL "https://github.com/DontKwo/FOSSEverything"
 
 [Setup]
@@ -30,35 +30,44 @@ AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
 VersionInfoVersion={#MyAppVersion}
+VersionInfoProductVersion={#MyAppVersion}
+VersionInfoDescription=FOSSEverything Installer
+VersionInfoProductName=FOSSEverything Installer
+VersionInfoOriginalFileName=FOSSEverything-Windows-Installer.exe
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoCopyright=Copyright (c) 2026 DontKwo
 DefaultDirName={autopf}\{#MyAppName}
-DefaultGroupName={#MyAppName}
 DisableDirPage=no
-DisableProgramGroupPage=no
+DisableProgramGroupPage=yes
 DisableReadyPage=no
-AllowNoIcons=yes
 UsePreviousAppDir=yes
-UsePreviousGroup=yes
+UsePreviousPrivileges=yes
 UsePreviousSetupType=yes
 UsePreviousTasks=yes
 LicenseFile=..\LICENSE
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=commandline dialog
 OutputDir=Output
-OutputBaseFilename=FOSSEverything-Setup
+OutputBaseFilename=FOSSEverything-Windows-Installer
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 WizardImageFile=assets\wizard-large.bmp,assets\wizard-large@2x.bmp
 WizardSmallImageFile=assets\wizard-small.bmp,assets\wizard-small@2x.bmp
 SetupIconFile=..\assets\icon.ico
-UninstallDisplayIcon={app}\{#MyAppExeName}
+Uninstallable=yes
+CreateUninstallRegKey=yes
+UninstallLogging=yes
+UninstallDisplayIcon={app}\{#MyAppExeName},0
 UninstallDisplayName={#MyAppName}
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ChangesAssociations=yes
 ChangesEnvironment=yes
-CloseApplications=yes
+CloseApplications=force
+CloseApplicationsFilter=*.exe,*.dll
 RestartApplications=no
+SetupMutex=FOSSEverythingInstallerMutex
 SetupLogging=yes
 
 [Languages]
@@ -93,21 +102,43 @@ Name: "autostart"; Description: "Launch FOSSEverything automatically at Windows 
 Source: "..\dist\FOSSEverything\*"; DestDir: "{app}"; Components: main; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Components: main
-Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"; Components: main
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Comment: "All-in-one offline desktop utility suite"; AppUserModelID: "FOSSEverything.DesktopApp"; Components: main
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; AppUserModelID: "FOSSEverything.DesktopApp"; Tasks: desktopicon
 Name: "{userappdata}\Microsoft\Windows\SendTo\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: sendtomenu
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--register-shell"; StatusMsg: "Registering Explorer context menu..."; Components: ctx; Flags: runhidden runasoriginaluser
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--configure --theme={code:GetThemeId} --ui-scale={code:GetScaleValue} --sidebar={code:GetSidebarMode} --startup-view={code:GetStartupView}"; StatusMsg: "Applying your preferences..."; Check: ShouldApplyPreferences; Flags: runhidden runasoriginaluser
 Filename: "{#MyAppURL}#readme"; Description: "Open the FOSSEverything user guide"; Flags: postinstall shellexec skipifsilent unchecked
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\{#MyAppExeName}"; Check: ShouldRelaunchAfterSilentUpdate; Flags: nowait skipifnotsilent runasoriginaluser
 
-[UninstallRun]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--unregister-shell"; RunOnceId: "UnregisterShell"; Flags: runhidden
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\_internal"
+Type: filesandordirs; Name: "{app}\__pycache__"
+Type: files; Name: "{app}\*.log"
+Type: files; Name: "{app}\*.tmp"
+Type: dirifempty; Name: "{app}"
+Type: files; Name: "{autoprograms}\{#MyAppName}.lnk"
+Type: files; Name: "{userprograms}\{#MyAppName}.lnk"
+Type: files; Name: "{autodesktop}\{#MyAppName}.lnk"
+Type: files; Name: "{userdesktop}\{#MyAppName}.lnk"
+Type: files; Name: "{userappdata}\Microsoft\Windows\SendTo\{#MyAppName}.lnk"
+Type: filesandordirs; Name: "{localappdata}\{#MyAppName}"
 
 [Registry]
+; Windows App Paths and FriendlyAppName registration for Start Menu and Run.
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#MyAppExeName}"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\{#MyAppExeName}"; ValueType: string; ValueName: "Path"; ValueData: "{app}"
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+; Explorer right-click menu entries.
+Root: HKA; Subkey: "Software\Classes\*\shell\FOSSEverything"; ValueType: string; ValueName: ""; ValueData: "Open in {#MyAppName}"; Flags: uninsdeletekey; Components: ctx
+Root: HKA; Subkey: "Software\Classes\*\shell\FOSSEverything"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"; Components: ctx
+Root: HKA; Subkey: "Software\Classes\*\shell\FOSSEverything\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Components: ctx
+Root: HKA; Subkey: "Software\Classes\Directory\shell\FOSSEverything"; ValueType: string; ValueName: ""; ValueData: "Open in {#MyAppName}"; Flags: uninsdeletekey; Components: ctx
+Root: HKA; Subkey: "Software\Classes\Directory\shell\FOSSEverything"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\{#MyAppExeName},0"; Components: ctx
+Root: HKA; Subkey: "Software\Classes\Directory\shell\FOSSEverything\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Components: ctx
 ; Optional automatic startup at sign-in.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: autostart
 ; Shared ProgID used by every selected Open with entry.
@@ -184,10 +215,134 @@ var
   SidebarCombo: TNewComboBox;
   StartupViewCombo: TNewComboBox;
   KeepExistingCheck: TNewCheckBox;
+  PrevInstallFound: Boolean;
+  PrevInstallDir: String;
+  PrevInstallVersion: String;
+  IsUpdateMode: Boolean;
+
+function HasCmdFlag(FlagName: String): Boolean;
+begin
+  Result := Pos(Uppercase(FlagName), Uppercase(GetCmdTail())) > 0;
+end;
+
+function ShouldRelaunchAfterSilentUpdate(): Boolean;
+begin
+  Result := HasCmdFlag('/RELAUNCH');
+end;
+
+procedure DetectExistingInstall();
+var
+  UninstallKey: String;
+  RootKeys: array[0..1] of Integer;
+  Candidates: array[0..2] of String;
+  I: Integer;
+  CandidateDir: String;
+  AppVer: String;
+begin
+  PrevInstallFound := False;
+  PrevInstallDir := '';
+  PrevInstallVersion := '';
+  UninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{E4A1B8F2-6C3D-4F9A-8E7B-2D5C9A1F3B60}_is1';
+  RootKeys[0] := HKLM;
+  RootKeys[1] := HKCU;
+
+  for I := 0 to 1 do
+  begin
+    CandidateDir := '';
+    if not RegQueryStringValue(RootKeys[I], UninstallKey, 'InstallLocation', CandidateDir) then
+      RegQueryStringValue(RootKeys[I], UninstallKey, 'Inno Setup: App Path', CandidateDir);
+    CandidateDir := RemoveBackslashUnlessRoot(Trim(CandidateDir));
+    if (CandidateDir <> '') and FileExists(CandidateDir + '\{#MyAppExeName}') then
+    begin
+      PrevInstallFound := True;
+      PrevInstallDir := CandidateDir;
+      if not RegQueryStringValue(RootKeys[I], UninstallKey, 'DisplayVersion', AppVer) then
+        AppVer := '';
+      PrevInstallVersion := Trim(AppVer);
+      Exit;
+    end;
+  end;
+
+  Candidates[0] := ExpandConstant('{commonpf}\{#MyAppName}');
+  Candidates[1] := ExpandConstant('{localappdata}\Programs\{#MyAppName}');
+  Candidates[2] := ExpandConstant('{localappdata}\{#MyAppName}');
+  for I := 0 to 2 do
+  begin
+    CandidateDir := RemoveBackslashUnlessRoot(Candidates[I]);
+    if FileExists(CandidateDir + '\{#MyAppExeName}') then
+    begin
+      PrevInstallFound := True;
+      PrevInstallDir := CandidateDir;
+      Exit;
+    end;
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+var
+  VerLabel: String;
+  PromptText: String;
+  Choice: Integer;
+begin
+  Result := True;
+  IsUpdateMode := False;
+  DetectExistingInstall();
+  if not PrevInstallFound then
+    Exit;
+
+  if HasCmdFlag('/UPDATE') or WizardSilent() then
+  begin
+    IsUpdateMode := True;
+    Exit;
+  end;
+
+  if PrevInstallVersion <> '' then
+    VerLabel := 'v' + PrevInstallVersion
+  else
+    VerLabel := 'an earlier version';
+
+  PromptText :=
+    'An existing installation of {#MyAppName} (' + VerLabel + ') was found at:' + #13#10 +
+    PrevInstallDir + #13#10 + #13#10 +
+    'Update it to v{#MyAppVersion} now? Your settings, databases, and downloaded models will be preserved.' + #13#10 + #13#10 +
+    'Yes = Update existing copy' + #13#10 +
+    'No = Configure a fresh or custom installation' + #13#10 +
+    'Cancel = Exit installer';
+
+  Choice := MsgBox(PromptText, mbConfirmation, MB_YESNOCANCEL);
+  if Choice = IDYES then
+    IsUpdateMode := True
+  else if Choice = IDNO then
+    IsUpdateMode := False
+  else
+    Result := False;
+end;
+
+function UserHomeDir(): String;
+begin
+  Result := RemoveBackslashUnlessRoot(Trim(ExpandConstant('{%USERPROFILE|}')));
+end;
 
 function SettingsDir(): String;
+var
+  Home: String;
 begin
-  Result := ExpandConstant('{%USERPROFILE|}') + '\.fosseverything';
+  Home := UserHomeDir();
+  if Home = '' then
+    Result := ''
+  else
+    Result := Home + '\.fosseverything';
+end;
+
+function ModelsDir(): String;
+var
+  Home: String;
+begin
+  Home := UserHomeDir();
+  if Home = '' then
+    Result := ''
+  else
+    Result := Home + '\.u2net';
 end;
 
 function ThemeIdAt(Index: Integer): String;
@@ -532,7 +687,7 @@ begin
   StartupViewCombo.Items.Add('Network Monitor');
   StartupViewCombo.ItemIndex := StartupViewIndexFor(ExpandConstant('{param:StartupView|home}'));
 
-  SettingsExist := FileExists(SettingsDir() + '\settings.json');
+  SettingsExist := (SettingsDir() <> '') and FileExists(SettingsDir() + '\settings.json');
   KeepExistingCheck := TNewCheckBox.Create(OptionsPage);
   KeepExistingCheck.Parent := OptionsPage.Surface;
   KeepExistingCheck.Left := 0;
@@ -541,28 +696,164 @@ begin
   KeepExistingCheck.Caption := 'Keep my existing preferences (a previous settings file was found)';
   KeepExistingCheck.Checked := SettingsExist and (not HasExplicitPreferences());
   KeepExistingCheck.Visible := SettingsExist;
+
+  if IsUpdateMode then
+  begin
+    if PrevInstallDir <> '' then
+      WizardForm.DirEdit.Text := PrevInstallDir;
+    KeepExistingCheck.Checked := True;
+    WizardForm.WelcomeLabel1.Caption := 'Update {#MyAppName}';
+    WizardForm.WelcomeLabel2.Caption :=
+      'This will update {#MyAppName} to v{#MyAppVersion} in:' + #13#10 +
+      PrevInstallDir + #13#10 + #13#10 +
+      'All preferences, local databases, and downloaded AI models will be preserved.';
+  end;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if IsUpdateMode then
+  begin
+    if (PageID = wpLicense) or (PageID = wpSelectDir) or (PageID = wpSelectComponents) or (PageID = wpSelectTasks) then
+      Result := True
+    else if (OptionsPage <> nil) and (PageID = OptionsPage.ID) then
+      Result := True;
+  end;
+end;
+
+procedure StopRunningAppForUninstall();
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(300);
+end;
+
+procedure CleanupShellAndCapabilitiesRegistry();
+var
+  Names: TArrayOfString;
+  I: Integer;
+  SubkeyName: String;
+  ExtName: String;
+begin
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\FOSSEverything');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\FOSSEverything');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\FOSSEverything');
+  RegDeleteValue(HKCU, 'Software\RegisteredApplications', 'FOSSEverything');
+  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}');
+
+  if RegGetSubkeyNames(HKCU, 'Software\Classes', Names) then
+  begin
+    for I := 0 to GetArrayLength(Names) - 1 do
+    begin
+      SubkeyName := Names[I];
+      if Copy(Uppercase(SubkeyName), 1, 15) = 'FOSSEVERYTHING.' then
+      begin
+        RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\' + SubkeyName);
+        if Uppercase(SubkeyName) <> 'FOSSEVERYTHING.FILE' then
+        begin
+          ExtName := Copy(SubkeyName, 15, Length(SubkeyName) - 14);
+          if ExtName <> '' then
+            RegDeleteValue(HKCU, 'Software\Classes\' + ExtName + '\OpenWithProgids', SubkeyName);
+        end;
+      end;
+    end;
+  end;
+end;
+
+procedure CleanupOrphanedUninstallEntry();
+var
+  UninstallKey: String;
+  UserAppDir: String;
+  CurrentAppDir: String;
+begin
+  if not IsAdminInstallMode then
+    Exit;
+  UninstallKey := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{E4A1B8F2-6C3D-4F9A-8E7B-2D5C9A1F3B60}_is1';
+  if not RegKeyExists(HKCU, UninstallKey) then
+    Exit;
+  UserAppDir := '';
+  if not RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', UserAppDir) then
+    RegQueryStringValue(HKCU, UninstallKey, 'Inno Setup: App Path', UserAppDir);
+  UserAppDir := RemoveBackslashUnlessRoot(Trim(UserAppDir));
+  CurrentAppDir := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  if (UserAppDir = '') or (CompareText(UserAppDir, CurrentAppDir) = 0) or (not FileExists(UserAppDir + '\{#MyAppExeName}')) then
+    RegDeleteKeyIncludingSubkeys(HKCU, UninstallKey);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  InternalDir: String;
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('addtopath') then
+  if (CurStep = ssInstall) and IsUpdateMode then
   begin
-    AddDirToUserPath(ExpandConstant('{app}'));
+    InternalDir := ExpandConstant('{app}\_internal');
+    if DirExists(InternalDir) then
+      DelTree(InternalDir, True, True, True);
+  end
+  else if CurStep = ssPostInstall then
+  begin
+    CleanupOrphanedUninstallEntry();
+    if WizardIsTaskSelected('addtopath') then
+      AddDirToUserPath(ExpandConstant('{app}'));
   end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  TempRoot: String;
+  UpdatesDir: String;
+  SPath: String;
+  MPath: String;
+  HasSettings: Boolean;
+  HasModels: Boolean;
+  PromptMsg: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
+    StopRunningAppForUninstall();
     RemoveDirFromUserPath(ExpandConstant('{app}'));
+    CleanupShellAndCapabilitiesRegistry();
   end
-  else if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) and DirExists(SettingsDir()) then
+  else if CurUninstallStep = usPostUninstall then
   begin
-    if MsgBox('Also delete your FOSSEverything preferences and saved data in:' + #13#10 + SettingsDir() + '?',
-      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    TempRoot := RemoveBackslashUnlessRoot(Trim(ExpandConstant('{%TEMP|}')));
+    if TempRoot <> '' then
     begin
-      DelTree(SettingsDir(), True, True, True);
+      UpdatesDir := TempRoot + '\FOSSEverything-Updates';
+      if DirExists(UpdatesDir) then
+        DelTree(UpdatesDir, True, True, True);
+    end;
+
+    SPath := SettingsDir();
+    MPath := ModelsDir();
+    HasSettings := (SPath <> '') and DirExists(SPath);
+    HasModels := (MPath <> '') and DirExists(MPath);
+
+    if HasCmdFlag('/PURGE') then
+    begin
+      if HasSettings then
+        DelTree(SPath, True, True, True);
+      if HasModels then
+        DelTree(MPath, True, True, True);
+      Exit;
+    end;
+
+    if (not UninstallSilent) and (HasSettings or HasModels) then
+    begin
+      PromptMsg := 'Also delete your FOSSEverything user data?';
+      if HasSettings then
+        PromptMsg := PromptMsg + #13#10 + 'Preferences and databases: ' + SPath;
+      if HasModels then
+        PromptMsg := PromptMsg + #13#10 + 'Downloaded AI models: ' + MPath;
+      if MsgBox(PromptMsg, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      begin
+        if HasSettings then
+          DelTree(SPath, True, True, True);
+        if HasModels then
+          DelTree(MPath, True, True, True);
+      end;
     end;
   end;
 end;

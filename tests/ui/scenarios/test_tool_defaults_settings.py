@@ -44,6 +44,7 @@ def test_settings_per_app_defaults_tab(page: Page, api: Any) -> None:
     for tool_id in ("archive", "compressor", "qr", "renamer", "resume"):
         page.select_option("[data-testid='settings-defaults-tool-select']", tool_id)
         expect(page.locator(f"[data-testid='{tool_id}-defaults-form']")).to_be_visible()
+    assert page.locator("#view-root > *").count() > 0
 
 
 def test_tool_defaults_save_and_apply(page: Page, api: Any) -> None:

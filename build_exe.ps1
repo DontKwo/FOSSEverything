@@ -42,7 +42,7 @@ if ($uvPath) {
         Write-Host "[INFO] Building with system python..." -ForegroundColor Green
         & python @argsList
     } else {
-        Write-Error "Neither uv nor Python was found. Please install uv (https://astral.sh/uv) or Python 3.11+."
+        Write-Error "Neither uv nor Python was found. Please install uv (astral.sh/uv) or Python 3.11+."
     }
 }
 

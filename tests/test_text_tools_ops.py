@@ -2,6 +2,7 @@
 import pytest
 
 from app.features.text_tools import ops as text_tools_ops
+from app.web.api import WebApi
 
 
 def test_to_uppercase() -> None:
@@ -208,7 +209,6 @@ def test_diff_side_by_side_markers() -> None:
 
 
 def test_text_tools_diff_api_views_and_ignore_flags() -> None:
-    from app.web.api import WebApi
 
     api = WebApi()
     unified = api.text_tools_diff({"text1": "Hello  World", "text2": "hello world", "ignore_case": True, "ignore_whitespace": True})

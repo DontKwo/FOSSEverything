@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from app.web.api import WebApi
+from PIL import Image
 
 
 class TestMatrixDiscoveredRegressions(unittest.TestCase):
@@ -12,7 +13,6 @@ class TestMatrixDiscoveredRegressions(unittest.TestCase):
 
     def test_image_resize_never_overwrites_input_without_flag(self) -> None:
         # Verify that images_resize refuses to overwrite source image when overwrite flag is false.
-        from PIL import Image
 
         with tempfile.TemporaryDirectory() as td:
             img_path = os.path.join(td, "test_img.png")

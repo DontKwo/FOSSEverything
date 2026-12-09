@@ -543,26 +543,26 @@ def normalize_unit_identifier(unit_code: str) -> str:
     return cleaned
 
 
-def format_magnitude(val: float, mode: str = "standard", sig_figs: int = 7) -> str:
+def format_magnitude(value: float, mode: str = "standard", sig_figs: int = 7) -> str:
     # Format numerical magnitude according to selected precision mode.
-    if val == 0:
+    if value == 0:
         return "0"
-    abs_val = abs(val)
+    abs_val = abs(value)
     if mode == "scientific":
-        return f"{val:.{max(1, sig_figs - 1)}e}"
+        return f"{value:.{max(1, sig_figs - 1)}e}"
     if mode == "fixed":
-        return f"{val:.{max(0, sig_figs)}f}"
+        return f"{value:.{max(0, sig_figs)}f}"
     if mode == "engineering":
         exp = int(math.floor(math.log10(abs_val)))
         eng_exp = (exp // 3) * 3
-        mantissa = val / (10 ** eng_exp)
+        mantissa = value / (10 ** eng_exp)
         return f"{mantissa:.{max(1, sig_figs - 1)}f}e{eng_exp:+d}"
     if 0.0001 <= abs_val < 1000000:
-        formatted = f"{val:.{sig_figs}g}"
+        formatted = f"{value:.{sig_figs}g}"
         if "e" not in formatted and "." in formatted:
             formatted = formatted.rstrip("0").rstrip(".")
         return formatted
-    return f"{val:.{max(1, sig_figs - 1)}e}"
+    return f"{value:.{max(1, sig_figs - 1)}e}"
 
 
 _UNIT_CATALOG_CACHE: dict[str, Any] | None = None

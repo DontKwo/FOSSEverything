@@ -18,11 +18,7 @@ window.FOSS = window.FOSS || {};
     return window.FOSS.toolDefaults.get("text_tools", key, fallback);
   }
 
-  function showToast(msg, kind) {
-    if (window.FOSS && window.FOSS.toast && typeof window.FOSS.toast.show === "function") {
-      window.FOSS.toast.show(msg, kind);
-    }
-  }
+  var showToast = window.FOSS.dom.toast;
 
   function renderTransformsTab(panel, ctx) {
     panel.replaceChildren();

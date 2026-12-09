@@ -41,3 +41,4 @@ def test_unit_converter_walkthrough(page: Page, api: Any, tmp_path: Path) -> Non
     res = page.locator("[data-testid='unit_converter-expr-result']")
     expect(res).to_be_visible()
     expect(res).to_contain_text("mile / hour")
+    assert page.locator("#view-root > *").count() > 0

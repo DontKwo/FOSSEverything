@@ -2,6 +2,11 @@
 window.FOSS = window.FOSS || {};
 
 (function () {
+  var AXIS_FONT_SIZE = 10;
+  var NOTICE_FONT_SIZE = 14;
+
+  var tokenColor = window.FOSS.theme.tokenColor;
+
   var currentModelPath = "";
   var currentModelInfo = null;
   var currentVertices = null;

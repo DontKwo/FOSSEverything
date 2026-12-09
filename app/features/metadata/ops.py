@@ -20,6 +20,14 @@ from PIL import ExifTags, Image
 from app.core.file_formats import format_from_path
 from app.features.image import ops as image_ops
 from app.features.metadata import ooxml_clean
+from app.features.media import ops as media_ops
+from mutagen.easyid3 import EasyID3
+from mutagen.mp3 import MP3
+from mutagen.mp4 import MP4
+import subprocess
+import pathlib
+import zipfile
+import xml.etree.ElementTree as ET
 
 
 IMAGE_EXTENSIONS = {".bmp", ".gif", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}

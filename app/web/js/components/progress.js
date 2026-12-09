@@ -47,7 +47,7 @@ window.FOSS.components = window.FOSS.components || {};
 
     function update(newPct, newMsg) {
       percent = Math.max(0, Math.min(100, newPct || 0));
-      bar.style.setProperty("--progress-pct", percent + "%");
+      progressFill.style.setProperty("--progress-pct", percent + "%");
       wrap.setAttribute("aria-valuenow", String(percent));
       pctEl.textContent = Math.round(percent) + "%";
       if (newMsg !== undefined) {

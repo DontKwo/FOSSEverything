@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import importlib
 import json
 import mimetypes
 import os
@@ -97,9 +98,6 @@ def resolve_workspace_id(file_path: str, force_mode: str | None = None) -> str:
 
 def preload_workspace_module_in_background(file_path: str, force_mode: str | None = None) -> None:
     """Import the tab module a routed file will need on a background thread, so its (often heavy, e.g. numpy/pymupdf) import cost overlaps with window construction instead of running serially after the window is already shown."""
-    import importlib
-    import threading
-
     module_name = WORKSPACE_MODULE.get(resolve_workspace_id(file_path, force_mode))
     if module_name is None:
         return
@@ -234,7 +232,7 @@ def _progid_for_extension(ext: str) -> str:
 
 def _register_windows(exe_path: str | None = None) -> tuple[bool, str]:
     try:
-        import winreg  # noqa: 22
+        import winreg  # noqa: 13, 22
     except ImportError:
         return False, "winreg module not available."
 
@@ -264,7 +262,7 @@ def _register_windows(exe_path: str | None = None) -> tuple[bool, str]:
 
 def _unregister_windows() -> tuple[bool, str]:
     try:
-        import winreg  # noqa: 22
+        import winreg  # noqa: 13, 22
     except ImportError:
         return False, "winreg module not available."
 
@@ -281,10 +279,33 @@ def _unregister_windows() -> tuple[bool, str]:
         except FileNotFoundError:  # noqa: 10 (best-effort cleanup; key already gone, nothing to do)
             pass
 
+    def delete_reg_value(root: Any, sub_key: str, value_name: str) -> None:
+        try:
+            with winreg.OpenKey(root, sub_key, 0, winreg.KEY_SET_VALUE) as key:
+                winreg.DeleteValue(key, value_name)
+        except OSError as err:
+            _ = err
+
     try:
         delete_sub_key(winreg.HKEY_CURRENT_USER, r"Software\Classes\*\shell\FOSSEverything")
         delete_sub_key(winreg.HKEY_CURRENT_USER, r"Software\Classes\Directory\shell\FOSSEverything")
-        return True, "Successfully removed 'Open in FOSSEverything' from Windows context menu."
+        delete_sub_key(winreg.HKEY_CURRENT_USER, r"Software\FOSSEverything")
+        delete_reg_value(winreg.HKEY_CURRENT_USER, r"Software\RegisteredApplications", APP_NAME)
+
+        all_extensions = sorted({ext for _, extensions in FILE_FAMILIES for ext in extensions})
+        for ext in all_extensions:
+            progid = _progid_for_extension(ext)
+            delete_sub_key(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{progid}")
+            delete_reg_value(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{ext}\OpenWithProgids", progid)
+
+        try:
+            windll = getattr(ctypes, "windll", None)
+            if windll is not None:
+                windll.shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
+        except (AttributeError, OSError) as err:
+            _ = err
+
+        return True, "Successfully removed FOSSEverything Windows shell and file-association entries."
     except Exception as exc:
         return False, f"Failed to unregister context menu: {exc}"
 
@@ -330,7 +351,7 @@ def is_default_for_extension(ext: str) -> bool:
 
 def _is_default_windows(ext: str) -> bool:
     try:
-        import winreg  # noqa: 22
+        import winreg  # noqa: 13, 22
     except ImportError:
         return False
     try:
@@ -358,7 +379,7 @@ def _is_default_linux(ext: str) -> bool:
 def _register_app_capabilities_windows() -> tuple[bool, str]:
     """Register FOSSEverything as a candidate app for its supported file types (HKCU only, no elevation)."""
     try:
-        import winreg  # noqa: 22
+        import winreg  # noqa: 13, 22
     except ImportError:
         return False, "winreg module not available."
 

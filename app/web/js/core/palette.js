@@ -19,7 +19,7 @@ window.FOSS = window.FOSS || {};
     isOpen = true;
     var h = getHost();
     if (!h) return;
-    h.innerHTML = "";
+    h.replaceChildren();
 
     var scrim = window.FOSS.dom.el("div", {
       className: "scrim",
@@ -62,7 +62,7 @@ window.FOSS = window.FOSS || {};
 
   function close() {
     var h = getHost();
-    if (h) h.innerHTML = "";
+    if (h) h.replaceChildren();
     isOpen = false;
   }
 
@@ -125,7 +125,7 @@ window.FOSS = window.FOSS || {};
   function renderResults() {
     var resultsList = document.querySelector(".palette-results");
     if (!resultsList) return;
-    resultsList.innerHTML = "";
+    resultsList.replaceChildren();
 
     if (currentResults.length === 0) {
       var emptyEl = window.FOSS.dom.el("div", {

@@ -17,6 +17,10 @@ from app.features.image.ops import (
 )
 from app.system.jobs import JobContext
 from app.web.api.tool_images import ImagesApiMixin
+import base64
+import io
+import pooch
+import rembg
 
 
 class MockApiServer(ImagesApiMixin):
@@ -107,8 +111,6 @@ def test_images_flip_vertical(tmp_path: Path) -> None:
 
 def test_images_save_preview_follows_extension(tmp_path: Path) -> None:
     # Verify the preview data URL is saved in the format of the chosen extension.
-    import base64
-    import io
 
     source = Image.new("RGBA", (12, 8), (10, 200, 30, 255))
     buffer = io.BytesIO()
@@ -149,8 +151,6 @@ def test_rembg_runtime_and_non_conflicting_defaults(monkeypatch: pytest.MonkeyPa
 
 def test_download_rembg_model_with_progress_and_cancel(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     # Verify offline mocked chunked progress updates, cancellation, and ParamError handling.
-    import pooch
-    import rembg
 
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))

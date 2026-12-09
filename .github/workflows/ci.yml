@@ -31,7 +31,9 @@ jobs:
 
       - name: Clone ai-dev-tools
         shell: bash
-        run: git clone --depth 1 https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
+        run: |
+          git clone --no-checkout https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
+          git -C "${{ runner.temp }}/_aitools" checkout ec16ecaabe532d93129e2e6332d7e21089b81e34
 
       - name: Install Python and Dev Dependencies
         run: uv sync --locked --dev
@@ -97,15 +99,167 @@ jobs:
         run: |
           uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
           .\dist\FOSSEverything\FOSSEverything.exe --self-test
-          uv run python scripts/build_installer.py --version=${{ needs.lint-and-test.outputs.version }}
+          uv run python scripts/build_installer.py --skip-exe --version=${{ needs.lint-and-test.outputs.version }}
           mkdir -Force release-assets | Out-Null
-          Copy-Item installer\Output\FOSSEverything-Setup.exe release-assets\FOSSEverything-Windows.exe
+          Copy-Item installer\Output\FOSSEverything-Windows-Installer.exe release-assets\FOSSEverything-Windows-Installer.exe
+
+      - name: Verify Windows Install and Complete Uninstall
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installDir = Join-Path $env:RUNNER_TEMP "foss-install-test"
+          $uninsLog = Join-Path $env:RUNNER_TEMP "foss-uninstall.log"
+          if (Test-Path -LiteralPath $installDir) {
+            Remove-Item -LiteralPath $installDir -Recurse -Force
+          }
+          Remove-Item -LiteralPath $uninsLog -ErrorAction SilentlyContinue
+
+          function Write-UninstallDiagnostics([string]$LogPath) {
+            Write-Output "--- Active uninstaller/app processes ---"
+            Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'unins|FOSS|taskkill' } | Format-Table Id, ProcessName, StartTime -AutoSize
+            if (Test-Path -LiteralPath $LogPath) {
+              Write-Output "--- Uninstall log ($LogPath) ---"
+              Get-Content -LiteralPath $LogPath
+            } else {
+              Write-Output "No log file at $LogPath"
+            }
+            $tempLogs = Get-ChildItem -LiteralPath $env:TEMP -Filter "Uninstall Log*.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 3
+            foreach ($tl in $tempLogs) {
+              Write-Output "--- TEMP log ($($tl.FullName)) ---"
+              Get-Content -LiteralPath $tl.FullName
+            }
+          }
+
+          Write-Output "[$(Get-Date -Format o)] Starting silent install into $installDir"
+          $instProc = Start-Process -FilePath "release-assets\FOSSEverything-Windows-Installer.exe" -ArgumentList @(
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/CURRENTUSER",
+            "/DIR=$installDir"
+          ) -Wait -PassThru
+          if ($instProc.ExitCode -ne 0) {
+            throw "Windows installer failed with exit code $($instProc.ExitCode)"
+          }
+          Write-Output "[$(Get-Date -Format o)] Silent install finished; verifying installed artifacts"
+
+          $exePath = Join-Path $installDir "FOSSEverything.exe"
+          $uninsPath = Join-Path $installDir "unins000.exe"
+          $startMenuLnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\FOSSEverything.lnk"
+          $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{E4A1B8F2-6C3D-4F9A-8E7B-2D5C9A1F3B60}_is1"
+          $appPathsKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\FOSSEverything.exe"
+          $starShellKey = "HKCU:\Software\Classes\*\shell\FOSSEverything"
+          $dirShellKey = "HKCU:\Software\Classes\Directory\shell\FOSSEverything"
+
+          foreach ($requiredPath in @($exePath, $uninsPath, $startMenuLnk, $uninstallKey, $appPathsKey, $starShellKey, $dirShellKey)) {
+            if (-not (Test-Path -LiteralPath $requiredPath)) {
+              throw "Missing expected post-install path: $requiredPath"
+            }
+          }
+
+          $entry = Get-ItemProperty -LiteralPath $uninstallKey
+          if ($entry.DisplayName -ne "FOSSEverything") {
+            throw "Unexpected DisplayName: $($entry.DisplayName)"
+          }
+          if ([string]::IsNullOrWhiteSpace($entry.UninstallString) -or [string]::IsNullOrWhiteSpace($entry.QuietUninstallString)) {
+            throw "UninstallString or QuietUninstallString is empty"
+          }
+
+          # Simulate runtime bytecode cache and HKCU file-association capabilities created by the app.
+          $pycacheDir = Join-Path $installDir "_internal\__pycache__"
+          New-Item -ItemType Directory -Path $pycacheDir -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $pycacheDir "dummy.pyc") -Value "debris"
+          New-Item -Path "HKCU:\Software\FOSSEverything\Capabilities" -Force | Out-Null
+          New-Item -Path "HKCU:\Software\RegisteredApplications" -Force | Out-Null
+          Set-ItemProperty -LiteralPath "HKCU:\Software\RegisteredApplications" -Name "FOSSEverything" -Value "Software\FOSSEverything\Capabilities"
+          New-Item -Path "HKCU:\Software\Classes\FOSSEverything.pdf" -Force | Out-Null
+          New-Item -Path "HKCU:\Software\Classes\.pdf\OpenWithProgids" -Force | Out-Null
+          Set-ItemProperty -LiteralPath "HKCU:\Software\Classes\.pdf\OpenWithProgids" -Name "FOSSEverything.pdf" -Value ""
+
+          $rawUninstall = ([string]$entry.UninstallString).Trim()
+          if ($rawUninstall -match '^"([^"]+)"(?:\s+(.*))?$') {
+            $uninsExe = $Matches[1]
+            $extraArgs = if ($Matches[2]) { @($Matches[2] -split '\s+' | Where-Object { $_ }) } else { @() }
+          } else {
+            $parts = @($rawUninstall -split '\s+' | Where-Object { $_ })
+            $uninsExe = $parts[0]
+            $extraArgs = if ($parts.Count -gt 1) { $parts[1..($parts.Count - 1)] } else { @() }
+          }
+          $mappedArgs = @()
+          foreach ($arg in $extraArgs) {
+            if ($arg -ieq "/LOG") {
+              $mappedArgs += "/LOG=$uninsLog"
+            } else {
+              $mappedArgs += $arg
+            }
+          }
+          if (-not ($mappedArgs | Where-Object { $_ -ilike "/LOG=*" })) {
+            $mappedArgs += "/LOG=$uninsLog"
+          }
+          $uninsArgs = @($mappedArgs + @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"))
+
+          Write-Output "[$(Get-Date -Format o)] Starting uninstaller: $uninsExe $($uninsArgs -join ' ')"
+          $uninsProc = Start-Process -FilePath $uninsExe -ArgumentList $uninsArgs -PassThru
+          $exited = $uninsProc.WaitForExit(120000)
+          if (-not $exited) {
+            Write-UninstallDiagnostics -LogPath $uninsLog
+            Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(_?unins)' } | Stop-Process -Force -ErrorAction SilentlyContinue
+            throw "Uninstaller did not exit within 120 seconds"
+          }
+          if ($uninsProc.ExitCode -ne 0) {
+            Write-UninstallDiagnostics -LogPath $uninsLog
+            throw "Uninstaller failed with exit code $($uninsProc.ExitCode)"
+          }
+          Write-Output "[$(Get-Date -Format o)] Uninstaller process exited cleanly; waiting for async cleanup"
+
+          $deadline = (Get-Date).AddSeconds(45)
+          while ((Get-Date) -lt $deadline) {
+            $stillHasKey = Test-Path -LiteralPath $uninstallKey
+            $stillHasDir = Test-Path -LiteralPath $installDir
+            $stillHasLnk = Test-Path -LiteralPath $startMenuLnk
+            if (-not $stillHasKey -and -not $stillHasDir -and -not $stillHasLnk) {
+              break
+            }
+            Start-Sleep -Milliseconds 500
+          }
+
+          $leftovers = @(
+            $uninstallKey,
+            $installDir,
+            $startMenuLnk,
+            $starShellKey,
+            $dirShellKey,
+            $appPathsKey,
+            "HKCU:\Software\Classes\Applications\FOSSEverything.exe",
+            "HKCU:\Software\Classes\FOSSEverything.File",
+            "HKCU:\Software\FOSSEverything",
+            "HKCU:\Software\Classes\FOSSEverything.pdf"
+          )
+          foreach ($item in $leftovers) {
+            if (Test-Path -LiteralPath $item) {
+              Write-UninstallDiagnostics -LogPath $uninsLog
+              throw "Uninstaller left behind: $item"
+            }
+          }
+
+          $regApps = Get-ItemProperty -LiteralPath "HKCU:\Software\RegisteredApplications" -ErrorAction SilentlyContinue
+          if ($null -ne $regApps -and ($regApps.PSObject.Properties.Name -contains "FOSSEverything")) {
+            Write-UninstallDiagnostics -LogPath $uninsLog
+            throw "Uninstaller left behind RegisteredApplications\FOSSEverything"
+          }
+          $openWith = Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.pdf\OpenWithProgids" -ErrorAction SilentlyContinue
+          if ($null -ne $openWith -and ($openWith.PSObject.Properties.Name -contains "FOSSEverything.pdf")) {
+            Write-UninstallDiagnostics -LogPath $uninsLog
+            throw "Uninstaller left behind .pdf\OpenWithProgids\FOSSEverything.pdf"
+          }
+          Write-Output "[$(Get-Date -Format o)] Verified clean install and complete uninstall from UninstallString."
 
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-package
-          path: release-assets/FOSSEverything-Windows.exe
+          path: release-assets/FOSSEverything-Windows-Installer.exe
 
   build-macos:
     needs: lint-and-test
@@ -153,10 +307,15 @@ jobs:
       - name: Install System WebKit Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 xvfb
+          sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 xvfb pkg-config libcairo2-dev libgirepository1.0-dev gcc
+          if apt-cache show libgirepository-2.0-dev >/dev/null 2>&1; then
+            sudo apt-get install -y libgirepository-2.0-dev
+          fi
 
       - name: Install Dependencies
-        run: uv sync --locked --dev
+        run: |
+          uv sync --locked --dev
+          uv pip install PyGObject
 
       - name: Run Unit Tests
         run: uv run pytest --ignore=tests/ui -q
@@ -192,7 +351,7 @@ jobs:
       - name: Collect Release Assets
         run: |
           mkdir -p dist-release
-          cp artifacts/windows-package/FOSSEverything-Windows.exe dist-release/
+          cp artifacts/windows-package/FOSSEverything-Windows-Installer.exe dist-release/
           cp artifacts/macos-package/FOSSEverything-macOS.dmg dist-release/
           cp artifacts/linux-package/FOSSEverything-Linux.tar.gz dist-release/
 
@@ -205,7 +364,7 @@ jobs:
           make_latest: "true"
           generate_release_notes: true
           files: |
-            dist-release/FOSSEverything-Windows.exe
+            dist-release/FOSSEverything-Windows-Installer.exe
             dist-release/FOSSEverything-macOS.dmg
             dist-release/FOSSEverything-Linux.tar.gz
 
@@ -229,7 +388,9 @@ jobs:
 
       - name: Clone ai-dev-tools
         shell: bash
-        run: git clone --depth 1 https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
+        run: |
+          git clone --no-checkout https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
+          git -C "${{ runner.temp }}/_aitools" checkout ec16ecaabe532d93129e2e6332d7e21089b81e34
 
       - name: Capture and Sync Screenshots
         run: |

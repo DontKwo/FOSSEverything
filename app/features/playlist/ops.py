@@ -17,6 +17,7 @@ from dataclasses import dataclass, asdict
 from typing import TYPE_CHECKING, Any
 
 from app.system.settings import get_setting
+import shutil
 
 if TYPE_CHECKING:
     from spotipy.oauth2 import SpotifyPKCE

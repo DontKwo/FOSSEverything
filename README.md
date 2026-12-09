@@ -14,7 +14,7 @@ FOSSEverything runs completely locally on Windows, macOS, and Linux with zero cl
 
 | Platform | Download | Setup Guide |
 | :--- | :--- | :--- |
-| Windows | [FOSSEverything-Windows.exe](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Windows.exe) | [Windows Install Steps](docs/INSTALLATION.md#windows) |
+| Windows | [FOSSEverything-Windows-Installer.exe](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Windows-Installer.exe) | [Windows Install Steps](docs/INSTALLATION.md#windows) |
 | macOS | [FOSSEverything-macOS.dmg](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-macOS.dmg) | [macOS Install Steps](docs/INSTALLATION.md#macos) |
 | Linux | [FOSSEverything-Linux.tar.gz](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Linux.tar.gz) | [Linux Install Steps](docs/INSTALLATION.md#linux) |
 

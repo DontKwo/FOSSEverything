@@ -1,14 +1,16 @@
+import json
 import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from app.core.home_apps import HOME_APPS
 from app.core.tooltips import TOOLTIP_DICTIONARY
-from app.system.jobs import JobRunner
+from app.system.jobs import JobRunner, get_current_job_ctx
 from app.system.settings import (
     calc_app_base_dir,
     calc_settings_dir,
@@ -17,6 +19,8 @@ from app.system.settings import (
     reset_all_settings,
     set_setting,
 )
+from app.system.updater import check_for_updates, download_and_apply_update
+from app.system.version import get_app_version
 from app.system.shell_integration import (
     is_default_for_extension,
     manual_association_instructions,
@@ -26,6 +30,12 @@ from app.system.shell_integration import (
     unregister_shell_context_menu,
 )
 from app.web.api.result import api_method, fail, ok, require
+import webbrowser
+from app.core.tool_registry import get_default_registry
+from app.core.theme import default_palette
+from app.system.diagnostics import generate_diagnostics_report
+from app.system.samples import SUPPORTED_SAMPLE_STUDIOS, get_or_create_sample_file
+from app.core.tool_inventory import get_tool_inventory
 
 
 def _sanitize_filter_ext(ext: str) -> str:
@@ -56,6 +66,20 @@ def format_dialog_file_types(types_param: Any) -> tuple[str, ...]:
             patterns = ';'.join(f'*.{e}' for e in clean_exts)
             return (f'Supported Files ({patterns})', 'All Files (*.*)')
     return ('All Files (*.*)',)
+
+
+def make_py_call_handler(api: Any) -> Callable[[str, str], str]:
+    # Build the pywebview bridge callback that dispatches JSON calls onto api methods.
+    def py_call_handler(name: str, args_json: str) -> str:
+        try:
+            args = json.loads(args_json)
+            method = getattr(api, name)
+            res = method(*args)
+            return json.dumps(res, default=str)
+        except Exception as exc:
+            return json.dumps({"ok": False, "error": str(exc)})
+
+    return py_call_handler
 
 
 _EXT_PATTERN = re.compile(r"\.([A-Za-z0-9]{1,5})$")

@@ -1,6 +1,6 @@
 import os
 import sys
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs, collect_submodules
 
 ROOT_DIR = SPECPATH
 
@@ -50,6 +50,13 @@ sherlock_data = os.path.join(ROOT_DIR, 'app', 'features', 'sherlock', 'data.json
 sherlock_datas = [(sherlock_data, 'app/features/sherlock')] if os.path.isfile(sherlock_data) else []
 data_brokers_dir = os.path.join(ROOT_DIR, 'app', 'features', 'data_brokers', 'vendor', 'data')
 data_brokers_datas = [(data_brokers_dir, 'app/features/data_brokers/vendor/data')] if os.path.isdir(data_brokers_dir) else []
+
+# Collect dynamic app submodules, package data, and native binaries.
+app_hidden = collect_submodules('app') + collect_submodules('rembg')
+app_datas = collect_data_files('app.features') + collect_data_files('spellchecker') + collect_data_files('barcode')
+app_binaries = collect_dynamic_libs('onnxruntime') + collect_dynamic_libs('pillow_heif') + collect_dynamic_libs('rawpy')
+version_txt = os.path.join(ROOT_DIR, 'build', 'app_version.txt')
+version_datas = [(version_txt, '.')] if os.path.isfile(version_txt) else []
 
 a = Analysis(
     [os.path.join(ROOT_DIR, 'main.py')],

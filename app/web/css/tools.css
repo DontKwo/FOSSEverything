@@ -1537,7 +1537,7 @@ html.is-resizing .model3d-canvas-container canvas,
 }
 
 .resume-page-sheet {
-  background-color: var(--page-paper-bg);
+  background-color: var(--paper-sheet);
   box-shadow: var(--shadow-2);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-sm);

@@ -75,16 +75,18 @@ def test_unique_keyframes_and_single_reduced_motion() -> None:
 def test_ascii_only_web_files() -> None:
     # Assert all source files in app/web except vendor are pure ASCII.
     web_dir = Path("app/web")
-    if not web_dir.exists():
-        return
+    assert web_dir.is_dir()
     text_extensions = {".py", ".js", ".css", ".html", ".md", ".json", ".svg"}
+    checked = 0
     for p in web_dir.rglob("*"):
         if p.is_file() and "vendor" not in p.parts and "__pycache__" not in p.parts:
             if p.suffix.lower() in text_extensions:
+                checked += 1
                 try:
                     p.read_bytes().decode("ascii")
                 except UnicodeDecodeError as exc:
                     raise AssertionError(f"Non-ASCII byte in {p}: {exc}") from exc
+    assert checked > 0
 
 
 def test_index_html_structure() -> None:

@@ -37,6 +37,13 @@ window.FOSS = window.FOSS || {};
         window.FOSS.router.open(loadedStartup);
       }
       window.FOSS.ready = true;
+      if (Boolean(window.FOSS.store.get("auto_check_updates", false))) {
+        window.FOSS.api("updates_check", { confirm: true }, { silent: true }).then(function (upd) {
+          if (upd && upd.ok && (upd.update_available || upd.is_different) && upd.latest_version && window.FOSS.toast) {
+            window.FOSS.toast.show("Update v" + upd.latest_version + " is available in Settings > Updates.", "info");
+          }
+        });
+      }
     }).catch(function () {
       window.FOSS.ready = true;
     });
@@ -53,6 +60,7 @@ window.FOSS = window.FOSS || {};
       { view: "settings", state: "keybindings" },
       { view: "settings", state: "shell" },
       { view: "settings", state: "privacy" },
+      { view: "settings", state: "updates" },
       { view: "settings", state: "about" },
       { view: "modal", state: "confirm" },
       { view: "toast", state: "stack" },
@@ -106,7 +114,7 @@ window.FOSS = window.FOSS || {};
     }
   }
 
-  function selfTest() {
+  function selfTest(expectedApiNames) {
     var findings = typeof window.__audit === "function" ? window.__audit() : [];
     var missingApi = [];
 
@@ -116,11 +124,21 @@ window.FOSS = window.FOSS || {};
       "select_file", "select_files", "select_folder", "select_save_path",
       "read_text_file", "write_text_file", "open_path", "open_folder",
       "copy_to_clipboard", "toggle_fullscreen", "route_file", "get_recents",
-      "clear_recents", "get_version", "job_start", "job_poll", "job_cancel"
+      "clear_recents", "get_version", "job_start", "job_poll", "job_cancel",
+      "metadata_inspect", "updates_check", "updates_install"
     ];
 
+    var combinedApis = [];
+    var seen = {};
+    requiredApis.concat(Array.isArray(expectedApiNames) ? expectedApiNames : []).forEach(function (name) {
+      if (typeof name === "string" && name && !seen[name]) {
+        seen[name] = true;
+        combinedApis.push(name);
+      }
+    });
+
     if (window.pywebview && window.pywebview.api) {
-      requiredApis.forEach(function (name) {
+      combinedApis.forEach(function (name) {
         if (typeof window.pywebview.api[name] !== "function") {
           missingApi.push(name);
         }
@@ -130,7 +148,8 @@ window.FOSS = window.FOSS || {};
     return {
       ready: Boolean(window.FOSS.ready),
       findings: findings,
-      missing_api: missingApi
+      missing_api: missingApi,
+      checked_api_count: combinedApis.length
     };
   }
 

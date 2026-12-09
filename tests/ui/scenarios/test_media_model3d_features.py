@@ -22,6 +22,7 @@ def test_media_empty_state_and_action_cards(page: Page, api: Any) -> None:
     expect(page.locator("[data-testid='media-file-badge']")).to_have_text("clip.mp4")
     assert page.locator("[data-testid='media-file-badge']").inner_text() == "clip.mp4"
     api._dialog_answers.clear()
+    assert page.locator("#view-root > *").count() > 0
 
 
 def test_media_video_streams_over_http(page: Page, api: Any) -> None:

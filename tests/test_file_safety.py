@@ -10,6 +10,7 @@ from app.core.file_safety import (
     compute_path_sha256,
     generate_safe_output_path,
 )
+import shutil
 
 
 class FileSafetyTests(unittest.TestCase):
@@ -22,7 +23,6 @@ class FileSafetyTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         if self.tmp_dir.exists():
-            import shutil
             shutil.rmtree(self.tmp_dir, ignore_errors=True)
 
     def test_original_hash_integrity(self) -> None:
@@ -43,7 +43,9 @@ class FileSafetyTests(unittest.TestCase):
 
     def test_check_write_safety_overwrite_allowed(self) -> None:
         # Should not raise when overwrite is True
-        check_write_safety(str(self.sample_file), source_path=str(self.sample_file), overwrite=True)
+        result = check_write_safety(str(self.sample_file), source_path=str(self.sample_file), overwrite=True)
+        self.assertIsNone(result)
+        self.assertEqual(compute_path_sha256(str(self.sample_file)), self.original_hash)
 
     def test_check_write_safety_existing_file_without_overwrite(self) -> None:
         other_file = self.tmp_dir / "target.txt"

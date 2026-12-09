@@ -30,9 +30,9 @@ window.FOSS.components = window.FOSS.components || {};
     });
 
     range.addEventListener("input", function () {
-      var val = Number(range.value);
-      output.textContent = val + (unit ? " " + unit : "");
-      onChange(val);
+      var sliderValue = Number(range.value);
+      output.textContent = sliderValue + (unit ? " " + unit : "");
+      onChange(sliderValue);
     });
 
     var wrap = window.FOSS.dom.el("div", {
@@ -47,7 +47,7 @@ window.FOSS.components = window.FOSS.components || {};
       },
       setValue: function (val) {
         range.value = String(val);
-        output.textContent = val + (unit ? " " + unit : "");
+        output.textContent = sliderValue + (unit ? " " + unit : "");
         onChange(Number(val));
       }
     };

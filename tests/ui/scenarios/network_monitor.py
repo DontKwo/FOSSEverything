@@ -1,59 +1,36 @@
 from typing import Any, Callable
 from playwright.sync_api import Page, expect
+from tests.ui.harness import calc_clear_overlays
 
 
-def calc_clear_overlays(page: Page) -> None:
-    # Clear tooltips, toasts, and reset view scroll.
-    try:
-        page.mouse.move(0, 0)
-    except Exception:  # noqa: 10
-        pass
-    page.evaluate(
-        "if (window.FOSS && window.FOSS.tooltips) window.FOSS.tooltips.hide(); "
-        "var t = document.getElementById('tooltip-host'); if (t) t.innerHTML = ''; "
-        "var h = document.getElementById('toast-host'); if (h) h.innerHTML = ''; "
-        "var el = document.getElementById('view-root'); if (el) el.scrollTop = 0;"
-    )
+def calc_open_tab_and_expect(page: Page, tab_id: str, testids: tuple[str, str]) -> None:
+    # Open a network monitor tab and verify its two key controls are visible.
+    page.evaluate(f"window.FOSS.router.open('network_monitor', '{tab_id}')")
+    page.wait_for_timeout(300)
+
+    for testid in testids:
+        expect(page.locator(f"[data-testid='{testid}']")).to_be_visible()
+    calc_clear_overlays(page)
 
 
 def scenario_live(page: Page, fixtures: dict[str, str], api: Any) -> None:
     # Query live connections and verify refresh and table host.
-    page.evaluate("window.FOSS.router.open('network_monitor', 'live')")
-    page.wait_for_timeout(300)
-
-    expect(page.locator("[data-testid='network_monitor-live-filter']")).to_be_visible()
-    expect(page.locator("[data-testid='network_monitor-live-table-host']")).to_be_visible()
-    calc_clear_overlays(page)
+    calc_open_tab_and_expect(page, "live", ("network_monitor-live-filter", "network_monitor-live-table-host"))
 
 
 def scenario_history(page: Page, fixtures: dict[str, str], api: Any) -> None:
     # Search connection event history from SQLite database.
-    page.evaluate("window.FOSS.router.open('network_monitor', 'history')")
-    page.wait_for_timeout(300)
-
-    expect(page.locator("[data-testid='network_monitor-history-proc-input']")).to_be_visible()
-    expect(page.locator("[data-testid='network_monitor-history-table-host']")).to_be_visible()
-    calc_clear_overlays(page)
+    calc_open_tab_and_expect(page, "history", ("network_monitor-history-proc-input", "network_monitor-history-table-host"))
 
 
 def scenario_stats(page: Page, fixtures: dict[str, str], api: Any) -> None:
     # Query aggregated stats for top domains and processes.
-    page.evaluate("window.FOSS.router.open('network_monitor', 'stats')")
-    page.wait_for_timeout(300)
-
-    expect(page.locator("[data-testid='network_monitor-refresh-stats-btn']")).to_be_visible()
-    expect(page.locator("[data-testid='network_monitor-stats-grid']")).to_be_visible()
-    calc_clear_overlays(page)
+    calc_open_tab_and_expect(page, "stats", ("network_monitor-refresh-stats-btn", "network_monitor-stats-grid"))
 
 
 def scenario_apps(page: Page, fixtures: dict[str, str], api: Any) -> None:
     # Inspect per-app connection summary table.
-    page.evaluate("window.FOSS.router.open('network_monitor', 'apps')")
-    page.wait_for_timeout(300)
-
-    expect(page.locator("[data-testid='network_monitor-apps-refresh-btn']")).to_be_visible()
-    expect(page.locator("[data-testid='network_monitor-apps-table-host']")).to_be_visible()
-    calc_clear_overlays(page)
+    calc_open_tab_and_expect(page, "apps", ("network_monitor-apps-refresh-btn", "network_monitor-apps-table-host"))
 
 
 def scenario_live_sort_and_mark(page: Page, fixtures: dict[str, str], api: Any) -> None:

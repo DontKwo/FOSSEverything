@@ -134,7 +134,7 @@ window.FOSS = window.FOSS || {};
 
   function renderLive(panel, ctx) {
     clearLiveTimer();
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "network_monitor-page");
 
     var defaults = window.FOSS.toolDefaults;
@@ -272,7 +272,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderLiveRows(conns) {
-      tableHost.innerHTML = "";
+      tableHost.replaceChildren();
       if (conns.length === 0) {
         tableHost.appendChild(window.FOSS.dom.el("div", {
           className: "p-lg text-center text-muted text-sm",
@@ -395,7 +395,7 @@ window.FOSS = window.FOSS || {};
     ]);
 
     function updateScanButton() {
-      toggleScanBtn.innerHTML = "";
+      toggleScanBtn.replaceChildren();
       toggleScanBtn.appendChild(window.FOSS.icons.el(isMonitoringPaused ? "play" : "pause", 16));
       toggleScanBtn.appendChild(window.FOSS.dom.el("span", { text: isMonitoringPaused ? "Resume" : "Pause" }));
       toggleScanBtn.title = isMonitoringPaused ? "Resume live monitoring" : "Pause live monitoring";
@@ -483,7 +483,7 @@ window.FOSS = window.FOSS || {};
     ];
 
     function updatePills() {
-      filterPills.innerHTML = "";
+      filterPills.replaceChildren();
       pillStatuses.forEach(function (p) {
         var isActive = currentLiveFilterStatus === p.id;
         var btn = window.FOSS.dom.el("button", {
@@ -530,7 +530,7 @@ window.FOSS = window.FOSS || {};
 
   function renderHistory(panel, ctx) {
     clearLiveTimer();
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "network_monitor-page");
 
     var header = window.FOSS.dom.el("div", { className: "card-header" }, [
@@ -575,7 +575,7 @@ window.FOSS = window.FOSS || {};
       var d = domInput.value.trim();
       statusBar.textContent = "Searching connection history...";
       window.FOSS.api("network_history", { process: p, domain: d, limit: 100 }).then(function (res) {
-        tableHost.innerHTML = "";
+        tableHost.replaceChildren();
         var evts = (res && res.events) || [];
         statusBar.textContent = "Found " + evts.length + " logged connections.";
 
@@ -763,7 +763,7 @@ window.FOSS = window.FOSS || {};
 
   function renderStats(panel, ctx) {
     clearLiveTimer();
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "network_monitor-page");
 
     var header = window.FOSS.dom.el("div", { className: "card-header" }, [
@@ -788,7 +788,7 @@ window.FOSS = window.FOSS || {};
     function loadStats() {
       statusBar.textContent = "Loading stats...";
       window.FOSS.api("network_stats", { limit: 10, days: 30 }).then(function (res) {
-        statsContainer.innerHTML = "";
+        statsContainer.replaceChildren();
         statusBar.textContent = "Stats updated.";
 
         var procsCard = window.FOSS.dom.el("div", { className: "card", "data-testid": "network_monitor-stats-top-procs" }, [
@@ -891,7 +891,7 @@ window.FOSS = window.FOSS || {};
 
   function renderApps(panel, ctx) {
     clearLiveTimer();
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "network_monitor-page");
 
     var header = window.FOSS.dom.el("div", { className: "card-header" }, [
@@ -916,7 +916,7 @@ window.FOSS = window.FOSS || {};
     function loadApps() {
       statusBar.textContent = "Loading app traffic summary...";
       window.FOSS.api("network_apps", {}).then(function (res) {
-        tableHost.innerHTML = "";
+        tableHost.replaceChildren();
         var apps = (res && res.summary) || [];
         statusBar.textContent = "Applications tracked: " + apps.length;
 

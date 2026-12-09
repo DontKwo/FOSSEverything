@@ -95,16 +95,16 @@ def parse_page_selection(pages_str: str | None, total_pages: int) -> list[int]:
             try:
                 start = int(parts[0].strip())
                 end = int(parts[1].strip())
-            except ValueError:
-                raise ValueError(f"Invalid page range token: '{token}'")
+            except ValueError as exc:
+                raise ValueError(f"Invalid page range token: '{token}'") from exc
             if start < 1 or end > total_pages or start > end:
                 raise ValueError(f"Page range '{token}' out of bounds (1-{total_pages})")
             selected.extend(range(start, end + 1))
         else:
             try:
                 page_num = int(token)
-            except ValueError:
-                raise ValueError(f"Invalid page number token: '{token}'")
+            except ValueError as exc:
+                raise ValueError(f"Invalid page number token: '{token}'") from exc
             if page_num < 1 or page_num > total_pages:
                 raise ValueError(f"Page number {page_num} out of bounds (1-{total_pages})")
             selected.append(page_num)

@@ -8,6 +8,14 @@ import pygments
 from pygments.formatters.html import HtmlFormatter
 from pygments.lexers import get_lexer_by_name
 
+from app.core.theme import (
+    MARKDOWN_ALERT_COLORS,
+    MARKDOWN_MUTED_TEXT,
+    MARKDOWN_PREVIEW_BURNT_DARK,
+    MARKDOWN_PREVIEW_DARK,
+    MARKDOWN_PREVIEW_LIGHT,
+)
+
 SUPPORTED_MARKDOWN_FLAVORS: dict[str, str] = {
     "github": "GitHub Flavored Markdown (GFM)",
     "gfm": "GitHub Flavored Markdown (GFM)",
@@ -161,19 +169,17 @@ def build_styled_markdown_document(
     is_burnt_dark = mode == "burnt_orange_dark"
 
     if is_dark:
-        bg_color = "#13171a" if is_burnt_dark else "#0d1322"
-        text_color = "#f0f2f5" if is_burnt_dark else "#e6edf3"
-        border_color = "#363d44" if is_burnt_dark else "#30363d"
-        code_bg = "#1c2127" if is_burnt_dark else "#161b22"
-        table_alt = "#1c2127" if is_burnt_dark else "#161b22"
-        link_color = "#bf5700" if is_burnt_dark else "#58a6ff"
+        colors = MARKDOWN_PREVIEW_BURNT_DARK if is_burnt_dark else MARKDOWN_PREVIEW_DARK
     else:
-        bg_color = "#ffffff"
-        text_color = "#1f2328"
-        border_color = "#d0d7de"
-        code_bg = "#f6f8fa"
-        table_alt = "#f6f8fa"
-        link_color = "#0969da"
+        colors = MARKDOWN_PREVIEW_LIGHT
+    bg_color = colors["background"]
+    text_color = colors["text"]
+    border_color = colors["border"]
+    code_bg = colors["code_background"]
+    table_alt = colors["table_alt"]
+    link_color = colors["link"]
+    muted_color = MARKDOWN_MUTED_TEXT
+    alert_colors = MARKDOWN_ALERT_COLORS
 
     css = f"""
     body {{
@@ -212,7 +218,7 @@ def build_styled_markdown_document(
     .task-list-item input {{ margin-right: 0.5em; vertical-align: middle; }}
     blockquote {{
       padding: 0 1em;
-      color: #8c959f;
+      color: {muted_color};
       border-left: 0.25em solid {border_color};
       margin: 0 0 16px 0;
     }}
@@ -253,7 +259,7 @@ def build_styled_markdown_document(
       padding: 4px 12px;
       font-size: 12px;
       font-family: monospace;
-      color: #8c959f;
+      color: {muted_color};
       border-top-left-radius: 6px;
       border-top-right-radius: 6px;
     }}
@@ -265,21 +271,21 @@ def build_styled_markdown_document(
     .markdown-alert {{
       padding: 8px 16px;
       margin-bottom: 16px;
-      border-left: 0.25em solid #0969da;
+      border-left: 0.25em solid {alert_colors['note']};
       background-color: {code_bg};
       border-radius: 0 6px 6px 0;
     }}
-    .markdown-alert-note {{ border-left-color: #0969da; }}
-    .markdown-alert-tip {{ border-left-color: #1a7f37; }}
-    .markdown-alert-important {{ border-left-color: #8250df; }}
-    .markdown-alert-warning {{ border-left-color: #9a6700; }}
-    .markdown-alert-caution {{ border-left-color: #cf222e; }}
+    .markdown-alert-note {{ border-left-color: {alert_colors['note']}; }}
+    .markdown-alert-tip {{ border-left-color: {alert_colors['tip']}; }}
+    .markdown-alert-important {{ border-left-color: {alert_colors['important']}; }}
+    .markdown-alert-warning {{ border-left-color: {alert_colors['warning']}; }}
+    .markdown-alert-caution {{ border-left-color: {alert_colors['caution']}; }}
     .markdown-alert-title {{ font-weight: 600; margin-bottom: 4px; }}
     .footnotes {{
       font-size: 12px;
       border-top: 1px solid {border_color};
       padding-top: 16px;
-      color: #8c959f;
+      color: {muted_color};
     }}
     """
 
