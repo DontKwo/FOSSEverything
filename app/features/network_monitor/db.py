@@ -11,6 +11,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from app.features.network_monitor.resolver import is_safe_destination
+from app.system.settings import calc_settings_dir
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS destinations (
@@ -43,7 +44,7 @@ CREATE INDEX IF NOT EXISTS idx_log_domain ON connection_log(remote_domain);
 
 
 def app_data_dir() -> str:
-    path = os.path.join(os.path.expanduser("~"), ".fosseverything")
+    path = calc_settings_dir()
     os.makedirs(path, exist_ok=True)
     return path
 

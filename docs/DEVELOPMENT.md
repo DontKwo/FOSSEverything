@@ -61,6 +61,8 @@ Output directory: `dist/FOSSEverything/`.
 
 ## Verification, Strict Linting & Releases
 
+> **Test isolation:** The pytest suite automatically overrides `FOSS_SETTINGS_DIR` to a temporary directory via `tests/conftest.py` so local user settings under `~/.fosseverything` are never modified. Override `FOSS_SETTINGS_DIR` manually when launching `main.py` against a scratch profile.
+
 ```bash
 uv run pytest
 uv run pytest tests/test_api_contract.py tests/test_web_static.py tests/ui/test_ui_shell.py tests/ui/test_ui_tools.py

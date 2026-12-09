@@ -9,6 +9,8 @@ import sys
 import time
 from pathlib import Path
 
+from app.system.settings import calc_settings_dir
+
 from . import errors, pages
 
 
@@ -33,7 +35,7 @@ def only_you(path, mode):
 
 
 def home():
-    default_dir = Path.home() / '.fosseverything' / 'data_brokers'
+    default_dir = Path(calc_settings_dir()) / 'data_brokers'
     path, ours = Path(os.environ.get('FDB_HOME') or default_dir), not os.environ.get('FDB_HOME')
     if not path.exists():
         path.mkdir(parents=True, exist_ok=True)
