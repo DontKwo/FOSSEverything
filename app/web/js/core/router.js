@@ -602,7 +602,7 @@ window.FOSS = window.FOSS || {};
 
     var navEl = sidebar.querySelector(".sidebar-nav");
     var prevScroll = navEl ? navEl.scrollTop : 0;
-    sidebar.innerHTML = "";
+    sidebar.replaceChildren();
 
     // Brand header
     var brand = window.FOSS.dom.el("div", { className: "row" }, [
@@ -697,7 +697,7 @@ window.FOSS = window.FOSS || {};
   function renderTopbar() {
     var topbar = document.querySelector(".topbar");
     if (!topbar) return;
-    topbar.innerHTML = "";
+    topbar.replaceChildren();
 
     // Left: Sidebar toggle and breadcrumb
     var toggleBtn = window.FOSS.dom.el("button", {
@@ -788,7 +788,7 @@ window.FOSS = window.FOSS || {};
       window.FOSS.store.subscribe("theme", function (newTheme) {
         currentTheme = newTheme;
         themeBtn.setAttribute("title", "Switch theme (" + currentTheme + ")");
-        themeBtn.innerHTML = window.FOSS.icons.svg(currentTheme === "light" ? "sun" : "moon", 16);
+        themeBtn.replaceChildren(window.FOSS.icons.el(currentTheme === "light" ? "sun" : "moon", 16));
       });
     }
 
@@ -826,7 +826,7 @@ window.FOSS = window.FOSS || {};
   function renderToolView(tool, targetTabId) {
     var viewRoot = document.getElementById("view-root");
     if (!viewRoot) return;
-    viewRoot.innerHTML = "";
+    viewRoot.replaceChildren();
 
     var ctx = createContext(tool.id);
     var pageClass = tool.workbench ? "workbench" : "page";
@@ -920,7 +920,7 @@ window.FOSS = window.FOSS || {};
       renderTopbar();
       var viewRoot = document.getElementById("view-root");
       if (!viewRoot) return Promise.resolve();
-      viewRoot.innerHTML = "";
+      viewRoot.replaceChildren();
       if (viewId === "home") {
         if (window.FOSS.home && window.FOSS.home.render) {
           window.FOSS.home.render(viewRoot);
@@ -941,7 +941,7 @@ window.FOSS = window.FOSS || {};
       renderTopbar();
       var emptyRoot = document.getElementById("view-root");
       if (emptyRoot) {
-        emptyRoot.innerHTML = "";
+        emptyRoot.replaceChildren();
         emptyRoot.appendChild(window.FOSS.dom.el("div", {
           className: "empty",
           text: "Tool not found: " + viewId
@@ -965,7 +965,7 @@ window.FOSS = window.FOSS || {};
         });
         var container = document.querySelector(".tool-panel-container");
         if (container) {
-          container.innerHTML = "";
+          container.replaceChildren();
           if (tabDef.render) {
             tabDef.render(container, createContext(viewId));
           }
@@ -995,7 +995,7 @@ window.FOSS = window.FOSS || {};
     if (!isToolLoaded(viewId)) {
       var loadingRoot = document.getElementById("view-root");
       if (loadingRoot) {
-        loadingRoot.innerHTML = "";
+        loadingRoot.replaceChildren();
         loadingRoot.appendChild(window.FOSS.dom.el("div", {
           className: (tool.workbench ? "workbench" : "page") + " row items-center justify-center p-6 text-muted gap-2",
           "data-testid": tool.id + "-loading"

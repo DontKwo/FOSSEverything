@@ -73,7 +73,7 @@ window.FOSS = window.FOSS || {};
 
   // TAB 1: Standard & All Units
   function renderStandard(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "unit_converter-page");
 
     var currentCategory = null;
@@ -225,9 +225,9 @@ window.FOSS = window.FOSS || {};
       title: "Swap Source and Target Units",
       type: "button",
       onClick: function () {
-        var temp = fromUnitSelect.value;
+        var prevFrom = fromUnitSelect.value;
         fromUnitSelect.value = toUnitSelect.value;
-        toUnitSelect.value = temp;
+        toUnitSelect.value = prevFrom;
         triggerConvert();
       }
     }, [window.FOSS.icons.el("refresh", 14), window.FOSS.dom.el("span", { text: "Swap" })]);
@@ -392,8 +392,8 @@ window.FOSS = window.FOSS || {};
       if (!cachedCatalog) return;
       var catId = categorySelect.value;
       currentCategory = cachedCatalog.categories.find(function (c) { return c.id === catId; }) || cachedCatalog.categories[0];
-      fromUnitSelect.innerHTML = "";
-      toUnitSelect.innerHTML = "";
+      fromUnitSelect.replaceChildren();
+      toUnitSelect.replaceChildren();
 
       if (currentCategory && currentCategory.units) {
         currentCategory.units.forEach(function (u, idx) {
@@ -414,7 +414,7 @@ window.FOSS = window.FOSS || {};
       var rawVal = parseFloat(valueInput.value);
       if (isNaN(rawVal)) rawVal = 0.0;
       var mult = parseFloat(prefixSelect.value) || 1.0;
-      var val = rawVal * mult;
+      var scaledValue = rawVal * mult;
       var u1 = fromUnitSelect.value;
       var u2 = toUnitSelect.value;
       if (!u1 || !u2) return;
@@ -423,7 +423,7 @@ window.FOSS = window.FOSS || {};
       var prec = parseInt(precisionSelect.value, 10) || 7;
 
       window.FOSS.api("units_convert", {
-        value: val,
+        value: scaledValue,
         from_unit: u1,
         to_unit: u2,
         format_mode: mode,
@@ -453,7 +453,7 @@ window.FOSS = window.FOSS || {};
       var rawVal = parseFloat(valueInput.value);
       if (isNaN(rawVal)) rawVal = 0.0;
       var mult = parseFloat(prefixSelect.value) || 1.0;
-      var val = rawVal * mult;
+      var scaledValue = rawVal * mult;
       var u1 = fromUnitSelect.value;
       if (!u1) return;
       var catId = categorySelect.value;
@@ -462,7 +462,7 @@ window.FOSS = window.FOSS || {};
       var prec = parseInt(precisionSelect.value, 10) || 7;
 
       window.FOSS.api("units_compatible_table", {
-        value: val,
+        value: scaledValue,
         from_unit: u1,
         category_id: catId,
         include_all: incAll,
@@ -478,7 +478,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderCompatibleTable() {
-      tableHost.innerHTML = "";
+      tableHost.replaceChildren();
       var filterTxt = tableFilterInput.value.toLowerCase().trim();
       var filtered = currentCompatibleList.filter(function (it) {
         if (!filterTxt) return true;
@@ -582,7 +582,7 @@ window.FOSS = window.FOSS || {};
     panel.appendChild(split);
 
     fetchCatalog(function (catData) {
-      categorySelect.innerHTML = "";
+      categorySelect.replaceChildren();
       catData.categories.forEach(function (c) {
         categorySelect.appendChild(window.FOSS.dom.el("option", {
           value: c.id,
@@ -598,7 +598,7 @@ window.FOSS = window.FOSS || {};
 
   // TAB 2: Compound Expression Calculator
   function renderExpression(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "unit_converter-page");
 
     var statusBar = window.FOSS.dom.el("div", {
@@ -705,7 +705,7 @@ window.FOSS = window.FOSS || {};
         var listContainer = window.FOSS.dom.el("div", { className: "stack-sm" });
 
         function renderFilteredUnits() {
-          listContainer.innerHTML = "";
+          listContainer.replaceChildren();
           var q = filterBox.value.toLowerCase().trim();
           (catalog.categories || []).forEach(function (cat) {
             var matching = (cat.units || []).filter(function (u) {
@@ -801,7 +801,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function renderHistory() {
-      historyHost.innerHTML = "";
+      historyHost.replaceChildren();
       if (expressionHistory.length === 0) {
         historyHost.appendChild(window.FOSS.dom.el("div", {
           className: "text-muted text-xs p-4 text-center font-mono",

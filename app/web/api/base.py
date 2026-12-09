@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import subprocess
@@ -5,7 +6,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from app.core.home_apps import HOME_APPS
 from app.core.tooltips import TOOLTIP_DICTIONARY
@@ -29,6 +30,12 @@ from app.system.shell_integration import (
     unregister_shell_context_menu,
 )
 from app.web.api.result import api_method, fail, ok, require
+import webbrowser
+from app.core.tool_registry import get_default_registry
+from app.core.theme import default_palette
+from app.system.diagnostics import generate_diagnostics_report
+from app.system.samples import SUPPORTED_SAMPLE_STUDIOS, get_or_create_sample_file
+from app.core.tool_inventory import get_tool_inventory
 
 
 def format_dialog_file_types(types_param: Any) -> tuple[str, ...]:
@@ -43,6 +50,20 @@ def format_dialog_file_types(types_param: Any) -> tuple[str, ...]:
             patterns = ';'.join(f'*.{e}' for e in clean_exts)
             return (f'Supported Files ({patterns})', 'All Files (*.*)')
     return ('All Files (*.*)',)
+
+
+def make_py_call_handler(api: Any) -> Callable[[str, str], str]:
+    # Build the pywebview bridge callback that dispatches JSON calls onto api methods.
+    def py_call_handler(name: str, args_json: str) -> str:
+        try:
+            args = json.loads(args_json)
+            method = getattr(api, name)
+            res = method(*args)
+            return json.dumps(res, default=str)
+        except Exception as exc:
+            return json.dumps({"ok": False, "error": str(exc)})
+
+    return py_call_handler
 
 
 _EXT_PATTERN = re.compile(r"\.([A-Za-z0-9]{1,5})$")
@@ -194,7 +215,6 @@ class BaseApi:
     def search_tools(self, params: dict[str, Any]) -> dict[str, Any]:
         # Perform ranking search over registered tools using synonym-aware ToolRegistry.
         query = str(params.get("query", "")).strip()
-        from app.core.tool_registry import get_default_registry
         registry = get_default_registry()
         search_results = registry.search(query, limit=16)
 
@@ -361,7 +381,6 @@ class BaseApi:
     def get_theme_palette(self, params: dict[str, Any]) -> dict[str, Any]:
         # Return theme color palette dictionary.
         theme_name = str(params.get("theme_name", "ut_austin_dark"))
-        from app.core.theme import default_palette
         palette = default_palette(theme_name)
         return ok(**palette, palette=palette)
 
@@ -429,7 +448,6 @@ class BaseApi:
         # Open URL in default web browser.
         require(params, "url")
         target_url = str(params["url"]).strip()
-        import webbrowser
         webbrowser.open(target_url)
         return ok()
 
@@ -547,14 +565,12 @@ class BaseApi:
     @api_method
     def diagnostics_report(self, params: dict[str, Any]) -> dict[str, Any]:
         # Generate sanitized system and tool diagnostics report.
-        from app.system.diagnostics import generate_diagnostics_report
         report = generate_diagnostics_report()
         return ok(**report)
 
     @api_method
     def get_sample_file(self, params: dict[str, Any]) -> dict[str, Any]:
         # Generate or return cached sample file metadata for supported studios.
-        from app.system.samples import SUPPORTED_SAMPLE_STUDIOS, get_or_create_sample_file
         require(params, "studio")
         studio_key = str(params["studio"]).strip().lower()
         if studio_key not in SUPPORTED_SAMPLE_STUDIOS:
@@ -568,7 +584,6 @@ class BaseApi:
     @api_method
     def tool_inventory_list(self, params: dict[str, Any]) -> dict[str, Any]:
         # Return canonical tool inventory entries.
-        from app.core.tool_inventory import get_tool_inventory
         inventory = get_tool_inventory()
         items = [
             {

@@ -1,9 +1,10 @@
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from playwright.sync_api import Browser, Page, Playwright
 
+from app.web.api.base import make_py_call_handler
 from tests.ui import contact_sheet, pixel_checks
 
 ARGS = [
@@ -41,6 +42,51 @@ def launch_browser(playwright: Playwright) -> Browser:
         return playwright.chromium.launch(args=ARGS)
 
 
+def calc_clear_overlays(page: Page) -> None:
+    # Clear tooltips, toasts, and reset scroll positions.
+    try:
+        page.mouse.move(0, 0)
+    except Exception:
+        page.wait_for_timeout(0)
+    page.evaluate(
+        "if (window.FOSS && window.FOSS.tooltips) window.FOSS.tooltips.hide(); "
+        "var t = document.getElementById('tooltip-host'); if (t) t.innerHTML = ''; "
+        "var h = document.getElementById('toast-host'); if (h) h.innerHTML = ''; "
+        "document.querySelectorAll('*').forEach(function (el) { if (el.scrollTop) el.scrollTop = 0; if (el.scrollLeft) el.scrollLeft = 0; }); "
+        "window.scrollTo(0, 0);"
+    )
+
+
+def calc_load_allowlist() -> list[dict[str, str]]:
+    # Load allowed audit exceptions.
+    allow_file = Path("tests/ui/audit_allow.json")
+    if allow_file.exists():
+        try:
+            return json.loads(allow_file.read_text(encoding="utf-8"))
+        except Exception:  # noqa: 10
+            return []
+    return []
+
+
+def calc_filter_findings(findings: list[dict[str, Any]], view: str, allowlist: list[dict[str, str]]) -> list[dict[str, Any]]:
+    # Filter findings against allowlist rules.
+    filtered: list[dict[str, Any]] = []
+    for f in findings:
+        if f.get("severity") != "error":
+            continue
+        fid = f.get("id")
+        sel = f.get("selector", "")
+        is_allowed = False
+        for allowed_entry in allowlist:
+            if allowed_entry.get("check") == fid and allowed_entry.get("view") in (view, "*"):
+                if not allowed_entry.get("selector") or allowed_entry.get("selector") in sel:
+                    is_allowed = True
+                    break
+        if not is_allowed:
+            filtered.append(f)
+    return filtered
+
+
 def make_page(
     browser: Browser,
     api: Any,
@@ -61,27 +107,18 @@ def make_page(
         locale="en-US",
     )
 
-    def py_call_handler(name: str, args_json: str) -> str:
-        try:
-            args = json.loads(args_json)
-            method = getattr(api, name)
-            res = method(*args)
-            return json.dumps(res, default=str)
-        except Exception as exc:
-            return json.dumps({"ok": False, "error": str(exc)})
+    context.expose_function("__py_call", make_py_call_handler(api))
 
-    context.expose_function("__py_call", py_call_handler)
-
-    bridge_script = """
-    window.pywebview = {
-        api: new Proxy({}, {
-            get: (t, name) => (...args) => window.__py_call(String(name), JSON.stringify(args)).then(JSON.parse)
-        })
-    };
-    document.addEventListener("DOMContentLoaded", () => {
-        window.dispatchEvent(new Event("pywebviewready")); // noqa: 48
-    });
-    """
+    bridge_script = (
+        "window.pywebview = {\n"
+        "    api: new Proxy({}, {\n"
+        "        get: (t, name) => (...args) => window.__py_call(String(name), JSON.stringify(args)).then(JSON.parse)\n"
+        "    })\n"
+        "};\n"
+        'document.addEventListener("DOMContentLoaded", () => {\n'
+        '    window.dispatchEvent(new Event("pywebviewready"));\n'  # noqa: 48
+        "});\n"
+    )
     context.add_init_script(bridge_script)
 
     api.set_setting({"key": "theme", "value": theme})

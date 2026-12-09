@@ -2,18 +2,12 @@
 window.FOSS = window.FOSS || {};
 
 (function () {
-  function formatBytes(bytes) {
-    if (!bytes || bytes <= 0) return "0 B";
-    var k = 1024;
-    var sizes = ["B", "KB", "MB", "GB"];
-    var i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-  }
+  var formatBytes = window.FOSS.dom.formatBytes;
 
   var pendingPaths = [];
 
   function renderCompressor(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.setAttribute("data-testid", "compressor-page");
 
     var queueItems = [];
@@ -49,7 +43,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "compressor-result-card",
         title: titleText || "Compression Complete",
@@ -359,7 +353,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function renderQueueTable() {
-      tableHost.innerHTML = "";
+      tableHost.replaceChildren();
       if (queueItems.length === 0) {
         tableHost.appendChild(window.FOSS.dom.el("div", {
           className: "text-muted text-sm p-8 text-center font-mono",

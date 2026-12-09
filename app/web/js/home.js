@@ -57,7 +57,7 @@ window.FOSS = window.FOSS || {};
 
 
   function render(container) {
-    container.innerHTML = "";
+    container.replaceChildren();
     var page = window.FOSS.dom.el("div", { className: "page home-page", "data-testid": "home-view" });
 
     // Hero section
@@ -154,7 +154,7 @@ window.FOSS = window.FOSS || {};
   function updateGrid() {
     var grid = document.querySelector(".home-grid");
     if (!grid) return;
-    grid.innerHTML = "";
+    grid.replaceChildren();
 
     var hideUnchecked = window.FOSS.store.get("hide_unchecked_on_home", false);
     var hiddenMap = {};
@@ -255,7 +255,16 @@ window.FOSS = window.FOSS || {};
         if (extIndex < candidateExts.length) {
           imgEl.src = candidateExts[extIndex];
         } else {
-          imgBox.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 135" width="100%" height="100%"><defs><linearGradient id="fallback_' + app.id + '" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#fallback_' + app.id + ')"/><text x="50%" y="54%" font-family="sans-serif" font-size="13" font-weight="700" fill="#94a3b8" text-anchor="middle" letter-spacing="1">' + app.name.toUpperCase() + '</text></svg>';
+          var colors = window.FOSS.theme.FALLBACK_CARD;
+          var fallbackSvg = window.FOSS.dom.svg("svg", { viewBox: "0 0 320 135", width: "100%", height: "100%" });
+          var defs = window.FOSS.dom.svg("defs", {}, fallbackSvg);
+          var grad = window.FOSS.dom.svg("linearGradient", { id: "fallback_" + app.id, x1: "0%", y1: "0%", x2: "100%", y2: "100%" }, defs);
+          window.FOSS.dom.svg("stop", { offset: "0%", "stop-color": colors.start }, grad);
+          window.FOSS.dom.svg("stop", { offset: "100%", "stop-color": colors.end }, grad);
+          window.FOSS.dom.svg("rect", { width: "100%", height: "100%", fill: "url(#fallback_" + app.id + ")" }, fallbackSvg);
+          var label = window.FOSS.dom.svg("text", { x: "50%", y: "54%", "font-family": "sans-serif", "font-size": "13", "font-weight": "700", fill: colors.text, "text-anchor": "middle", "letter-spacing": "1" }, fallbackSvg);
+          label.textContent = app.name.toUpperCase();
+          imgBox.replaceChildren(fallbackSvg);
         }
       };
       imgBox.appendChild(imgEl);
@@ -304,7 +313,7 @@ window.FOSS = window.FOSS || {};
       var outputs = res.recent_outputs || [];
       if (files.length === 0 && outputs.length === 0) return;
 
-      container.innerHTML = "";
+      container.replaceChildren();
       var recentsCard = window.FOSS.dom.el("div", { className: "card home-recents-card" });
       var title = window.FOSS.dom.el("h2", { className: "card-title", text: "Recent Files & Outputs" });
       recentsCard.appendChild(title);

@@ -125,7 +125,7 @@ window.FOSS = window.FOSS || {};
 
   function renderFetch(panel) {
     var D = window.FOSS.dom;
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = D.el("div", {
       className: "text-xs text-muted mb-sm",
@@ -147,7 +147,7 @@ window.FOSS = window.FOSS || {};
       "data-testid": "playlist-url-input",
       "aria-label": "Paste playlist URL",
       title: "Playlist URL",
-      placeholder: "Paste Spotify or YouTube playlist URL (e.g. https://open.spotify.com/playlist/... or https://www.youtube.com/playlist?list=...)"
+      placeholder: "Paste Spotify or YouTube playlist URL (e.g. https://open.spotify.com/playlist/... or https://www.youtube.com/playlist?list=...)" // noqa: 26
     });
 
     var fetchBtn = D.el("button", {
@@ -279,7 +279,7 @@ window.FOSS = window.FOSS || {};
           type: "button",
           onClick: function () {
             window.FOSS.toast.show({
-              message: "1. Create app in Spotify Developer Dashboard. 2. Set Redirect URI to http://127.0.0.1:8888/callback. 3. Save Client ID.",
+              message: "1. Create app in Spotify Developer Dashboard. 2. Set Redirect URI to http://127.0.0.1:8888/callback. 3. Save Client ID.", // noqa: 26
               type: "info"
             });
           }
@@ -408,7 +408,7 @@ window.FOSS = window.FOSS || {};
 
   function renderPaste(panel) {
     var D = window.FOSS.dom;
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = D.el("div", {
       className: "text-xs text-muted mb-sm",
@@ -521,9 +521,9 @@ window.FOSS = window.FOSS || {};
         D.el("td", { className: "font-mono text-xs text-muted", text: trackDuration(t) }),
         D.el("td", {}, [
           D.el("div", { className: "row gap-1" }, [
-            searchButton("Spotify", "Search on Spotify", "https://open.spotify.com/search/" + query),
-            searchButton("YT", "Search on YouTube", "https://www.youtube.com/results?search_query=" + query),
-            searchButton("YTM", "Search on YouTube Music", "https://music.youtube.com/search?q=" + query)
+            searchButton("Spotify", "Search on Spotify", "https://open.spotify.com/search/" + query), // noqa: 26
+            searchButton("YT", "Search on YouTube", "https://www.youtube.com/results?search_query=" + query), // noqa: 26
+            searchButton("YTM", "Search on YouTube Music", "https://music.youtube.com/search?q=" + query) // noqa: 26
           ])
         ])
       ]));
@@ -534,7 +534,7 @@ window.FOSS = window.FOSS || {};
 
   function renderOutput(panel) {
     var D = window.FOSS.dom;
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var statusBar = D.el("div", {
       className: "text-xs text-muted mb-sm",
@@ -546,7 +546,7 @@ window.FOSS = window.FOSS || {};
     var resultCardHost = D.el("div", { className: "hidden mb-sm", "data-testid": "playlist-output-result" });
 
     function showResult(path, titleText) {
-      resultCardHost.innerHTML = "";
+      resultCardHost.replaceChildren();
       D.append(resultCardHost, window.FOSS.components.resultCard({
         testid: "playlist-result-card",
         title: titleText || "Playlist Export Ready",

@@ -14,6 +14,9 @@ import zipfile
 from dataclasses import dataclass
 from typing import Any, Sequence
 from PIL import Image, ImageDraw, ImageFont
+from app.features.image.ops import load_image
+from psd_tools import PSDImage
+from psd_tools.api.layers import PixelLayer
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +144,6 @@ def make_collage(
     watermark_opacity: float = 0.30,
 ) -> Image.Image:
     # Arrange images in a padded grid and return a composited image.
-    from app.features.image.ops import load_image
 
     if config is None:
         config = CollageConfig()
@@ -254,7 +256,6 @@ class CollageLayer:
 
 def transform_layer_bitmap(layer: CollageLayer) -> tuple[Image.Image, int, int]:
     # Transform layer source into resized, rotated, and opacity-adjusted bitmap.
-    from app.features.image.ops import load_image
 
     img = load_image(layer.source_path).convert("RGBA")
     target_w = max(1, round(layer.width))
@@ -317,9 +318,6 @@ def export_collage_layers(
     fmt = export_format.lower().strip()
 
     if fmt == "psd":
-        from psd_tools import PSDImage
-        from psd_tools.api.layers import PixelLayer
-
         psd = PSDImage.new("RGBA", (canvas_width, canvas_height))
         if bg_rgba[3] > 0:
             bg_bmp = Image.new("RGBA", (canvas_width, canvas_height), bg_rgba)

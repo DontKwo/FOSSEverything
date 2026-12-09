@@ -10,13 +10,13 @@ window.FOSS.components = window.FOSS.components || {};
     var message = opts.message || "";
     var onCancel = opts.onCancel;
 
-    var bar = window.FOSS.dom.el("div", {
+    var progressFill = window.FOSS.dom.el("div", {
       className: "progress-bar",
       "data-testid": testid + "-bar"
     });
-    bar.style.setProperty("--progress-pct", percent + "%");
+    progressFill.style.setProperty("--progress-pct", percent + "%");
 
-    var track = window.FOSS.dom.el("div", { className: "progress-track" }, [bar]);
+    var track = window.FOSS.dom.el("div", { className: "progress-track" }, [progressFill]);
 
     var msgEl = window.FOSS.dom.el("span", { text: message });
     var pctEl = window.FOSS.dom.el("span", { text: Math.round(percent) + "%" });
@@ -46,7 +46,7 @@ window.FOSS.components = window.FOSS.components || {};
 
     function update(newPct, newMsg) {
       percent = Math.max(0, Math.min(100, newPct || 0));
-      bar.style.setProperty("--progress-pct", percent + "%");
+      progressFill.style.setProperty("--progress-pct", percent + "%");
       wrap.setAttribute("aria-valuenow", String(percent));
       pctEl.textContent = Math.round(percent) + "%";
       if (newMsg !== undefined) {

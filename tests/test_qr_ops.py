@@ -4,6 +4,7 @@ import os
 import tempfile
 from PIL import Image
 from app.features.qr import ops as qr_ops
+from app.web.api import WebApi
 
 
 class QrOpsTests(unittest.TestCase):
@@ -121,7 +122,6 @@ class QrOpsTests(unittest.TestCase):
 
 class QrApiTests(unittest.TestCase):
     def setUp(self) -> None:
-        from app.web.api import WebApi
 
         self.api = WebApi()
 

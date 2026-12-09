@@ -17,20 +17,20 @@ from app.features.image.ops import load_image
 from app.web.api.result import api_method, ok, require
 
 
-def _parse_rgba(val: Any, default_alpha: int = 255) -> tuple[int, int, int, int]:
+def _parse_rgba(color_value: Any, default_alpha: int = 255) -> tuple[int, int, int, int]:
     # Parse color representation into RGBA integer tuple.
-    if isinstance(val, (list, tuple)):
-        if len(val) == 4:
-            return (int(val[0]), int(val[1]), int(val[2]), int(val[3]))
-        if len(val) >= 3:
-            return (int(val[0]), int(val[1]), int(val[2]), default_alpha)
-    if isinstance(val, str) and val.startswith("#") and len(val) >= 7:
+    if isinstance(color_value, (list, tuple)):
+        if len(color_value) == 4:
+            return (int(color_value[0]), int(color_value[1]), int(color_value[2]), int(color_value[3]))
+        if len(color_value) >= 3:
+            return (int(color_value[0]), int(color_value[1]), int(color_value[2]), default_alpha)
+    if isinstance(color_value, str) and color_value.startswith("#") and len(color_value) >= 7:
         try:
-            r = int(val[1:3], 16)
-            g = int(val[3:5], 16)
-            b = int(val[5:7], 16)
-            a = int(val[7:9], 16) if len(val) >= 9 else default_alpha
-            return (r, g, b, a)
+            red = int(color_value[1:3], 16)
+            green = int(color_value[3:5], 16)
+            blue = int(color_value[5:7], 16)
+            alpha = int(color_value[7:9], 16) if len(color_value) >= 9 else default_alpha
+            return (red, green, blue, alpha)
         except ValueError:
             return (240, 240, 240, default_alpha)
     return (240, 240, 240, default_alpha)

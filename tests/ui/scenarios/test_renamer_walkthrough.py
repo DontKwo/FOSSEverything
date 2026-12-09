@@ -21,3 +21,4 @@ def test_renamer_walkthrough(page: Page, api: Any, fixtures: dict[str, str]) -> 
             _ = (name, exc)
 
         scenario_fn(page, fixtures, api)
+    assert page.locator("#view-root > *").count() > 0

@@ -201,32 +201,32 @@ def _xml_to_dict(elem: ET.Element) -> dict[str, Any]:
 
 
 def _build_tree_node(
-    name: str, val: Any, path: str, depth: int, stats: dict[str, Any]
+    name: str, node_value: Any, path: str, depth: int, stats: dict[str, Any]
 ) -> dict[str, Any]:
     # Recursively construct uniform tree node dict with type badges and value summaries.
     stats["total_nodes"] += 1
     stats["max_depth"] = max(stats["max_depth"], depth)
 
-    if isinstance(val, dict):
+    if isinstance(node_value, dict):
         stats["types_breakdown"]["object"] = stats["types_breakdown"].get("object", 0) + 1
         children = []
-        for k, v in val.items():
-            child_path = f"{path}.{k}"
-            children.append(_build_tree_node(str(k), v, child_path, depth + 1, stats))
+        for child_key, child_value in node_value.items():
+            child_path = f"{path}.{child_key}"
+            children.append(_build_tree_node(str(child_key), child_value, child_path, depth + 1, stats))
         return {
             "name": name,
             "type": "object",
             "path": path,
             "value": f"{len(children)} keys",
             "length": len(children),
-            "preview": "{" + ", ".join(list(val.keys())[:3]) + ("..." if len(val) > 3 else "") + "}",
+            "preview": "{" + ", ".join(list(node_value.keys())[:3]) + ("..." if len(node_value) > 3 else "") + "}",
             "children": children,
         }
 
-    if isinstance(val, list):
+    if isinstance(node_value, list):
         stats["types_breakdown"]["array"] = stats["types_breakdown"].get("array", 0) + 1
         children = []
-        for idx, item in enumerate(val):
+        for idx, item in enumerate(node_value):
             child_path = f"{path}[{idx}]"
             children.append(_build_tree_node(f"[{idx}]", item, child_path, depth + 1, stats))
         return {
@@ -235,23 +235,23 @@ def _build_tree_node(
             "path": path,
             "value": f"{len(children)} items",
             "length": len(children),
-            "preview": f"Array of {len(val)} elements",
+            "preview": f"Array of {len(node_value)} elements",
             "children": children,
         }
 
     # Primitive types.
     val_type = "string"
-    if isinstance(val, bool):
+    if isinstance(node_value, bool):
         val_type = "boolean"
-    elif isinstance(val, int):
+    elif isinstance(node_value, int):
         val_type = "integer"
-    elif isinstance(val, float):
+    elif isinstance(node_value, float):
         val_type = "float"
-    elif val is None:
+    elif node_value is None:
         val_type = "null"
 
     stats["types_breakdown"][val_type] = stats["types_breakdown"].get(val_type, 0) + 1
-    str_val = "null" if val is None else str(val)
+    str_val = "null" if node_value is None else str(node_value)
 
     return {
         "name": name,

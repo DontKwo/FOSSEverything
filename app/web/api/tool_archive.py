@@ -23,6 +23,7 @@ from app.features.archive.ops import (
     verify_bundle_integrity,
 )
 from app.web.api.result import api_method, ok, require
+import tempfile
 
 
 def _strip_archive_suffix(path_str: str) -> str:
@@ -168,7 +169,6 @@ class ArchiveApiMixin:
         if len(sources) == 1:
             bundle_path = create_password_protected_bundle(str(sources[0]), out_path, password_val, archive_format=fmt)
         else:
-            import tempfile
             temp_bundle_src = tempfile.NamedTemporaryFile(suffix=f".{fmt}", delete=False)
             temp_bundle_src.close()
             try:

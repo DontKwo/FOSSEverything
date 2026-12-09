@@ -41,17 +41,17 @@ window.FOSS.components = window.FOSS.components || {};
     }, [tableEl]);
 
     function renderRows() {
-      tbody.innerHTML = "";
+      tbody.replaceChildren();
       var slice = rows.slice(0, displayedLimit);
       slice.forEach(function (r, idx) {
         var tr = window.FOSS.dom.el("tr", { "data-row-idx": String(idx) });
         columns.forEach(function (col) {
-          var val = r[col.key];
+          var cellValue = r[col.key];
           var cellContent;
           if (col.render) {
-            cellContent = col.render(val, r, idx);
+            cellContent = col.render(cellValue, r, idx);
           } else {
-            cellContent = String(val !== undefined && val !== null ? val : "");
+            cellContent = String(cellValue !== undefined && cellValue !== null ? cellValue : "");
           }
           var td = window.FOSS.dom.el("td", {}, [cellContent]);
           tr.appendChild(td);

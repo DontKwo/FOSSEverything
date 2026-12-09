@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import importlib
 import json
 import mimetypes
 import os
@@ -97,9 +98,6 @@ def resolve_workspace_id(file_path: str, force_mode: str | None = None) -> str:
 
 def preload_workspace_module_in_background(file_path: str, force_mode: str | None = None) -> None:
     """Import the tab module a routed file will need on a background thread, so its (often heavy, e.g. numpy/pymupdf) import cost overlaps with window construction instead of running serially after the window is already shown."""
-    import importlib
-    import threading
-
     module_name = WORKSPACE_MODULE.get(resolve_workspace_id(file_path, force_mode))
     if module_name is None:
         return
@@ -234,7 +232,7 @@ def _progid_for_extension(ext: str) -> str:
 
 def _register_windows(exe_path: str | None = None) -> tuple[bool, str]:
     try:
-        import winreg  # noqa: 22
+        import winreg  # noqa: 13, 22
     except ImportError:
         return False, "winreg module not available."
 
@@ -264,7 +262,7 @@ def _register_windows(exe_path: str | None = None) -> tuple[bool, str]:
 
 def _unregister_windows() -> tuple[bool, str]:
     try:
-        import winreg  # noqa: 22
+        import winreg  # noqa: 13, 22
     except ImportError:
         return False, "winreg module not available."
 
@@ -353,7 +351,7 @@ def is_default_for_extension(ext: str) -> bool:
 
 def _is_default_windows(ext: str) -> bool:
     try:
-        import winreg  # noqa: 22
+        import winreg  # noqa: 13, 22
     except ImportError:
         return False
     try:
@@ -381,7 +379,7 @@ def _is_default_linux(ext: str) -> bool:
 def _register_app_capabilities_windows() -> tuple[bool, str]:
     """Register FOSSEverything as a candidate app for its supported file types (HKCU only, no elevation)."""
     try:
-        import winreg  # noqa: 22
+        import winreg  # noqa: 13, 22
     except ImportError:
         return False, "winreg module not available."
 

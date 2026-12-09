@@ -40,7 +40,7 @@ window.FOSS = window.FOSS || {};
 
   function fillLanguages(select, catalog) {
     var keep = select.value;
-    select.innerHTML = "";
+    select.replaceChildren();
     languageOptions(catalog, keep).forEach(function (opt) {
       select.appendChild(opt);
     });
@@ -55,7 +55,7 @@ window.FOSS = window.FOSS || {};
 
   function copyToClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () {});
+      navigator.clipboard.writeText(text).catch(function () { return undefined; });
     }
     var ta = document.createElement("textarea");
     ta.value = text;
@@ -65,13 +65,16 @@ window.FOSS = window.FOSS || {};
     ta.select();
     try {
       document.execCommand("copy");
-    } catch (e) {}
+    } catch (e) {
+      ta.remove();
+      return;
+    }
     document.body.removeChild(ta);
   }
 
   // TAB 1: Document OCR
   function renderDocumentOcr(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     var currentFile = "";
     var currentPage = 0;
     var totalPages = 1;
@@ -109,7 +112,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "ocr-result-card",
         title: titleText || "OCR Completed",
@@ -636,7 +639,7 @@ window.FOSS = window.FOSS || {};
 
   // TAB 2: Batch OCR
   function renderBatchOcr(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     var queue = [];
 
     var errorBanner = window.FOSS.dom.el("div", {
@@ -843,7 +846,7 @@ window.FOSS = window.FOSS || {};
     var tableHost = window.FOSS.dom.el("div", { className: "grow ocr-batch-host", "data-testid": "ocr-batch-list" });
 
     function renderQueueTable() {
-      tableHost.innerHTML = "";
+      tableHost.replaceChildren();
       if (queue.length === 0) {
         tableHost.appendChild(window.FOSS.dom.el("div", { className: "empty" }, [
           window.FOSS.icons.el("file-text", 32),
@@ -916,9 +919,9 @@ window.FOSS = window.FOSS || {};
 
       window.FOSS.api("ocr_batch", params).then(function (res) {
         runBatchBtn.disabled = false;
-        runBatchBtn.innerHTML = window.FOSS.icons.svg("play", 16) + " <span>Run Batch OCR</span>";
+        runBatchBtn.replaceChildren(window.FOSS.icons.el("play", 16), document.createTextNode(" "), window.FOSS.dom.el("span", { text: "Run Batch OCR" }));
         if (res && res.results) {
-          resultHost.innerHTML = "";
+          resultHost.replaceChildren();
           var card = window.FOSS.components.resultCard({
             testid: "ocr-batch-result-card",
             title: "Batch OCR Completed",
@@ -929,7 +932,7 @@ window.FOSS = window.FOSS || {};
         }
       }).catch(function (err) {
         runBatchBtn.disabled = false;
-        runBatchBtn.innerHTML = window.FOSS.icons.svg("play", 16) + " <span>Run Batch OCR</span>";
+        runBatchBtn.replaceChildren(window.FOSS.icons.el("play", 16), document.createTextNode(" "), window.FOSS.dom.el("span", { text: "Run Batch OCR" }));
         showError(String(err));
       });
     }

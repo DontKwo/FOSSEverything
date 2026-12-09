@@ -14,9 +14,7 @@ window.__audit = function () {
         path.unshift("#" + curr.id);
         break;
       }
-      var cls = curr.className && typeof curr.className === "string"
-        ? "." + curr.className.trim().split(/\s+/).slice(0, 2).join(".")
-        : "";
+      var cls = curr.className && typeof curr.className === "string" ? "." + curr.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
       var parent = curr.parentElement;
       if (parent) {
         var index = Array.prototype.indexOf.call(parent.children, curr) + 1;
@@ -323,7 +321,10 @@ window.__audit = function () {
       v = v / 255.0;
       return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
     });
-    return a[0] * 0.2126 + a[1] * 0.7152 + a[2] * 0.0722;
+    var redTerm = a[0] * 0.2126;
+    var greenTerm = a[1] * 0.7152;
+    var blueTerm = a[2] * 0.0722;
+    return redTerm + greenTerm + blueTerm;
   }
 
   function getContrast(fg, bg) {

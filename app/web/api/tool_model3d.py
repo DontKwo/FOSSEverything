@@ -4,13 +4,25 @@ from typing import Any
 import numpy as np
 
 from app.web.api.result import api_method, ok, require
+from app.features.model3d.ops import (
+    CAD_INSTALL_HINT,
+    Model3D,
+    cut_multi,
+    export,
+    info,
+    load,
+    measure_distance,
+    repair,
+    scale,
+    tessellated_preview,
+)
+from app.features.model3d import brep_backend
 
 
 class Model3dApiMixin:
     @api_method
     def model3d_info(self, params: dict[str, Any]) -> dict[str, Any]:
         # Return geometry bounding box, volume, vertex count, and watertight status.
-        from app.features.model3d.ops import CAD_INSTALL_HINT, Model3D, info, load
 
         require(params, "file_path")
         file_path = str(params["file_path"])
@@ -21,7 +33,6 @@ class Model3dApiMixin:
     @api_method
     def model3d_load(self, params: dict[str, Any]) -> dict[str, Any]:
         # Load 3D model and return serialized mesh coordinates.
-        from app.features.model3d.ops import info, load, tessellated_preview
 
         require(params, "file_path")
         file_path = str(params["file_path"])
@@ -49,7 +60,6 @@ class Model3dApiMixin:
     @api_method
     def model3d_cut(self, params: dict[str, Any]) -> dict[str, Any]:
         # Slice 3D model across one or more geometric cutting planes.
-        from app.features.model3d.ops import cut_multi, export, info, load
 
         require(params, "file_path", "planes", "output_dir")
         file_path = str(params["file_path"])
@@ -80,7 +90,6 @@ class Model3dApiMixin:
     @api_method
     def model3d_repair(self, params: dict[str, Any]) -> dict[str, Any]:
         # Repair non-manifold edges, invert normals, and fix holes in mesh.
-        from app.features.model3d.ops import export, info, load, repair
 
         require(params, "file_path", "output_path")
         file_path = str(params["file_path"])
@@ -99,7 +108,6 @@ class Model3dApiMixin:
     @api_method
     def model3d_scale(self, params: dict[str, Any]) -> dict[str, Any]:
         # Rescale model dimensions by uniform or axis-specific factors.
-        from app.features.model3d.ops import export, info, load, scale
 
         require(params, "file_path", "output_path")
         file_path = str(params["file_path"])
@@ -127,7 +135,6 @@ class Model3dApiMixin:
     @api_method
     def model3d_measure(self, params: dict[str, Any]) -> dict[str, Any]:
         # Calculate Euclidean distance between two selected 3D coordinates.
-        from app.features.model3d.ops import measure_distance
 
         require(params, "p1", "p2")
         point_1 = tuple(float(coord_val) for coord_val in params["p1"])
@@ -138,7 +145,6 @@ class Model3dApiMixin:
     @api_method
     def model3d_export(self, params: dict[str, Any]) -> dict[str, Any]:
         # Convert and export 3D model to STL, OBJ, or PLY format.
-        from app.features.model3d.ops import export, load
 
         require(params, "file_path", "output_path")
         file_path = str(params["file_path"])
@@ -151,7 +157,6 @@ class Model3dApiMixin:
     @api_method
     def model3d_center_origin(self, params: dict[str, Any]) -> dict[str, Any]:
         # Re-center geometry at origin (0, 0, 0) and export centered mesh.
-        from app.features.model3d.ops import export, info, load
 
         require(params, "file_path", "output_path")
         file_path = str(params["file_path"])
@@ -161,7 +166,6 @@ class Model3dApiMixin:
             center = (model_data.mesh.bounds[0] + model_data.mesh.bounds[1]) / 2.0
             model_data.mesh.apply_translation(-center)
         elif model_data.backend == "brep" and model_data.shape is not None:
-            from app.features.model3d import brep_backend
             model_data.shape = brep_backend.brep_center(model_data.shape)
         export(model_data, output_path)
         new_stats = info(model_data)

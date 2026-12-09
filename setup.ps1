@@ -1,6 +1,5 @@
-# FOSSEverything — one-command dev install and launch (Windows, PowerShell).
-# Installs uv if missing (uv then provisions the right Python itself), syncs
-# dependencies, and runs the app. No pre-existing Python install required.
+# FOSSEverything one-command dev install and launch (Windows, PowerShell).
+# Installs uv if missing, syncs dependencies, and runs the app.
 
 Write-Host "============================================================"
 Write-Host "   FOSSEverything dev setup"

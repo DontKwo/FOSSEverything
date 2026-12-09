@@ -25,6 +25,17 @@ from app.features.data import ops as data_ops
 from app.features.image import ops as image_ops
 from app.features.pdf import ops as pdf_ops
 from app.core.file_formats import extension_for_format, normalized_format
+from app.features.playlist.ops import (
+    PlaylistTrack,
+    export_csv_playlist,
+    export_m3u8_playlist,
+)
+from app.features.model3d import ops as model3d_ops
+from app.features.media import ops as media_ops
+from app.features.ocr import ops as ocr_ops
+from app.features.converter import office_ops
+from app.features.markdown.ops import build_styled_markdown_document
+import openpyxl
 
 
 IMAGE_EXTENSIONS = {
@@ -241,11 +252,6 @@ def convert_subtitle(input_path: str, output_path: str, target_format: str) -> s
 
 def convert_playlist(input_path: str, output_path: str, target_format: str) -> str:
     # Convert audio/video playlists between M3U8, CSV, JSON, and TXT tracklists.
-    from app.features.playlist.ops import (
-        PlaylistTrack,
-        export_csv_playlist,
-        export_m3u8_playlist,
-    )
 
     tracks: list[PlaylistTrack] = []
     ext = os.path.splitext(input_path)[1].lower()
@@ -443,8 +449,6 @@ def available_targets(path: str) -> list[str]:
     if family == "Calendar":
         return ["JSON", "CSV", "TXT"]
     if family == "Model3D":
-        from app.features.model3d import ops as model3d_ops
-
         targets = ["STL", "OBJ", "PLY"]
         if model3d_ops.brep_backend_available():
             targets += ["STEP", "IGES"]
@@ -594,8 +598,6 @@ def convert_file(
 
     # Handle Video & Audio conversion
     if family in ("Video", "Audio"):
-        from app.features.media import ops as media_ops
-
         ext = f".{target_format.lower().lstrip('.')}"
         output_path = os.path.join(output_dir, f"{base}{ext}")
         media_ops.convert_media(input_path, output_path, target_format=target_format)
@@ -605,8 +607,6 @@ def convert_file(
 
     # Handle Searchable PDF target
     if target_format == "PDF (Searchable)":
-        from app.features.ocr import ops as ocr_ops
-
         stem_str = base if output_stem else f"{base}_searchable"
         output_path = os.path.join(output_dir, f"{stem_str}.pdf")
         ocr_ops.create_searchable_pdf(input_path, output_path, dpi=dpi)
@@ -616,9 +616,6 @@ def convert_file(
 
     # Handle Office file conversions
     if family == "Office":
-        from app.features.converter import office_ops
-        from app.features.markdown.ops import build_styled_markdown_document
-
         norm_t = normalized_format(target_format)
         ext = os.path.splitext(input_path)[1].lower()
 
@@ -759,8 +756,6 @@ def convert_file(
     # Handle TXT / MD targets for Images/PDFs via OCR
     norm_t = normalized_format(target_format)
     if norm_t in ("TXT", "TEXT", "MD", "MARKDOWN"):
-        from app.features.ocr import ops as ocr_ops
-
         is_md = norm_t in ("MD", "MARKDOWN")
         ext = ".md" if is_md else ".txt"
         output_path = os.path.join(output_dir, f"{base}{ext}")
@@ -772,8 +767,6 @@ def convert_file(
 
     target = norm_t
     if family == "Model3D":
-        from app.features.model3d import ops as model3d_ops
-
         model = model3d_ops.load(input_path)
         output_path = os.path.join(output_dir, f"{base}{extension_for_format(target)}")
         model3d_ops.export(model, output_path, fmt=target)
@@ -871,9 +864,6 @@ def batch_convert_files(
 
 def convert_office_doc(input_path: str, output_path: str, target_format: str) -> str:
     # Convert Microsoft Office formats to PDF or structured data.
-    import os
-    import subprocess
-    import shutil
 
     ext = os.path.splitext(input_path)[1].lower()
     tgt = target_format.lower().strip(".")
@@ -923,20 +913,15 @@ def convert_office_doc(input_path: str, output_path: str, target_format: str) ->
 
     if ext == ".docx" and tgt == "pdf":
         try:
-            import docx2pdf  # noqa: 22
+            import docx2pdf  # noqa: 13, 22
 
             docx2pdf.convert(input_path, output_path)
             return output_path
         except Exception:
-            from app.features.converter import office_ops  # noqa: 22
-
             return office_ops.office_to_pdf(input_path, output_path)
 
     if ext == ".xlsx" and tgt == "csv":
         try:
-            import openpyxl  # noqa: 22
-            import csv  # noqa: 22
-
             wb = openpyxl.load_workbook(input_path, data_only=True)
             sheet = wb.active
             with open(output_path, "w", newline="", encoding="utf-8") as f:
@@ -945,13 +930,9 @@ def convert_office_doc(input_path: str, output_path: str, target_format: str) ->
                     writer.writerow(row)
             return output_path
         except Exception:
-            from app.features.converter import office_ops  # noqa: 22
-
             return office_ops.spreadsheet_to_csv(input_path, output_path)
 
     if ext in (".xlsx", ".pptx", ".docx") and tgt == "pdf":
-        from app.features.converter import office_ops
-
         return office_ops.office_to_pdf(input_path, output_path)
 
     raise ValueError(f"Unsupported office conversion from {ext} to {tgt}")

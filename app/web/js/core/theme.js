@@ -98,6 +98,10 @@ window.FOSS = window.FOSS || {};
     }
   }
 
+  function tokenColor(name) {
+    return window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
   window.FOSS.theme = {
     init: init,
     setTheme: setTheme,
@@ -105,14 +109,25 @@ window.FOSS = window.FOSS || {};
     applyScale: applyScale,
     stepScale: stepScale,
     applyCustomColors: applyCustomColors,
+    tokenColor: tokenColor,
     MIN_SCALE: MIN_UI_SCALE,
     MAX_SCALE: MAX_UI_SCALE,
-    STEP_SCALE: STEP_UI_SCALE
+    STEP_SCALE: STEP_UI_SCALE,
+    FALLBACK_CARD: { start: "#1e293b", end: "#0f172a", text: "#94a3b8" },
+    COLORS: { white: "#ffffff", black: "#000000", selection: "#3b82f6" },
+    MARKDOWN_PREVIEW: {
+      dark: { bg: "#13171a", fg: "#f0f2f5", border: "#363d44", codeBg: "#1c2127", link: "#bf5700" },
+      light: { bg: "#ffffff", fg: "#1f2328", border: "#d0d7de", codeBg: "#f6f8fa", link: "#0969da" },
+      muted: "#888",
+      alert: { note: "#0969da", tip: "#1a7f37", important: "#8250df", warning: "#9a6700", caution: "#cf222e" }
+    }
   };
 
   // Immediate theme application to prevent unstyled flash
   try {
     var immediateTheme = window.FOSS.store.get("theme", "dark");
     document.documentElement.setAttribute("data-theme", immediateTheme);
-  } catch (e) {}
+  } catch (e) {
+    document.documentElement.setAttribute("data-theme", "dark");
+  }
 })();

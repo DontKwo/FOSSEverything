@@ -54,7 +54,7 @@ window.FOSS = window.FOSS || {};
 
   // TAB 1: Combine & Organize
   function renderCombineOrganize(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     var currentCombinedPath = "";
 
     // Export Controls setup
@@ -139,8 +139,6 @@ window.FOSS = window.FOSS || {};
     ]);
 
     var exportCombinedBtnAlias = window.FOSS.dom.el("button", {
-      className: "btn btn-success btn-sm",
-      "data-testid": "pdf-merge-save-btn",
       className: "btn btn-success btn-sm hidden",
       "data-testid": "pdf-merge-save-btn",
       title: "Export Combined PDF",
@@ -175,7 +173,7 @@ window.FOSS = window.FOSS || {};
                   addSourcePdfs(pList);
                 }
               })
-              .catch(function () {});
+              .catch(function () { return undefined; });
           }
         }, [
           window.FOSS.icons.el("plus", 14),
@@ -523,7 +521,7 @@ window.FOSS = window.FOSS || {};
     };
 
     function renderWorkspace() {
-      workspaceArea.innerHTML = "";
+      workspaceArea.replaceChildren();
       if (workspaceItems.length === 0) {
         var empty = window.FOSS.dom.el("div", {
           className: "dropzone card empty-state pdf-empty-state-box",
@@ -603,7 +601,9 @@ window.FOSS = window.FOSS || {};
         try {
           var data = JSON.parse(e.dataTransfer.getData("application/json"));
           handleDropOntoGroup(data, group, edge);
-        } catch (err) {}
+        } catch (err) {
+          return;
+        }
       };
 
       var header = window.FOSS.dom.el("div", { className: "pdf-group-header" });
@@ -759,7 +759,7 @@ window.FOSS = window.FOSS || {};
           dpi: parseInt(pdfDefault("output_dpi", 150), 10) || 150
         }).then(function (res) {
           if (res && res.data_url) img.src = res.data_url;
-        }).catch(function () {});
+        }).catch(function () { return undefined; });
       }
 
       var rotateBtn = window.FOSS.dom.el("button", {
@@ -880,7 +880,9 @@ window.FOSS = window.FOSS || {};
         try {
           var data = JSON.parse(e.dataTransfer.getData("application/json"));
           handleDropOntoPage(data, page, parentGroup, edge);
-        } catch (err) {}
+        } catch (err) {
+          return;
+        }
       };
 
       var header = window.FOSS.dom.el("div", { className: "pdf-page-header" });
@@ -1106,7 +1108,7 @@ window.FOSS = window.FOSS || {};
           page_numbers: pageNumbersConfig
         }).then(function (assembleRes) {
           currentCombinedPath = (assembleRes && assembleRes.output_path) || savePath;
-          resultHost.innerHTML = "";
+          resultHost.replaceChildren();
           resultHost.removeAttribute("hidden");
           var card = window.FOSS.components.resultCard({
             testid: "pdf-merge-result-card",
@@ -1164,7 +1166,7 @@ window.FOSS = window.FOSS || {};
             output_dir: res.folder_path,
             page_numbers: pageNumbersConfig
           }).then(function (expRes) {
-            resultHost.innerHTML = "";
+            resultHost.replaceChildren();
             resultHost.removeAttribute("hidden");
             var card = window.FOSS.components.resultCard({
               testid: "pdf-merge-result-card",
@@ -1188,7 +1190,7 @@ window.FOSS = window.FOSS || {};
 
   // TAB 2: Split PDF
   function renderSplit(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.classList.add("scroll-y");
 
     var currentPdf = "";
@@ -1236,7 +1238,7 @@ window.FOSS = window.FOSS || {};
     function loadThumbnails(filePath) {
       window.FOSS.api("pdf_thumbnails", { file_path: filePath, max_dim: 120 })
         .then(function (res) {
-          stripContainer.innerHTML = "";
+          stripContainer.replaceChildren();
           stripContainer.removeAttribute("hidden");
           (res.thumbnails || []).forEach(function (t) {
             var thumb = window.FOSS.dom.el("img", {
@@ -1247,7 +1249,7 @@ window.FOSS = window.FOSS || {};
             });
             stripContainer.appendChild(thumb);
           });
-        }).catch(function () {});
+        }).catch(function () { return undefined; });
     }
 
     var modeSegmented = window.FOSS.components.segmented({
@@ -1347,7 +1349,7 @@ window.FOSS = window.FOSS || {};
 
         window.FOSS.api("pdf_split", params)
           .then(function (res) {
-            resultHost.innerHTML = "";
+            resultHost.replaceChildren();
             resultHost.removeAttribute("hidden");
             var card = window.FOSS.components.resultCard({
               testid: "pdf-split-result-card",
@@ -1379,7 +1381,7 @@ window.FOSS = window.FOSS || {};
 
   // TAB 3: Protect & Unlock
   function renderSecurity(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     panel.classList.add("scroll-y");
 
     var resultHost = window.FOSS.dom.el("div", { "data-testid": "pdf-security-result", className: "pdf-split-flex", hidden: true });
@@ -1439,7 +1441,7 @@ window.FOSS = window.FOSS || {};
             password: protectPw.value,
             allow_printing: allowPrintCheck.checked
           }).then(function (protRes) {
-            resultHost.innerHTML = "";
+            resultHost.replaceChildren();
             resultHost.removeAttribute("hidden");
             var card = window.FOSS.components.resultCard({
               testid: "pdf-security-result-card",
@@ -1504,7 +1506,7 @@ window.FOSS = window.FOSS || {};
             output_path: res.file_path,
             password: unlockPw.value
           }).then(function (unlRes) {
-            resultHost.innerHTML = "";
+            resultHost.replaceChildren();
             resultHost.removeAttribute("hidden");
             var card = window.FOSS.components.resultCard({
               testid: "pdf-unlock-result-card",

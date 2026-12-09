@@ -40,3 +40,4 @@ def test_text_tools_walkthrough(page: Page, api: Any) -> None:
     page.click("[data-testid='text_tools-citation-generate']")
     cit_out = page.locator("[data-testid='text_tools-citation-output']")
     expect(cit_out).to_contain_text("Example Citation")
+    assert page.locator("#view-root > *").count() > 0

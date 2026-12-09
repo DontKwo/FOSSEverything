@@ -10,56 +10,60 @@ window.FOSS = window.FOSS || {};
     var theme = document.documentElement.getAttribute("data-theme") || "dark";
     var lightThemes = ["light", "sepia", "solarized", "burnt_orange"];
     var isDark = lightThemes.indexOf(theme) === -1;
+    var previewTheme = window.FOSS.theme.MARKDOWN_PREVIEW;
+    var palette = isDark ? previewTheme.dark : previewTheme.light;
+    var muted = previewTheme.muted;
+    var alertColors = previewTheme.alert;
     var cs = window.getComputedStyle(document.documentElement);
-    var bg = cs.getPropertyValue("--bg-base").trim() || (isDark ? "#13171a" : "#ffffff");
-    var fg = cs.getPropertyValue("--text").trim() || (isDark ? "#f0f2f5" : "#1f2328");
-    var border = cs.getPropertyValue("--border").trim() || (isDark ? "#363d44" : "#d0d7de");
-    var codeBg = cs.getPropertyValue("--bg-raised").trim() || (isDark ? "#1c2127" : "#f6f8fa");
-    var linkColor = cs.getPropertyValue("--accent").trim() || (isDark ? "#bf5700" : "#0969da");
+    var bg = cs.getPropertyValue("--bg-base").trim() || palette.bg;
+    var fg = cs.getPropertyValue("--text").trim() || palette.fg;
+    var border = cs.getPropertyValue("--border").trim() || palette.border;
+    var codeBg = cs.getPropertyValue("--bg-raised").trim() || palette.codeBg;
+    var linkColor = cs.getPropertyValue("--accent").trim() || palette.link;
 
     return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
       "<style>" +
       "body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; " +
-      "font-size: 15px; line-height: 1.6; color: " + fg + "; background: " + bg + "; padding: 20px; margin: 0; word-break: break-word; } " +
+      "font-size: 0.9375rem; line-height: 1.6; color: " + fg + "; background: " + bg + "; padding: 1.25rem; margin: 0; word-break: break-word; } " +
       "a { color: " + linkColor + "; text-decoration: none; } " +
       "a:hover { text-decoration: underline; } " +
-      "h1, h2, h3, h4 { margin-top: 20px; margin-bottom: 12px; font-weight: 600; } " +
-      "h1 { font-size: 1.8em; padding-bottom: 0.3em; border-bottom: 1px solid " + border + "; } " +
-      "h2 { font-size: 1.4em; padding-bottom: 0.3em; border-bottom: 1px solid " + border + "; } " +
-      "ul { list-style-type: disc; padding-left: 2em; margin-bottom: 16px; } " +
+      "h1, h2, h3, h4 { margin-top: 1.25rem; margin-bottom: 0.75rem; font-weight: 600; } " +
+      "h1 { font-size: 1.8em; padding-bottom: 0.3em; border-bottom: 0.0625rem solid " + border + "; } " +
+      "h2 { font-size: 1.4em; padding-bottom: 0.3em; border-bottom: 0.0625rem solid " + border + "; } " +
+      "ul { list-style-type: disc; padding-left: 2em; margin-bottom: 1rem; } " +
       "ul ul { list-style-type: circle; } " +
       "ul ul ul { list-style-type: square; } " +
-      "ol { list-style-type: decimal; padding-left: 2em; margin-bottom: 16px; } " +
+      "ol { list-style-type: decimal; padding-left: 2em; margin-bottom: 1rem; } " +
       "ol ol { list-style-type: lower-alpha; } " +
       "ol ol ol { list-style-type: lower-roman; } " +
       "li + li { margin-top: 0.25em; } " +
       ".task-list-item { list-style-type: none; margin-left: -1.25em; } " +
       ".task-list-item input { margin-right: 0.5em; vertical-align: middle; } " +
-      "code { background: " + codeBg + "; padding: 2px 6px; border-radius: 4px; font-size: 85%; font-family: monospace; } " +
-      "pre { background: " + codeBg + "; padding: 14px; border-radius: 6px; overflow-x: auto; font-size: 85%; margin-bottom: 16px; } " +
+      "code { background: " + codeBg + "; padding: 0.125rem 0.375rem; border-radius: 0.25rem; font-size: 85%; font-family: monospace; } " +
+      "pre { background: " + codeBg + "; padding: 0.875rem; border-radius: 0.375rem; overflow-x: auto; font-size: 85%; margin-bottom: 1rem; } " +
       "pre code { padding: 0; background: transparent; } " +
-      ".code-header { background: " + codeBg + "; border: 1px solid " + border + "; border-bottom: none; padding: 4px 10px; font-size: 12px; font-family: monospace; color: #888; border-top-left-radius: 6px; border-top-right-radius: 6px; } " +
-      ".code-header + pre { border-top-left-radius: 0; border-top-right-radius: 0; border: 1px solid " + border + "; } " +
-      "blockquote { border-left: 4px solid " + border + "; margin: 0 0 16px 0; padding-left: 14px; color: #888; } " +
-      ".markdown-alert { padding: 8px 14px; margin-bottom: 16px; border-left: 4px solid #0969da; background: " + codeBg + "; border-radius: 0 6px 6px 0; } " +
-      ".markdown-alert-note { border-left-color: #0969da; } " +
-      ".markdown-alert-tip { border-left-color: #1a7f37; } " +
-      ".markdown-alert-important { border-left-color: #8250df; } " +
-      ".markdown-alert-warning { border-left-color: #9a6700; } " +
-      ".markdown-alert-caution { border-left-color: #cf222e; } " +
-      ".markdown-alert-title { font-weight: 600; margin: 0 0 4px 0; } " +
-      "table { border-collapse: collapse; width: 100%; margin: 16px 0; } " +
-      "th, td { border: 1px solid " + border + "; padding: 8px 12px; text-align: left; } " +
+      ".code-header { background: " + codeBg + "; border: 0.0625rem solid " + border + "; border-bottom: none; padding: 0.25rem 0.625rem; font-size: 0.75rem; font-family: monospace; color: " + muted + "; border-top-left-radius: 0.375rem; border-top-right-radius: 0.375rem; } " +
+      ".code-header + pre { border-top-left-radius: 0; border-top-right-radius: 0; border: 0.0625rem solid " + border + "; } " +
+      "blockquote { border-left: 0.25rem solid " + border + "; margin: 0 0 1rem 0; padding-left: 0.875rem; color: " + muted + "; } " +
+      ".markdown-alert { padding: 0.5rem 0.875rem; margin-bottom: 1rem; border-left: 0.25rem solid " + alertColors.note + "; background: " + codeBg + "; border-radius: 0 0.375rem 0.375rem 0; } " +
+      ".markdown-alert-note { border-left-color: " + alertColors.note + "; } " +
+      ".markdown-alert-tip { border-left-color: " + alertColors.tip + "; } " +
+      ".markdown-alert-important { border-left-color: " + alertColors.important + "; } " +
+      ".markdown-alert-warning { border-left-color: " + alertColors.warning + "; } " +
+      ".markdown-alert-caution { border-left-color: " + alertColors.caution + "; } " +
+      ".markdown-alert-title { font-weight: 600; margin: 0 0 0.25rem 0; } " +
+      "table { border-collapse: collapse; width: 100%; margin: 1rem 0; } " +
+      "th, td { border: 0.0625rem solid " + border + "; padding: 0.5rem 0.75rem; text-align: left; } " +
       "img { max-width: 100%; height: auto; } " +
-      ".footnotes { font-size: 12px; border-top: 1px solid " + border + "; padding-top: 14px; color: #888; margin-top: 24px; } " +
-      ".katex-display-math { text-align: center; margin: 16px 0; font-family: 'KaTeX_Math', 'Cambria Math', 'Times New Roman', serif; font-size: 1.15em; } " +
+      ".footnotes { font-size: 0.75rem; border-top: 0.0625rem solid " + border + "; padding-top: 0.875rem; color: " + muted + "; margin-top: 1.5rem; } " +
+      ".katex-display-math { text-align: center; margin: 1rem 0; font-family: 'KaTeX_Math', 'Cambria Math', 'Times New Roman', serif; font-size: 1.15em; } " +
       ".katex-inline-math { font-family: 'KaTeX_Math', 'Cambria Math', 'Times New Roman', serif; font-size: 1.05em; } " +
-      ".empty-preview-note { color: #888; font-style: italic; } " +
+      ".empty-preview-note { color: " + muted + "; font-style: italic; } " +
       "</style></head><body>" + (bodyHtml || "<p class=\"empty-preview-note\">Preview is empty</p>") + "</body></html>";
   }
 
   function renderMain(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
 
     var activeFlavor = mdDefault("flavor", "gfm");
 
@@ -312,7 +316,7 @@ window.FOSS = window.FOSS || {};
     }, [window.FOSS.icons.el("download", 16), window.FOSS.dom.el("span", { text: "Export PDF" })]);
 
     function renderExportSuccess(filePath) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       resultHost.classList.remove("hidden");
       var card = window.FOSS.components.resultCard({
         testid: "markdown-result",
@@ -386,13 +390,13 @@ window.FOSS = window.FOSS || {};
       var ta = editor.textarea;
       var selStart = ta.selectionStart;
       var selEnd = ta.selectionEnd;
-      var val = ta.value;
+      var docText = ta.value;
 
-      var lineStart = val.lastIndexOf("\n", selStart - 1) + 1;
-      var lineEnd = val.indexOf("\n", selEnd);
-      if (lineEnd === -1) lineEnd = val.length;
+      var lineStart = docText.lastIndexOf("\n", selStart - 1) + 1;
+      var lineEnd = docText.indexOf("\n", selEnd);
+      if (lineEnd === -1) lineEnd = docText.length;
 
-      var targetLines = val.substring(lineStart, lineEnd).split("\n");
+      var targetLines = docText.substring(lineStart, lineEnd).split("\n");
       var modified;
       if (spaces > 0) {
         var pad = "  ";
@@ -404,7 +408,7 @@ window.FOSS = window.FOSS || {};
           return l;
         }).join("\n");
       }
-      ta.value = val.substring(0, lineStart) + modified + val.substring(lineEnd);
+      ta.value = docText.substring(0, lineStart) + modified + docText.substring(lineEnd);
       ta.selectionStart = lineStart;
       ta.selectionEnd = lineStart + modified.length;
       updateStats();
@@ -419,9 +423,9 @@ window.FOSS = window.FOSS || {};
       } else if (e.key === "Enter") {
         var ta = editor.textarea;
         var pos = ta.selectionStart;
-        var val = ta.value;
-        var lineStart = val.lastIndexOf("\n", pos - 1) + 1;
-        var currentLine = val.substring(lineStart, pos);
+        var lineSource = ta.value;
+        var lineStart = lineSource.lastIndexOf("\n", pos - 1) + 1;
+        var currentLine = lineSource.substring(lineStart, pos);
 
         var listMatch = currentLine.match(/^(\s*)([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?(.*)$/);
         if (listMatch) {
@@ -434,7 +438,7 @@ window.FOSS = window.FOSS || {};
           if (!content.trim()) {
             // Exit list item if empty
             var cleared = indent.length >= 2 ? indent.substring(2) : "";
-            ta.value = val.substring(0, lineStart) + cleared + val.substring(pos);
+            ta.value = lineSource.substring(0, lineStart) + cleared + lineSource.substring(pos);
             ta.selectionStart = ta.selectionEnd = lineStart + cleared.length;
           } else {
             var nextMarker;
@@ -446,7 +450,7 @@ window.FOSS = window.FOSS || {};
             }
             var nextTask = task ? "[ ] " : "";
             var insertStr = "\n" + indent + nextMarker + " " + nextTask;
-            ta.value = val.substring(0, pos) + insertStr + val.substring(pos);
+            ta.value = lineSource.substring(0, pos) + insertStr + lineSource.substring(pos);
             ta.selectionStart = ta.selectionEnd = pos + insertStr.length;
           }
           updateStats();

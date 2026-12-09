@@ -28,6 +28,7 @@ from app.features.qr.ops import (
     save_qr_code,
     save_qr_svg,
 )
+from app.core.theme import COLOR_BLACK, COLOR_WHITE
 from app.web.api.result import api_method, ok, require
 
 
@@ -119,8 +120,8 @@ class QrApiMixin:
             payload = calc_build_payload(str(params["schema"]).lower(), dict(params.get("fields") or {}))
         box_size = int(params.get("box_size", 10))
         border = int(params.get("border", 4))
-        fill_color = str(params.get("fill_color", "#000000"))
-        back_color = str(params.get("back_color", "#ffffff"))
+        fill_color = str(params.get("fill_color", COLOR_BLACK))
+        back_color = str(params.get("back_color", COLOR_WHITE))
         err_corr = str(params.get("error_correction", "M"))
         logo_path = params.get("logo_path")
 
@@ -181,8 +182,8 @@ class QrApiMixin:
             "error_correction": str(params.get("error_correction", "M")),
             "box_size": int(params.get("box_size", 10)),
             "border": int(params.get("border", 4)),
-            "fill_color": str(params.get("fill_color", "#000000")),
-            "back_color": str(params.get("back_color", "#ffffff")),
+            "fill_color": str(params.get("fill_color", COLOR_BLACK)),
+            "back_color": str(params.get("back_color", COLOR_WHITE)),
         }
         svg_content = generate_qr_svg(payload, **style)
         out_path = params.get("output_path")

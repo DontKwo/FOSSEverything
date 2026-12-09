@@ -165,7 +165,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function rebuild() {
-      container.innerHTML = "";
+      container.replaceChildren();
       var order = getToolbarOrder(toolbarId, defaultKeys);
       var itemMap = {};
       items.forEach(function (it) { itemMap[it.id] = it; });
@@ -204,7 +204,7 @@ window.FOSS = window.FOSS || {};
     var listEl = window.FOSS.dom.el("div", { className: "stack-sm" });
 
     function renderList() {
-      listEl.innerHTML = "";
+      listEl.replaceChildren();
       currentOrder.forEach(function (k, idx) {
         var it = items.find(function (i) { return i.id === k; });
         var label = (it && it.label) || k;
@@ -215,9 +215,9 @@ window.FOSS = window.FOSS || {};
           text: "\u25b2",
           onClick: function () {
             if (idx > 0) {
-              var tmp = currentOrder[idx - 1];
+              var swapped = currentOrder[idx - 1];
               currentOrder[idx - 1] = currentOrder[idx];
-              currentOrder[idx] = tmp;
+              currentOrder[idx] = swapped;
               renderList();
             }
           }
@@ -229,9 +229,9 @@ window.FOSS = window.FOSS || {};
           text: "\u25bc",
           onClick: function () {
             if (idx < currentOrder.length - 1) {
-              var tmp = currentOrder[idx + 1];
+              var swapped = currentOrder[idx + 1];
               currentOrder[idx + 1] = currentOrder[idx];
-              currentOrder[idx] = tmp;
+              currentOrder[idx] = swapped;
               renderList();
             }
           }

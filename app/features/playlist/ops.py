@@ -17,6 +17,7 @@ from dataclasses import dataclass, asdict
 from typing import TYPE_CHECKING, Any
 
 from app.system.settings import get_setting
+import shutil
 
 if TYPE_CHECKING:
     from spotipy.oauth2 import SpotifyPKCE
@@ -565,7 +566,6 @@ def fetch_youtube_playlist(url: str, progress_cb: Callable[[int, int, str], None
     yt-dlp must be installed (pip install yt-dlp). No authentication required
     for public playlists.
     """
-    import shutil
     ytdlp = shutil.which("yt-dlp") or shutil.which("yt_dlp")
     if not ytdlp:
         # Try as a Python module

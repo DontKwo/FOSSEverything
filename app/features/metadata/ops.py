@@ -16,6 +16,14 @@ from PIL import ExifTags, Image
 from app.core.file_formats import format_from_path
 from app.features.image import ops as image_ops
 from app.features.metadata import ooxml_clean
+from app.features.media import ops as media_ops
+from mutagen.easyid3 import EasyID3
+from mutagen.mp3 import MP3
+from mutagen.mp4 import MP4
+import subprocess
+import pathlib
+import zipfile
+import xml.etree.ElementTree as ET
 
 
 IMAGE_EXTENSIONS = {".bmp", ".gif", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
@@ -105,8 +113,6 @@ def inspect_metadata(path: str) -> dict[str, str]:
             meta["Status"] = "No standard metadata found in this Office file."
         return meta
     if kind in ("Audio", "Video"):
-        from app.features.media import ops as media_ops
-
         info = media_ops.get_media_info(path)
         meta = {
             "Kind": kind,
@@ -214,9 +220,6 @@ def save_edited_metadata(
         shutil.copy2(input_path, temp_path)
         try:
             if ext == ".mp3":
-                from mutagen.easyid3 import EasyID3
-                from mutagen.mp3 import MP3
-
                 mp3 = MP3(temp_path)
                 if mp3.tags is None:
                     mp3.add_tags()
@@ -237,8 +240,6 @@ def save_edited_metadata(
                         ez["date"] = [v]
                 ez.save()
             elif ext in (".mp4", ".m4a", ".mov"):
-                from mutagen.mp4 import MP4
-
                 mp4 = MP4(temp_path)
                 if mp4.tags is None:
                     mp4.add_tags()
@@ -279,7 +280,6 @@ def save_edited_metadata(
 
 def strip_metadata(input_path: str, output_path: str) -> str:
     """Write a clean output copy without standard metadata."""
-    import subprocess
 
     kind = file_kind(input_path)
     if kind == "PDF":
@@ -296,8 +296,6 @@ def strip_metadata(input_path: str, output_path: str) -> str:
             )
         return output_path
     if kind in ("Audio", "Video"):
-        from app.features.media import ops as media_ops
-
         ffmpeg = media_ops.get_ffmpeg_path()
         os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
         cmd = [
@@ -563,7 +561,6 @@ def batch_metadata_cleanup(
     so a caller (e.g. a worker thread) can report progress to the UI.
     Returns: {"processed": int, "errors": int, "skipped": int, "files": [list of cleaned paths]}.
     """
-    import pathlib
 
     os.makedirs(output_dir, exist_ok=True)
     results = {"processed": 0, "errors": 0, "skipped": 0, "files": []}
@@ -619,8 +616,6 @@ NS_CUSTOM = "http://schemas.openxmlformats.org/officeDocument/2006/custom-proper
 
 def get_office_metadata(path: str) -> dict[str, str]:
     # Extract metadata properties from Office documents (OOXML and OpenDocument).
-    import zipfile
-    import xml.etree.ElementTree as ET
 
     meta: dict[str, str] = {}
     if not os.path.exists(path):
@@ -729,7 +724,6 @@ def get_office_metadata(path: str) -> dict[str, str]:
 
 def strip_office_metadata(input_path: str, output_path: str) -> str:
     # Strip author data, comments, and revisions from Office documents.
-    import zipfile
 
     ext = os.path.splitext(input_path)[1].lower()
     if ext in ooxml_clean.OOXML_EXTENSIONS:
@@ -791,8 +785,6 @@ def save_office_metadata(
     input_path: str, output_path: str, edits: dict[str, str]
 ) -> str:
     # Update core metadata fields in OOXML and ODF archives.
-    import zipfile
-    import xml.etree.ElementTree as ET
 
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     with zipfile.ZipFile(input_path, "r") as zin:

@@ -50,43 +50,8 @@
   --shadow-2: 0 4px 6px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
   --shadow-3: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
 
-  --bg-app: #090d16;
-  --bg-sidebar: #0d1322;
-  --bg-surface: #131b2e;
-  --bg-raised: #1a2540;
-  --bg-input: #0f172a;
-  --bg-scrim: rgba(3, 6, 14, 0.66);
-  --border: rgba(255, 255, 255, 0.18);
-  --border-strong: rgba(255, 255, 255, 0.35);
-  --text: #f1f5f9;
-  --text-muted: #a3b1c6;
-  --text-dim: #64748b;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --on-accent: #ffffff;
-  --accent-text: #60a5fa;
-  --success: #15803d;
-  --on-success: #ffffff;
-  --success-text: #4ade80;
-  --warning: #f59e0b;
-  --on-warning: #111827;
-  --warning-text: #fbbf24;
-  --danger: #dc2626;
-  --on-danger: #ffffff;
-  --danger-text: #f87171;
-  --info: #0369a1;
-  --on-info: #ffffff;
-  --info-text: #38bdf8;
-  --focus: #93c5fd;
-  --accent-glow: 0 0 12px color-mix(in srgb, var(--accent) 50%, transparent);
-
-  --bg-card: var(--bg-surface);
-  --bg-surface-sunken: var(--bg-app);
-  --border-subtle: var(--border);
-  --canvas-checker-a: rgba(128, 128, 128, 0.14);
-  --canvas-checker-b: rgba(128, 128, 128, 0.04);
-  --page-paper-bg: #ffffff;
-  --page-paper-fg: #000000;
+  --border-w: 1px;
+  --radius-hair: 0.5px;
 }
 
 @media (prefers-reduced-motion: reduce) {

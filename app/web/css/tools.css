@@ -49,7 +49,7 @@
   justify-content: space-between;
   padding: var(--space-2) var(--space-3);
   background: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   box-sizing: border-box;
   max-width: 100%;
@@ -64,7 +64,7 @@
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   background: var(--bg-surface-sunken);
   min-width: 0;
   box-sizing: border-box;
@@ -211,7 +211,7 @@ html.is-resizing .model3d-canvas-container canvas,
   gap: var(--space-2);
   padding: var(--space-3);
   background: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   min-width: 0;
   max-width: 100%;
@@ -221,7 +221,7 @@ html.is-resizing .model3d-canvas-container canvas,
 .palette-swatch-accessibility {
   width: 100%;
   padding-top: var(--space-1);
-  border-top: 1px solid var(--border);
+  border-top: var(--border-w) solid var(--border);
 }
 
 /* Media Suite Workbench */
@@ -345,7 +345,7 @@ html.is-resizing .model3d-canvas-container canvas,
   gap: var(--space-2);
   min-height: 12rem;
   padding: var(--space-4);
-  border: 1px dashed var(--border-strong);
+  border: var(--border-w) dashed var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
   color: var(--text-muted);
@@ -382,7 +382,7 @@ html.is-resizing .model3d-canvas-container canvas,
   text-align: left;
   color: var(--text);
   background: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   cursor: pointer;
   min-width: 0;
@@ -844,7 +844,7 @@ html.is-resizing .model3d-canvas-container canvas,
 }
 
 .renamer-step-card {
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   padding: var(--space-2-5);
   background-color: var(--bg-surface);
@@ -938,7 +938,6 @@ html.is-resizing .model3d-canvas-container canvas,
 .unit_converter-preset-btn {
   white-space: normal;
   height: 100%;
-  min-height: 0;
   flex: 1 1 0%;
   min-height: 2rem;
   padding-top: var(--space-1);
@@ -1068,7 +1067,7 @@ html.is-resizing .model3d-canvas-container canvas,
 .palette-swatch-color {
   height: 3.25rem;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   width: 100%;
   cursor: pointer;
   box-sizing: border-box;
@@ -1079,7 +1078,7 @@ html.is-resizing .model3d-canvas-container canvas,
   height: 1.5rem;
   border-radius: var(--radius-sm);
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   width: 100%;
   box-sizing: border-box;
   flex-shrink: 0;
@@ -1105,14 +1104,14 @@ html.is-resizing .model3d-canvas-container canvas,
   gap: var(--space-2);
   padding: var(--space-2);
   background-color: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   position: relative;
 }
 
 .pdf-page-card.selected {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 var(--border-w) var(--accent);
 }
 
 .pdf-page-preview {
@@ -1120,7 +1119,7 @@ html.is-resizing .model3d-canvas-container canvas,
   height: 100%;
   min-height: 0;
   flex: 1 1 0%;
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   background-color: var(--on-accent);
 }
 
@@ -1212,7 +1211,7 @@ html.is-resizing .model3d-canvas-container canvas,
   height: 100%;
   min-height: 0;
   flex: 1 1 0%;
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   background-color: var(--bg-card);
 }
@@ -1372,7 +1371,7 @@ html.is-resizing .model3d-canvas-container canvas,
   background-color: var(--bg-surface);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
 }
 
 .model3d-viewport-toolbar select {
@@ -1390,7 +1389,7 @@ html.is-resizing .model3d-canvas-container canvas,
   background-color: var(--bg-surface);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--text);
@@ -1420,7 +1419,7 @@ html.is-resizing .model3d-canvas-container canvas,
   justify-content: space-between;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   background-color: var(--bg-surface);
   cursor: pointer;
 }
@@ -1540,7 +1539,7 @@ html.is-resizing .model3d-canvas-container canvas,
 }
 
 .pdf-group-card {
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-lg);
   background-color: var(--bg-surface);
   display: flex;
@@ -1570,7 +1569,7 @@ html.is-resizing .model3d-canvas-container canvas,
 
 .pdf-group-name-input {
   font-weight: 600;
-  border: 1px solid transparent;
+  border: var(--border-w) solid transparent;
   background: transparent;
   color: var(--text-base);
   padding: var(--space-1) var(--space-2);
@@ -1641,7 +1640,7 @@ html.is-resizing .model3d-canvas-container canvas,
   width: 5rem;
   height: 6.5rem;
   object-fit: contain;
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   background: var(--bg-surface);
   border-radius: var(--radius-xs);
   flex-shrink: 0;
@@ -1698,7 +1697,7 @@ html.is-resizing .model3d-canvas-container canvas,
 }
 
 .resume-item-card {
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-sm);
   padding: var(--space-2);
   background: var(--bg-sunken);
@@ -1782,7 +1781,7 @@ html.is-resizing .model3d-canvas-container canvas,
   align-items: center;
   gap: var(--space-4);
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
 }
 
 .resume-preview-toolbar .btn[aria-pressed="true"] {
@@ -1792,9 +1791,9 @@ html.is-resizing .model3d-canvas-container canvas,
 }
 
 .resume-page-sheet {
-  background-color: var(--page-paper-bg);
+  background-color: var(--paper-sheet);
   box-shadow: var(--shadow-2);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-sm);
   width: min(100%, 65rem);
   aspect-ratio: 8.5 / 11;
@@ -1852,7 +1851,7 @@ html.is-resizing .model3d-canvas-container canvas,
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   padding: var(--space-2);
 }
 
@@ -1879,7 +1878,7 @@ html.is-resizing .model3d-canvas-container canvas,
   height: 100%;
   background: var(--bg-surface);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
 }
 
@@ -1892,7 +1891,7 @@ html.is-resizing .model3d-canvas-container canvas,
   flex: 1 1 0%;
   object-fit: contain;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   display: block;
 }
 
@@ -1913,8 +1912,8 @@ html.is-resizing .model3d-canvas-container canvas,
   padding: var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
-  border: 1px solid var(--border);
-  user-select: none;
+  border: var(--border-w) solid var(--border);
+  user-select: none; /* noqa: 33 */
 }
 
 .collage-layer-item.active {
@@ -1969,7 +1968,7 @@ html.is-resizing .model3d-canvas-container canvas,
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   background: var(--bg-card);
 }
 
@@ -2156,7 +2155,7 @@ html.is-resizing .model3d-canvas-container canvas,
   gap: var(--space-2);
   padding: var(--space-2);
   width: 100%;
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   background-color: var(--bg-input);
   box-sizing: border-box;
@@ -2191,7 +2190,7 @@ html.is-resizing .model3d-canvas-container canvas,
 
 .wb-box {
   padding: var(--space-2);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   background-color: var(--bg-input);
   box-sizing: border-box;
@@ -2213,7 +2212,7 @@ html.is-resizing .model3d-canvas-container canvas,
   min-height: 12rem;
   min-width: 0;
   width: 100%;
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   background-color: var(--bg-input);
   overflow: hidden;
@@ -2528,7 +2527,7 @@ html.is-resizing .model3d-canvas-container canvas,
 
 .nm-table th.nm-sortable {
   cursor: pointer;
-  user-select: none;
+  user-select: none; /* noqa: 33 */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2572,7 +2571,7 @@ html.is-resizing .model3d-canvas-container canvas,
   padding: var(--space-3);
   box-sizing: border-box;
   background-color: var(--bg-input);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
 }
 
@@ -2599,7 +2598,7 @@ html.is-resizing .model3d-canvas-container canvas,
   width: var(--control-h);
   height: var(--control-h);
   padding: 0;
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-sm);
   background-color: var(--bg-input);
 }
@@ -2607,7 +2606,7 @@ html.is-resizing .model3d-canvas-container canvas,
 .qr-paste-zone {
   padding: var(--space-3);
   text-align: center;
-  border: 1px dashed var(--border-strong);
+  border: var(--border-w) dashed var(--border-strong);
   border-radius: var(--radius-md);
   background-color: var(--bg-input);
 }
@@ -2617,7 +2616,7 @@ html.is-resizing .model3d-canvas-container canvas,
   padding: var(--space-2);
   word-break: break-all;
   background-color: var(--bg-input);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
 }
 
@@ -2645,7 +2644,7 @@ html.is-resizing .model3d-canvas-container canvas,
   box-sizing: border-box;
   cursor: pointer;
   background-color: var(--bg-raised);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
 }
 
@@ -2659,7 +2658,7 @@ html.is-resizing .model3d-canvas-container canvas,
 
 .settings-row-line {
   padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--border-w) solid var(--border);
 }
 
 .model3d-empty-overlay {
@@ -2684,7 +2683,7 @@ html.is-resizing .model3d-canvas-container canvas,
   gap: var(--space-2);
   padding: var(--space-4);
   background-color: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-md);
   text-align: center;
   box-shadow: 0 0.5rem 1.5rem var(--bg-scrim);

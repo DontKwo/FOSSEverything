@@ -10,6 +10,51 @@ from app.system.settings import get_setting
 DEFAULT_ACCENT_DARK = "#5aa8ff"
 DEFAULT_ACCENT_LIGHT = "#4a8df6"
 DEFAULT_BUTTON_RADIUS = 8
+COLOR_BLACK = "#000000"
+COLOR_WHITE = "#ffffff"
+MARKDOWN_PREVIEW_DARK = {
+    "background": "#0d1322",
+    "text": "#e6edf3",
+    "border": "#30363d",
+    "code_background": "#161b22",
+    "table_alt": "#161b22",
+    "link": "#58a6ff",
+}
+MARKDOWN_PREVIEW_BURNT_DARK = {
+    "background": "#13171a",
+    "text": "#f0f2f5",
+    "border": "#363d44",
+    "code_background": "#1c2127",
+    "table_alt": "#1c2127",
+    "link": "#bf5700",
+}
+MARKDOWN_PREVIEW_LIGHT = {
+    "background": COLOR_WHITE,
+    "text": "#1f2328",
+    "border": "#d0d7de",
+    "code_background": "#f6f8fa",
+    "table_alt": "#f6f8fa",
+    "link": "#0969da",
+}
+MARKDOWN_MUTED_TEXT = "#8c959f"
+MARKDOWN_ALERT_COLORS = {
+    "note": "#0969da",
+    "tip": "#1a7f37",
+    "important": "#8250df",
+    "warning": "#9a6700",
+    "caution": "#cf222e",
+}
+THEME_BG_MAP = {
+    "dark": "#090d16",
+    "light": "#f4f6fb",
+    "solarized": "#00212b",
+    "monokai": "#1c1d1a",
+    "cyberpunk": "#090117",
+    "burnt_orange": COLOR_WHITE,
+    "burnt_orange_dark": "#13171a",
+    "high_contrast": COLOR_BLACK,
+    "sepia": "#f4ecd8",
+}
 
 _LIGHT_PALETTE = {
     "background": "#f8fafc",

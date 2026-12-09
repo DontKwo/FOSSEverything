@@ -4,12 +4,12 @@ FOSSEverything is a local-first desktop application. This statement describes wh
 
 ## Processing and Data Handling
 
-- **Local Execution**: PDF editing, image processing, media transcoding, OCR, metadata inspection, data formatting, QR decoding, hashing, 3D modeling, and archive operations run on your local hardware. Files remain on your machine.
-- **No Accounts**: The application requires no registration, logins, subscriptions, or network authentication checks.
-- **Zero Telemetry**: No usage metrics, error reporting services, tracking pixels, cookies, or background telemetry calls are implemented.
-- **No Cloud Uploads**: The application never sends files, filenames, content, or metadata to external servers.
-- **Local Configuration**: Preferences, recent paths, favorites, custom keybindings, and presets are saved in a local JSON configuration file inside your user profile directory (`app/system/settings.py`).
-- **Non-Destructive Defaults**: Modifying operations (watermarking, format conversion, metadata stripping) write output to a new destination path to preserve input originals. The UI outlines all modifications before processing.
+- Local Execution: PDF editing, image processing, media transcoding, OCR, metadata inspection, data formatting, QR decoding, hashing, 3D modeling, and archive operations run on your local hardware. Files remain on your machine.
+- No Accounts: The application requires no registration, logins, subscriptions, or network authentication checks.
+- Zero Telemetry: No usage metrics, error reporting services, tracking pixels, cookies, or background telemetry calls are implemented.
+- No Cloud Uploads: The application never sends files, filenames, content, or metadata to external servers.
+- Local Configuration: Preferences, recent paths, favorites, custom keybindings, and presets are saved in a local JSON configuration file inside your user profile directory (`app/system/settings.py`).
+- Non-Destructive Defaults: Modifying operations (watermarking, format conversion, metadata stripping) write output to a new destination path to preserve input originals. The UI outlines all modifications before processing.
 
 ## Optional Downloads and System Integrations
 

@@ -2,6 +2,7 @@
 window.FOSS = window.FOSS || {};
 
 (function () {
+  var HANDLE_FONT_PX = 9;
   var CSS_NAMED_COLORS = {
     black: [0, 0, 0], white: [255, 255, 255], red: [255, 0, 0], green: [0, 128, 0],
     blue: [0, 0, 255], yellow: [255, 255, 0], cyan: [0, 255, 255], magenta: [255, 0, 255],
@@ -37,17 +38,17 @@ window.FOSS = window.FOSS || {};
     var rn = r / 255, gn = g / 255, bn = b / 255;
     var max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
     var d = max - min;
-    var l = (max + min) / 2;
+    var lightness = (max + min) / 2;
     var h = 0, s = 0;
     if (d !== 0) {
-      s = l < 0.5 ? d / (max + min) : d / (2 - max - min);
+      s = lightness < 0.5 ? d / (max + min) : d / (2 - max - min);
       if (max === rn) h = ((gn - bn) / d) % 6;
       else if (max === gn) h = (bn - rn) / d + 2;
       else h = (rn - gn) / d + 4;
       h = Math.round(h * 60);
       if (h < 0) h += 360;
     }
-    return [h, Math.round(s * 100), Math.round(l * 100)];
+    return [h, Math.round(s * 100), Math.round(lightness * 100)];
   }
 
   function parseHex(hex) {
@@ -66,7 +67,10 @@ window.FOSS = window.FOSS || {};
       var v = ch / 255;
       return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
     }
-    return 0.2126 * lum(r) + 0.7152 * lum(g) + 0.0722 * lum(b);
+    var redPart = 0.2126 * lum(r);
+    var greenPart = 0.7152 * lum(g);
+    var bluePart = 0.0722 * lum(b);
+    return redPart + greenPart + bluePart;
   }
 
   function calcContrastRatio(r1, g1, b1, r2, g2, b2) {
@@ -107,7 +111,7 @@ window.FOSS = window.FOSS || {};
 
   function copyToClipboard(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(function () {});
+      navigator.clipboard.writeText(text).catch(function () { return false; });
     }
     if (window.FOSS.toast) {
       window.FOSS.toast.show("Copied: " + (text.length > 30 ? text.slice(0, 30) + "..." : text), "success");
@@ -120,12 +124,12 @@ window.FOSS = window.FOSS || {};
     ta.select();
     try {
       document.execCommand("copy");
-    } catch (e) {}
+    } catch (err) { return; }
     document.body.removeChild(ta);
   }
 
   function renderPalette(panel, ctx) {
-    panel.innerHTML = "";
+    panel.replaceChildren();
     var toolDefaults = window.FOSS.toolDefaults.all("palette");
     var copyFormat = String(toolDefaults.copy_format);
 
@@ -169,7 +173,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function showResult(path, titleText) {
-      resultHost.innerHTML = "";
+      resultHost.replaceChildren();
       var card = window.FOSS.components.resultCard({
         testid: "palette-result-card",
         title: titleText || "Export Complete",
@@ -300,11 +304,11 @@ window.FOSS = window.FOSS || {};
       width: 80,
       height: 80,
       "data-testid": "palette-loupe-canvas",
-      style: "width: 5rem; height: 5rem; border-radius: var(--radius-sm); border: 1px solid var(--border); image-rendering: pixelated; flex-shrink: 0;"
+      style: "width: 5rem; height: 5rem; border-radius: var(--radius-sm); border: 0.0625rem solid var(--border); image-rendering: pixelated; flex-shrink: 0;"
     });
 
     var hudColorSwatch = window.FOSS.dom.el("div", {
-      style: "width: 2.25rem; height: 2.25rem; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-surface-sunken); flex-shrink: 0;"
+      style: "width: 2.25rem; height: 2.25rem; border-radius: var(--radius-sm); border: 0.0625rem solid var(--border); background: var(--bg-surface-sunken); flex-shrink: 0;"
     });
 
     var hudHexLabel = window.FOSS.dom.el("span", {
@@ -399,7 +403,7 @@ window.FOSS = window.FOSS || {};
       var ratio = calcContrastRatio(rgb1[0], rgb1[1], rgb1[2], rgb2[0], rgb2[1], rgb2[2]);
       contrastRatioDisplay.textContent = ratio.toFixed(2) + " : 1";
 
-      contrastBadgesRow.innerHTML = "";
+      contrastBadgesRow.replaceChildren();
       var normalAA = ratio >= 4.5;
       var normalAAA = ratio >= 7.0;
       var largeAA = ratio >= 3.0;
@@ -484,7 +488,7 @@ window.FOSS = window.FOSS || {};
     });
 
     function updateHarmonizerCard(baseHex) {
-      harmonizerSwatchesRow.innerHTML = "";
+      harmonizerSwatchesRow.replaceChildren();
       var list = generateHarmonies(baseHex || fgColor || "#3b82f6");
       list.forEach(function (item) {
         var chip = window.FOSS.dom.el("div", {
@@ -497,7 +501,7 @@ window.FOSS = window.FOSS || {};
           }
         }, [
           window.FOSS.dom.el("div", {
-            style: "width: 1rem; height: 1rem; border-radius: 2px; background-color: " + item.hex + "; border: 1px solid var(--border);"
+            style: "width: 1rem; height: 1rem; border-radius: 0.125rem; background-color: " + item.hex + "; border: 0.0625rem solid var(--border);"
           }),
           window.FOSS.dom.el("span", { className: "font-mono font-semibold", text: item.hex })
         ]);
@@ -530,7 +534,7 @@ window.FOSS = window.FOSS || {};
     // Interactive Stage Canvas
     var previewCanvas = window.FOSS.dom.el("canvas", {
       "data-testid": "palette-preview-canvas",
-      style: "max-width: 100%; max-height: 20rem; width: auto; height: auto; display: none; cursor: crosshair; border-radius: var(--radius-md); border: 1px solid var(--border);"
+      style: "max-width: 100%; max-height: 20rem; width: auto; height: auto; display: none; cursor: crosshair; border-radius: var(--radius-md); border: 0.0625rem solid var(--border);"
     });
 
     var emptyPlaceholder = window.FOSS.dom.el("div", {
@@ -733,7 +737,7 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderStripBar() {
-      stripBar.innerHTML = "";
+      stripBar.replaceChildren();
       var swatches = getActiveSwatches();
       if (!swatches || swatches.length === 0) {
         stripBar.style.setProperty("display", "none");
@@ -777,7 +781,7 @@ window.FOSS = window.FOSS || {};
       var row1 = window.FOSS.dom.el("div", { className: "row justify-between items-center" }, [
         window.FOSS.dom.el("span", { className: "font-mono font-bold text-sm", text: hexCode }),
         window.FOSS.dom.el("span", { className: "badge neutral text-xs", text: colorName }),
-        swatch.percentage != null && swatch.percentage > 0
+        swatch.percentage > 0
           ? window.FOSS.dom.el("span", { className: "badge success text-xs", text: swatch.percentage + "%" })
           : window.FOSS.dom.el("span")
       ]);
@@ -867,10 +871,10 @@ window.FOSS = window.FOSS || {};
     }
 
     function renderActiveSwatches() {
-      swatchGrid.innerHTML = "";
+      swatchGrid.replaceChildren();
       var swatches = getActiveSwatches();
       if (swatches.length === 0) {
-        swatchGrid.innerHTML = '<div class="text-sm text-muted p-4 text-center font-mono">No palette extracted yet. Open an image above.</div>';
+        swatchGrid.replaceChildren(window.FOSS.dom.el("div", { className: "text-sm text-muted p-4 text-center font-mono", text: "No palette extracted yet. Open an image above." }));
         return;
       }
       swatches.forEach(function (s) {
@@ -895,7 +899,7 @@ window.FOSS = window.FOSS || {};
           ctx2d.strokeStyle = "#FFFFFF";
           ctx2d.stroke();
           ctx2d.fillStyle = "#000000";
-          ctx2d.font = "bold 9px sans-serif";
+          ctx2d.font = "bold " + HANDLE_FONT_PX + "px sans-serif";
           ctx2d.textAlign = "center";
           ctx2d.textBaseline = "middle";
           ctx2d.fillText(String(idx + 1), px, py - 10);

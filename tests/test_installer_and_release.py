@@ -14,6 +14,7 @@ from scripts.update_readme_release_links import (
     normalize_version,
     render_download_rows,
 )
+import scripts.build_executable as build_exe
 
 ROOT = Path(__file__).resolve().parent.parent
 ISS_TEXT = (ROOT / "installer" / "FOSSEverything.iss").read_text(encoding="utf-8")
@@ -109,7 +110,6 @@ def test_installer_exposes_core_customization_and_tasks() -> None:
 
 
 def test_build_executable_writes_version_artifacts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import scripts.build_executable as build_exe
 
     monkeypatch.setattr(build_exe, "BUILD_DIR", str(tmp_path))
     ver_file, win_file = build_exe._write_version_artifacts("1.2.3")
