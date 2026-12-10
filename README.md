@@ -4,70 +4,93 @@
 
 # FOSSEverything
 
-**All-in-one offline desktop utility suite for PDFs, images, audio, video, 3D models, archives, and data.**
+**24 desktop tools for PDFs, images, media and data. Files stay local.**
 
-FOSSEverything runs completely locally on Windows, macOS, and Linux with zero cloud uploads, accounts, or tracking. Convert files, edit PDFs, inspect 3D parts, strip metadata, and run batch utilities from one clean window.
+[![Release](https://img.shields.io/github/v/release/DontKwo/FOSSEverything?style=flat-square)](https://github.com/DontKwo/FOSSEverything/releases/latest) [![CI](https://img.shields.io/github/actions/workflow/status/DontKwo/FOSSEverything/ci.yml?branch=main&style=flat-square)](https://github.com/DontKwo/FOSSEverything/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/DontKwo/FOSSEverything?style=flat-square)](LICENSE) ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-informational?style=flat-square)
+
+Small file jobs often end with uploading a private file to a website you know nothing about. FOSSEverything does those jobs in one desktop app: merge and split PDFs, convert and compress files, read text from scans, edit images, vectorize graphics, trim audio and video, and open 3D models. Files are opened and saved on your own computer, with no account. Two tools go online by design and are marked "Uses network"; the [Privacy Statement](PRIVACY.md) lists every connection the app can make.
 
 ---
 
 ## Download
 
-| Platform | Download | Setup Guide |
+| Platform | Download | How to Install |
 | :--- | :--- | :--- |
-| Windows | [FOSSEverything-Windows-Installer.exe](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Windows-Installer.exe) | [Windows Install Steps](docs/INSTALLATION.md#windows) |
-| macOS | [FOSSEverything-macOS.dmg](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-macOS.dmg) | [macOS Install Steps](docs/INSTALLATION.md#macos) |
-| Linux | [FOSSEverything-Linux.tar.gz](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Linux.tar.gz) | [Linux Install Steps](docs/INSTALLATION.md#linux) |
+| **Windows** | [FOSSEverything-Windows-Installer.exe](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Windows-Installer.exe) | [Windows Install Steps](docs/INSTALLATION.md#windows) |
+| **macOS** (Apple Silicon) | [FOSSEverything-macOS.dmg](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-macOS.dmg) | [macOS Install Steps](docs/INSTALLATION.md#macos) |
+| **Linux** | [FOSSEverything-Linux.tar.gz](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Linux.tar.gz) | [Linux Install Steps](docs/INSTALLATION.md#linux) |
+
+Browse release notes on [All Releases](https://github.com/DontKwo/FOSSEverything/releases/latest). Installers are 200 to 370 MB because they include FFmpeg, OCR and image libraries.
 
 ---
 
 ## Screenshots
 
 <p align="center">
-  <img src="assets/screenshots/01_home_hub.png" alt="FOSSEverything Application Hub" width="760" />
+  <img src="assets/screenshots/hero.png" alt="FOSSEverything home hub listing all 24 tools" width="760" />
 </p>
-
 <p align="center">
-  <img src="assets/screenshots/02_pdf_studio.png" alt="FOSSEverything PDF Studio" width="760" />
+  <img src="assets/screenshots/demo.gif" alt="Short tour of the PDF, image, converter and 3D tools" width="760" />
 </p>
 
 ---
 
 ## How to Use
 
-1. Download the package for your operating system from the table above.
-2. Follow the [Desktop Installation Guide](docs/INSTALLATION.md) if Windows SmartScreen or macOS Gatekeeper warns about an unrecognized app.
-3. Launch **FOSSEverything**, press `Ctrl+K` (`Cmd+K` on macOS) or drag any file onto the window to open the matching tool.
+1. Download the installer for your computer from the table above.
+2. Install and open FOSSEverything. If your system shows a security prompt, follow the linked install steps.
+3. Pick a tool on the home screen, or open the command palette and type what you want to do.
+4. Drop in a file, choose the options, and save the result where you want it.
 
 ---
 
 ## Key Features
 
-- **Document & PDF Studio**: Merge, split, duplicate groups, compress, encrypt, watermark, redact, and run offline OCR on PDFs.
-- **Media, Image & 3D Tools**: Universal 1-to-N batch convert and compress with custom naming schemes, vectorize images into SVG/AI/EPS/PDF/DXF, remove image backgrounds locally, extract palettes, and view/slice STL/OBJ/STEP/IGES CAD models with built-in OpenCASCADE & YouTube (`yt-dlp`) support.
-- **Data, Privacy & Security**: Format JSON/YAML/TOML/CSV/SQL, inspect/edit EXIF/ID3 and Adobe XMP/XML sidecar metadata, send GDPR/CCPA data broker opt-out removal requests, inspect local network sockets, verify archives offline, and update existing installs cleanly from Settings.
+| Area | Tools |
+| :--- | :--- |
+| Documents | PDF Studio, OCR Studio, Markdown Studio, Resume Studio |
+| Visuals | Image Studio, Collage & Layers, Color Palette, 3D Model Studio, SVG Vectorizer |
+| Media | Audio & Video Studio, Playlist Converter |
+| Files & Storage | File Converter, File Compressor, Archive Studio, Batch Renamer |
+| Security & Network | Metadata Tools, Data Broker Remover, Network Monitor, Sherlock Username Search |
+| Data & Text | Data Studio, Text & Word Studio, Encoding & Decoding, Unit Converter |
+| Utilities | QR & Barcode Studio |
 
----
+- Works with the internet off, apart from the tools marked "Uses network" and first-time model downloads.
+- Seven colour themes and interface scaling from 50% to 250%.
+- The Windows installer can add right-click entries, and the uninstaller removes them again.
+
+## How It Compares
+
+| | FOSSEverything | Stirling-PDF | PDFsam Basic | PowerToys |
+| :--- | :--- | :--- | :--- | :--- |
+| Covers | PDFs, images, media, 3D, data | PDFs | PDF split, merge, rotate | Windows system utilities |
+| Runs as | Desktop app | Local web server or desktop app | Desktop app | Desktop app |
+| Platforms | Windows, macOS, Linux | Windows, macOS, Linux, Docker | Windows, macOS, Linux | Windows |
+| Account | None | None for local use | None | None |
+
+Checked against each project's own documentation on 2026-12-09.
+
+## Roadmap
+
+- PDF Studio: digital signatures and signing ([#14](https://github.com/DontKwo/FOSSEverything/issues/14))
+- Intel Mac build ([#18](https://github.com/DontKwo/FOSSEverything/issues/18))
+- Portable Windows build ([#17](https://github.com/DontKwo/FOSSEverything/issues/17))
 
 ## Documentation
 
 ### User Documentation
-- [User Guide](docs/USER_GUIDE.md)
-- [Desktop Installation Guide](docs/INSTALLATION.md)
-- [Frequently Asked Questions](docs/FAQ.md)
-- [Privacy Statement](PRIVACY.md)
+- [User Guide](docs/USER_GUIDE.md) | [Desktop Installation Guide](docs/INSTALLATION.md) | [Frequently Asked Questions](docs/FAQ.md) | [Privacy Statement](PRIVACY.md)
 
 ### Developer Documentation
-- [Developer Guide](docs/DEVELOPMENT.md)
-- [Developer uv Installation](docs/UV_INSTALLATION.md)
-- [Contributing Guidelines](CONTRIBUTING.md)
-
-### AI & Technical Documentation
-- [AI Agent Reference](AGENTS.md)
+- [Developer Guide](docs/DEVELOPMENT.md) | [Developer uv Installation](docs/UV_INSTALLATION.md) | [Contributing Guidelines](CONTRIBUTING.md) | [Changelog](CHANGELOG.md) | [AI Agent Reference](AGENTS.md)
 
 ### Legal & Security Policies
-- [Security Policy](SECURITY.md)
-- [Third-Party Notices](THIRD_PARTY_NOTICES.md)
-- [MIT License](LICENSE)
+- [Security Policy](SECURITY.md) | [Third-Party Notices](THIRD_PARTY_NOTICES.md) | [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md) | [MIT License](LICENSE)
+
+## Acknowledgement
+
+Free and open source. If you use this code in a project, or build on a modified version, a credit to [DontKwo on GitHub](https://github.com/DontKwo) is much appreciated.
 
 ---
 
@@ -76,3 +99,4 @@ FOSSEverything runs completely locally on Windows, macOS, and Linux with zero cl
 - **Official `main` Releases Only**: Download installers exclusively from [DontKwo/FOSSEverything Releases](https://github.com/DontKwo/FOSSEverything/releases/latest) (`main` branch). Never run forked builds unless you are sure they contain no malware; only official `main` releases are maintained by the author, and I make no promises.
 - **OS Security Warnings**: Windows SmartScreen and macOS Gatekeeper will likely warn that independently built executables are unrecognized or unsafe. Bypassing prompts is strictly at your own discretion using [Desktop Installation Guide](docs/INSTALLATION.md).
 - **File & System Modifications Disclaimer**: FOSSEverything transforms local files, metadata, and optional OS context-menu entries when requested. Provided "AS IS" under the [MIT License](LICENSE) with zero warranty or liability; keep backups and run batch operations at your own risk.
+- **Bundled Components**: The source code is MIT licensed. The installers also contain components under AGPL-3.0, GPL and LGPL terms (PyMuPDF, FFmpeg, mutagen, language-tool-python, CairoSVG). See [Third-Party Notices](THIRD_PARTY_NOTICES.md).

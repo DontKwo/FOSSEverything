@@ -10,7 +10,8 @@ Install and launch `FOSSEverything` on your computer without Python or terminal 
 
 1. Download `FOSSEverything-Windows-Installer.exe` from [Latest Releases](https://github.com/DontKwo/FOSSEverything/releases/latest).
 2. Double-click `FOSSEverything-Windows-Installer.exe` to run the setup wizard (registers **FOSSEverything** in the Start Menu and lets you choose install folder, optional right-click menu entries, theme, and interface size).
-3. If an earlier installation of FOSSEverything is already on your computer, the installer prompts to update it in place while preserving your preferences, databases, and downloaded AI models.
+3. The app needs the Microsoft Edge WebView2 Runtime. Windows 11 includes it. On Windows 10, install it from Microsoft if the window stays blank.
+4. If an earlier installation of FOSSEverything is already on your computer, the installer prompts to update it in place while preserving your preferences, databases, and downloaded AI models.
 4. Once installed, you can also check and install new official `main` releases from **Settings -> Updates -> Search for Updates**.
 5. To uninstall, open Windows **Settings -> Apps -> Installed apps**, select **FOSSEverything**, and choose **Uninstall** (the uninstaller also asks whether to remove `~/.fosseverything` and `~/.u2net`).
 6. If **Microsoft Defender SmartScreen** displays *"Windows protected your PC"*:
@@ -21,6 +22,8 @@ Install and launch `FOSSEverything` on your computer without Python or terminal 
 ---
 
 ### macOS
+
+The build is for Apple Silicon. Intel Macs are not supported yet.
 
 1. Download `FOSSEverything-macOS.dmg` from [Latest Releases](https://github.com/DontKwo/FOSSEverything/releases/latest).
 2. Open the DMG and drag **FOSSEverything** into **Applications**.
@@ -42,8 +45,23 @@ Install and launch `FOSSEverything` on your computer without Python or terminal 
 
 ## Installer Size & Optional AI Downloads
 
-- **Installer & Bundle Footprint**: Installers are approximately 150-220 MB compressed depending on platform and exclude heavy optional neural network weights and unused UI toolkits.
+- **Installer & Bundle Footprint**: Installers are about 200 MB (Windows), 280 MB (macOS), and 370 MB (Linux) compressed depending on platform and exclude heavy optional neural network weights and unused UI toolkits.
 - **On-Demand AI Weights (`~/.u2net`)**: Local background-removal ONNX models (roughly 4.6 MB to 1 GB each depending on model) are **not** bundled in the installer. They download only when explicitly requested in Image Studio or **Settings -> Optional Models & Tools** and are stored in `~/.u2net`.
+
+---
+
+## Verifying a download
+
+Builds are not code signed yet. Each release includes a `SHA256SUMS.txt` file.
+
+### Verify on Windows
+Run `Get-FileHash .\FOSSEverything-Windows-Installer.exe -Algorithm SHA256` in PowerShell and compare the result with the matching line in `SHA256SUMS.txt`.
+
+### Verify on macOS
+Run `shasum -a 256 FOSSEverything-macOS.dmg` in Terminal and compare.
+
+### Verify on Linux
+Run `sha256sum -c SHA256SUMS.txt --ignore-missing` in the download folder.
 
 ---
 

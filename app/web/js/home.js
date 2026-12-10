@@ -4,32 +4,32 @@ window.FOSS = window.FOSS || {};
 (function () {
   var selectedCategory = "All";
   var searchQuery = "";
-  var ASSET_ROOT = ["assets", "home"].join("/");
+  var NETWORK_TOOL_IDS = ["sherlock", "playlist"];
   var DEFAULT_APPS = [
-    { id: "pdf", name: "PDF Tools", category: "Documents", description: "Merge, reorder, split, extract text, and password protect PDFs.", artwork_url: ASSET_ROOT + "/pdf.png" },
-    { id: "images", name: "Image Tools", category: "Visuals", description: "Convert formats, crop, resize, rotate, flip, remove background, and compress images.", artwork_url: ASSET_ROOT + "/images.png" },
-    { id: "ocr", name: "OCR Studio", category: "Documents", description: "Extract text from scans and images; create searchable PDFs completely offline.", artwork_url: ASSET_ROOT + "/ocr.png" },
-    { id: "resume", name: "Resume Builder", category: "Documents", description: "Build a master resume and check bullets and reorder sections to tailor per job.", artwork_url: ASSET_ROOT + "/resume.png" },
-    { id: "playlist", name: "Playlist Converter", category: "Media", description: "100% offline M3U8/CSV/JSON playlist conversion with optional Spotify and YouTube sync.", artwork_url: ASSET_ROOT + "/playlist.png" },
-    { id: "converter", name: "File Converter", category: "Files & Storage", description: "Universal file converter: convert any document, image, media, 3D, or data file format into any other.", artwork_url: ASSET_ROOT + "/converter.jpg" },
-    { id: "compressor", name: "File Compressor", category: "Files & Storage", description: "Centralized compression for PDF documents, images, video, audio, and archives.", artwork_url: ASSET_ROOT + "/compressor.jpg" },
-    { id: "metadata", name: "Metadata Tools", category: "Security & Network", description: "Inspect, edit, or remove image/PDF/office/audio/video metadata before sharing.", artwork_url: ASSET_ROOT + "/metadata.png" },
-    { id: "qr", name: "QR and Barcodes", category: "Utilities", description: "Generate custom offline QR codes and scan/decode barcodes from images and PDFs.", artwork_url: ASSET_ROOT + "/qr.png" },
-    { id: "renamer", name: "Batch Renamer", category: "Files & Storage", description: "Rename files with search & replace, numbering, prefixes, casing, and undo safety.", artwork_url: ASSET_ROOT + "/renamer.png" },
-    { id: "unit_converter", name: "Unit Converter", category: "Data & Text", description: "Dimensional analysis across 30 physical categories and compound expressions.", artwork_url: ASSET_ROOT + "/unit_converter.svg" },
-    { id: "data", name: "Data Studio", category: "Data & Text", description: "Format, minify, validate, convert, and query JSON, YAML, TOML, CSV, XML, and SQL.", artwork_url: ASSET_ROOT + "/data.png" },
-    { id: "markdown", name: "Markdown Preview", category: "Documents", description: "Live GitHub-flavored Markdown editor with instant side-by-side preview and HTML export.", artwork_url: ASSET_ROOT + "/markdown.svg" },
-    { id: "palette", name: "Color Palette", category: "Visuals", description: "Extract dominant color palettes and sample exact pixel colors with mouse eyedropper.", artwork_url: ASSET_ROOT + "/palette.png" },
-    { id: "collage", name: "Photo Collage", category: "Visuals", description: "Create customizable photo grid collages and side-by-side compositions.", artwork_url: ASSET_ROOT + "/collage.png" },
-    { id: "model3d", name: "3D Model Studio", category: "Visuals", description: "Cut with planes, inspect geometry, repair mesh, scale, measure, and convert STL/OBJ/PLY/STEP.", artwork_url: ASSET_ROOT + "/model3d.png" },
-    { id: "text_tools", name: "Text Tools", category: "Data & Text", description: "Case conversion, word counter, readability analytics, grammar inspection, citations, and diff.", artwork_url: ASSET_ROOT + "/text_tools.png" },
-    { id: "encoding", name: "Encoding / Decoding", category: "Data & Text", description: "Encode and decode text and files between Base64, URL, HTML entities, hex, and binary.", artwork_url: ASSET_ROOT + "/encoding.png" },
-    { id: "network_monitor", name: "Network Monitor", category: "Security & Network", description: "Watch live outbound connections by process, flag unknown destinations, and query history.", artwork_url: ASSET_ROOT + "/network_monitor.svg" },
-    { id: "sherlock", name: "Sherlock Username Search", category: "Security & Network", description: "Check username availability across public websites (online utility).", artwork_url: ASSET_ROOT + "/sherlock.png" },
-    { id: "data_brokers", name: "Data Broker Remover", category: "Security & Network", description: "Local-first legal deletion & opt-out generator for 600+ data brokers.", artwork_url: ASSET_ROOT + "/data_brokers.svg" },
-    { id: "svg_converter", name: "SVG Vectorizer", category: "Visuals", description: "Convert raster images and PDFs into clean multi-color SVG, AI, EPS, PDF, and DXF vectors.", artwork_url: ASSET_ROOT + "/svg_converter.svg" },
-    { id: "archive", name: "Archive Studio", category: "Files & Storage", description: "Create, list, and extract ZIP, TAR, and TAR.GZ archives offline.", artwork_url: ASSET_ROOT + "/archive.svg" },
-    { id: "media", name: "Audio & Video", category: "Media", description: "Trim clips, extract MP3 audio, generate optional local Whisper subtitles, adjust speed, reverse, and create GIFs.", artwork_url: ASSET_ROOT + "/media.png" },
+    { id: "pdf", name: "PDF Tools", category: "Documents", description: "Merge, reorder, split, extract text, and password protect PDFs." },
+    { id: "images", name: "Image Tools", category: "Visuals", description: "Convert formats, crop, resize, rotate, flip, remove background, and compress images." },
+    { id: "ocr", name: "OCR Studio", category: "Documents", description: "Extract text from scans and images; create searchable PDFs completely offline." },
+    { id: "resume", name: "Resume Builder", category: "Documents", description: "Build a master resume and check bullets and reorder sections to tailor per job." },
+    { id: "playlist", name: "Playlist Converter", category: "Media", description: "100% offline M3U8/CSV/JSON playlist conversion with optional Spotify and YouTube sync." },
+    { id: "converter", name: "File Converter", category: "Files & Storage", description: "Universal file converter: convert any document, image, media, 3D, or data file format into any other." },
+    { id: "compressor", name: "File Compressor", category: "Files & Storage", description: "Centralized compression for PDF documents, images, video, audio, and archives." },
+    { id: "metadata", name: "Metadata Tools", category: "Security & Network", description: "Inspect, edit, or remove image/PDF/office/audio/video metadata before sharing." },
+    { id: "qr", name: "QR and Barcodes", category: "Utilities", description: "Generate custom offline QR codes and scan/decode barcodes from images and PDFs." },
+    { id: "renamer", name: "Batch Renamer", category: "Files & Storage", description: "Rename files with search & replace, numbering, prefixes, casing, and undo safety." },
+    { id: "unit_converter", name: "Unit Converter", category: "Data & Text", description: "Dimensional analysis across 30 physical categories and compound expressions." },
+    { id: "data", name: "Data Studio", category: "Data & Text", description: "Format, minify, validate, convert, and query JSON, YAML, TOML, CSV, XML, and SQL." },
+    { id: "markdown", name: "Markdown Preview", category: "Documents", description: "Live GitHub-flavored Markdown editor with instant side-by-side preview and HTML export." },
+    { id: "palette", name: "Color Palette", category: "Visuals", description: "Extract dominant color palettes and sample exact pixel colors with mouse eyedropper." },
+    { id: "collage", name: "Photo Collage", category: "Visuals", description: "Create customizable photo grid collages and side-by-side compositions." },
+    { id: "model3d", name: "3D Model Studio", category: "Visuals", description: "Cut with planes, inspect geometry, repair mesh, scale, measure, and convert STL/OBJ/PLY/STEP." },
+    { id: "text_tools", name: "Text Tools", category: "Data & Text", description: "Case conversion, word counter, readability analytics, grammar inspection, citations, and diff." },
+    { id: "encoding", name: "Encoding / Decoding", category: "Data & Text", description: "Encode and decode text and files between Base64, URL, HTML entities, hex, and binary." },
+    { id: "network_monitor", name: "Network Monitor", category: "Security & Network", description: "Watch live outbound connections by process, flag unknown destinations, and query history." },
+    { id: "sherlock", name: "Sherlock Username Search", category: "Security & Network", description: "Check username availability across public websites (online utility)." },
+    { id: "data_brokers", name: "Data Broker Remover", category: "Security & Network", description: "Local-first legal deletion & opt-out generator for 600+ data brokers." },
+    { id: "svg_converter", name: "SVG Vectorizer", category: "Visuals", description: "Convert raster images and PDFs into clean multi-color SVG, AI, EPS, PDF, and DXF vectors." },
+    { id: "archive", name: "Archive Studio", category: "Files & Storage", description: "Create, list, and extract ZIP, TAR, and TAR.GZ archives offline." },
+    { id: "media", name: "Audio & Video", category: "Media", description: "Trim clips, extract MP3 audio, generate optional local Whisper subtitles, adjust speed, reverse, and create GIFs." },
   ];
   var allApps = DEFAULT_APPS.slice();
 
@@ -47,8 +47,7 @@ window.FOSS = window.FOSS || {};
             id: t.id,
             name: t.title,
             category: t.category || "Utilities",
-            description: t.description || "",
-            artwork_url: t.artwork_url || (ASSET_ROOT + "/" + t.id + ".png")
+            description: t.description || ""
           };
         }
       });
@@ -67,7 +66,12 @@ window.FOSS = window.FOSS || {};
       className: "home-hero-title",
       text: "FOSSEverything"
     });
-    var hero = window.FOSS.dom.el("div", { className: "home-hero stack-sm" }, [heroTitle]);
+    var heroSub = window.FOSS.dom.el("p", {
+      className: "home-hero-sub",
+      "data-testid": "home-hero-sub",
+      text: allApps.length + " tools for PDFs, images, media, 3D models and data. Files stay on this computer."
+    });
+    var hero = window.FOSS.dom.el("div", { className: "home-hero stack-sm" }, [heroTitle, heroSub]);
     page.appendChild(hero);
 
     // Search bar
@@ -243,28 +247,9 @@ window.FOSS = window.FOSS || {};
         }
       }, [window.FOSS.icons.el(isFav ? "star_filled" : "star", 16)]);
 
-      var imgBox = window.FOSS.dom.el("div", { className: "tile-img-box" });
-      var preferred = app.artwork_url || (ASSET_ROOT + "/" + app.id + ".png");
-      var candidateExts = [preferred, ASSET_ROOT + "/" + app.id + ".svg", ASSET_ROOT + "/" + app.id + ".png", ASSET_ROOT + "/" + app.id + ".jpg"];
-      var extIndex = 0;
-      var imgEl = window.FOSS.dom.el("img", {
-        className: "tile-img",
-        src: candidateExts[0],
-        alt: app.name,
-        loading: "lazy"
-      });
-      imgEl.onerror = function () {
-        extIndex++;
-        if (extIndex < candidateExts.length) {
-          imgEl.src = candidateExts[extIndex];
-        } else {
-          imgBox.replaceChildren(window.FOSS.dom.el("div", {
-            className: "tile-img-fallback",
-            text: app.name.toUpperCase()
-          }));
-        }
-      };
-      imgBox.appendChild(imgEl);
+      var iconBox = window.FOSS.dom.el("div", { className: "tile-icon", "aria-hidden": "true" }, [
+        window.FOSS.icons.el(app.id, 24)
+      ]);
 
       var tileHead = window.FOSS.dom.el("div", { className: "row tile-head" }, [
         window.FOSS.dom.el("h3", { className: "tile-title", text: app.name }),
@@ -282,6 +267,13 @@ window.FOSS = window.FOSS || {};
         tileHead,
         tileDesc
       ]);
+      if (NETWORK_TOOL_IDS.indexOf(app.id) !== -1) {
+        tileBody.appendChild(window.FOSS.dom.el("span", {
+          className: "tile-net-badge",
+          "data-testid": "home-tile-net-" + app.id,
+          text: "Uses network"
+        }));
+      }
 
       var tile = window.FOSS.dom.el("div", {
         className: "card app-tile",
@@ -297,7 +289,7 @@ window.FOSS = window.FOSS || {};
             window.FOSS.router.open(app.id);
           }
         }
-      }, [imgBox, tileBody]);
+      }, [iconBox, tileBody]);
 
       grid.appendChild(tile);
     });

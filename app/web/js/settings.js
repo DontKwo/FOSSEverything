@@ -1046,6 +1046,8 @@ window.FOSS = window.FOSS || {};
     panel.replaceChildren();
 
     var latestAssetUrl = "";
+    var latestExpectedSha256 = "";
+    var latestCanAutoInstall = false;
     var currentInstallValid = false;
     var currentInstallKind = "";
     var activeJob = null;
@@ -1120,7 +1122,8 @@ window.FOSS = window.FOSS || {};
         window.FOSS.job("updater_apply", {
           confirm: true,
           target_dir: targetDir,
-          asset_url: latestAssetUrl
+          asset_url: latestAssetUrl,
+          expected_sha256: latestExpectedSha256
         }, {
           onStart: function (h) { activeJob = h; },
           onProgress: function (pct, msg) {
@@ -1148,7 +1151,7 @@ window.FOSS = window.FOSS || {};
 
     function refreshApplyEnabled() {
       var canGitPull = currentInstallKind === "git";
-      var canBinaryUpdate = Boolean(latestAssetUrl);
+      var canBinaryUpdate = Boolean(latestAssetUrl && latestCanAutoInstall);
       applyBtn.disabled = !(currentInstallValid && (canGitPull || canBinaryUpdate));
     }
 
@@ -1256,7 +1259,11 @@ window.FOSS = window.FOSS || {};
             return;
           }
           latestAssetUrl = res.asset_url || "";
-          if (res.update_available) {
+          latestExpectedSha256 = res.expected_sha256 || "";
+          latestCanAutoInstall = Boolean(res.can_auto_install);
+          if (res.update_available && !res.can_auto_install && res.release_url) {
+            updateStatus.textContent = "Update available: v" + res.latest_version + " (auto-install unavailable without published checksum - open Releases page: " + res.release_url + ")";
+          } else if (res.update_available) {
             updateStatus.textContent = "Update available: v" + res.latest_version + " (current: v" + res.current_version + ")";
           } else {
             updateStatus.textContent = "Up to date (v" + res.current_version + ").";

@@ -170,17 +170,9 @@ class BaseApi:
 
     @api_method
     def get_apps(self, params: dict[str, Any]) -> dict[str, Any]:
-        # Return list of registered home workspaces with artwork URLs.
+        # Return list of registered home workspaces.
         apps_data: list[dict[str, Any]] = []
-        base_dir = calc_app_base_dir()
-        web_assets = base_dir / "app" / "web" / "assets" / "home"
-        root_assets = base_dir / "assets" / "home"
         for app in HOME_APPS:
-            art_url = ""
-            for ext in ("png", "jpg", "svg"):
-                if (web_assets / f"{app.id}.{ext}").exists() or (root_assets / f"{app.id}.{ext}").exists():
-                    art_url = f"assets/home/{app.id}.{ext}"  # noqa: 91
-                    break
             apps_data.append({
                 "id": app.id,
                 "name": app.name,
@@ -189,7 +181,6 @@ class BaseApi:
                 "description": app.description,
                 "keywords": list(app.keywords),
                 "available": app.available,
-                "artwork_url": art_url,
             })
         return ok(apps=apps_data)
 
@@ -606,18 +597,26 @@ class BaseApi:
         require(params, "download_url", "asset_name")
         if not params.get("confirm"):
             return fail("missing: confirm", code="ParamError")
+        fresh = check_for_updates()
+        if not fresh.get("update_available"):
+            raise RuntimeError("No newer version is available.")
+        fresh_url = str(fresh.get("download_url") or "")
+        fresh_name = str(fresh.get("asset_name") or "")
+        if str(params["download_url"]).strip() != fresh_url or str(params["asset_name"]).strip() != fresh_name:
+            raise RuntimeError("Update information changed. Check again.")
         ctx = get_current_job_ctx()
         progress_cb = (lambda frac, msg: ctx.update(frac, msg)) if ctx else None
         cancel_check = ctx.is_cancelled if ctx else None
-        expected_size = int(params.get("expected_size") or 0)
+        expected_size = int(fresh.get("asset_size") or params.get("expected_size") or 0)
         install_dir = str(params.get("install_dir") or "").strip()
         res = download_and_apply_update(
-            download_url=str(params["download_url"]),
-            asset_name=str(params["asset_name"]),
+            download_url=fresh_url,
+            asset_name=fresh_name,
             expected_size=expected_size,
             install_dir=install_dir,
             progress_cb=progress_cb,
             cancel_check=cancel_check,
+            expected_sha256=str(fresh.get("expected_sha256") or ""),
         )
         if res.get("will_restart") and params.get("auto_exit", True) and getattr(sys, "frozen", False):
             def _exit_for_update() -> None:

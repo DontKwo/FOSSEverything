@@ -65,7 +65,9 @@ Output directory: `dist/FOSSEverything/`.
 
 ```bash
 uv run pytest
+uv run pytest tests/ui -q # full Playwright UI suite across viewports (~1 hour)
 uv run pytest tests/test_api_contract.py tests/test_web_static.py tests/ui/test_ui_shell.py tests/ui/test_ui_tools.py
+uv run python scripts/capture_screenshots.py --width 1440 --height 900 --theme dark
 uv run --no-project python ../ai-dev-tools/scripts/ai_linter.py . --level strict
 uv run --no-project python ../ai-dev-tools/scripts/link_checker.py .
 ```

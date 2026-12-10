@@ -39,7 +39,7 @@ window.FOSS = window.FOSS || {};
       window.FOSS.ready = true;
       if (Boolean(window.FOSS.store.get("auto_check_updates", false))) {
         window.FOSS.api("updates_check", { confirm: true }, { silent: true }).then(function (upd) {
-          if (upd && upd.ok && (upd.update_available || upd.is_different) && upd.latest_version && window.FOSS.toast) {
+          if (upd && upd.ok && upd.update_available && upd.latest_version && window.FOSS.toast) {
             window.FOSS.toast.show("Update v" + upd.latest_version + " is available in Settings > Updates.", "info");
           }
         });

@@ -7,11 +7,11 @@ FOSSEverything is a local-first, offline desktop utility suite licensed under th
 Prerequisites: Python 3.11+ and [Astral uv](docs/UV_INSTALLATION.md).
 
 ```bash
-uv sync
+uv sync --dev
 uv run python main.py
 ```
 
-`uv sync` installs the pinned dependencies from `uv.lock`. Use `uv add <package>` when adding dependencies so `uv.lock` stays synchronized.
+`uv sync --dev` installs the pinned dependencies from `uv.lock`. Use `uv add <package>` when adding dependencies so `uv.lock` stays synchronized.
 
 ## Architecture
 
@@ -25,7 +25,7 @@ The project separates headless domain logic from presentation:
 ## Verification Commands
 
 ```bash
-uv run pytest
+uv run pytest --ignore=tests/ui -q
 uv run pytest tests/test_api_contract.py tests/test_web_static.py tests/test_theme_contrast.py
 ```
 
@@ -38,3 +38,4 @@ Contributions submitted via pull request are licensed under the [MIT License](LI
 - [Developer uv Installation Guide](docs/UV_INSTALLATION.md)
 - [AI Agent Reference](AGENTS.md)
 - [Security Policy](SECURITY.md)
+- [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md)

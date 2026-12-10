@@ -6,8 +6,10 @@ import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import sys
+import tempfile
 import threading
 import time
 from typing import Any
@@ -34,8 +36,9 @@ def _launch_browser(pw: Any) -> Any:
         return pw.chromium.launch(channel="msedge", headless=True)
 
 
-def capture_all(out_dir: Path) -> None:
+def capture_all(out_dir: Path, width: int = 1440, height: int = 900, theme: str = "dark") -> None:
     """Capture application feature screenshots into out_dir."""
+    os.environ["FOSS_SETTINGS_DIR"] = tempfile.mkdtemp(prefix="foss-shots-")
     out_resolved = out_dir.expanduser().resolve()
     out_resolved.mkdir(parents=True, exist_ok=True)
     api = WebApi()
@@ -50,7 +53,7 @@ def capture_all(out_dir: Path) -> None:
     try:
         with sync_playwright() as pw:
             browser = _launch_browser(pw)
-            page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
+            page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
 
             page.expose_function("__py_call", make_py_call_handler(api))
             bridge_script = """
@@ -63,13 +66,14 @@ def capture_all(out_dir: Path) -> None:
             page.add_init_script(bridge_script)
             page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="networkidle")
             page.wait_for_selector(".app")
+            page.evaluate("t => document.documentElement.setAttribute('data-theme', t)", theme)
             time.sleep(1.0)
 
             views = [
+                ("hero.png", None),
                 ("01_home_hub.png", None),
                 ("02_pdf_studio.png", "window.FOSS.router.open('pdf', 'merge')"),
                 ("03_3d_viewer.png", "window.FOSS.router.open('model3d')"),
-                ("04_network_monitor.png", "window.FOSS.router.open('network_monitor')"),
                 ("05_data_studio.png", "window.FOSS.router.open('data')"),
                 ("06_converter.png", "window.FOSS.router.open('converter')"),
                 ("07_command_palette.png", "window.FOSS.router.open('home'); window.FOSS.palette.open()"),
@@ -91,8 +95,11 @@ def capture_all(out_dir: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Capture FOSSEverything desktop screenshots.")
     parser.add_argument("--out-dir", type=Path, default=ROOT_DIR / "assets" / "screenshots")
+    parser.add_argument("--width", type=int, default=1440)
+    parser.add_argument("--height", type=int, default=900)
+    parser.add_argument("--theme", default="dark")
     args = parser.parse_args()
-    capture_all(args.out_dir)
+    capture_all(args.out_dir, width=args.width, height=args.height, theme=args.theme)
     return 0
 
 

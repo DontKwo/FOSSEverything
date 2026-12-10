@@ -44,6 +44,45 @@ PLATFORM_ASSET_CANDIDATES: dict[str, tuple[str, ...]] = {
 }
 _CHUNK_SIZE: int = 65536
 _PRE_SEMVER_RE = re.compile(r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-.](.+))?$", re.IGNORECASE)
+CHECKSUMS_ASSET_NAME = "SHA256SUMS.txt"
+_MAX_CHECKSUMS_BYTES = 65536
+_HEX_DIGITS = frozenset("0123456789abcdef")
+
+
+def normalize_sha256(value: str) -> str:
+    """Return a lowercase 64-character SHA-256 hex digest, or an empty string when invalid."""
+    cleaned = str(value).strip().lower()
+    return cleaned if len(cleaned) == 64 and set(cleaned) <= _HEX_DIGITS else ""
+
+
+def parse_sha256sums(text: str) -> dict[str, str]:
+    """Parse sha256sum output into a mapping of file name to lowercase hex digest."""
+    digests: dict[str, str] = {}
+    for line in str(text).splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) != 2:
+            continue
+        digest = normalize_sha256(parts[0])
+        name = parts[1].strip().lstrip("*")
+        if digest and name:
+            digests[name] = digest
+    return digests
+
+
+def fetch_expected_sha256(assets: list[dict[str, Any]], asset_name: str, timeout: float = 12.0) -> str:
+    """Return the published SHA-256 for asset_name, or an empty string when none is published."""
+    for asset in assets if isinstance(assets, list) else []:
+        if not isinstance(asset, dict) or str(asset.get("name", "")).strip() != CHECKSUMS_ASSET_NAME:
+            continue
+        try:
+            sums_url = validate_download_url(str(asset.get("browser_download_url", "")).strip())
+            req = urllib.request.Request(sums_url, headers={"User-Agent": f"FOSSEverything/{get_app_version()}"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: 32
+                text = resp.read(_MAX_CHECKSUMS_BYTES).decode("utf-8", errors="replace")
+        except (ValueError, urllib.error.URLError, TimeoutError, OSError):
+            return ""
+        return parse_sha256sums(text).get(asset_name, "")
+    return ""
 
 
 def get_current_version() -> str:
@@ -98,7 +137,7 @@ def validate_download_url(url: str) -> str:
     host = (parsed.hostname or "").lower()
     if parsed.scheme != "https" or not host:
         raise ValueError("Update downloads must use HTTPS.")
-    if host not in ALLOWED_DOWNLOAD_HOSTS and not host.endswith(".githubusercontent.com"):
+    if host not in ALLOWED_DOWNLOAD_HOSTS:
         raise ValueError(f"Untrusted update download host: {host}")
     return cleaned
 
@@ -432,12 +471,14 @@ def check_for_updates(
     asset_url = ""
     asset_name = ""
     asset_size = 0
+    expected_sha256 = ""
     if asset is not None:
         raw_dl = str(asset.get("browser_download_url", "")).strip()
         download_url = validate_download_url(raw_dl)
         asset_url = download_url
         asset_name = str(asset.get("name", "")).strip()
         asset_size = int(asset.get("size") or 0)
+        expected_sha256 = fetch_expected_sha256(assets, asset_name, timeout=timeout)
     elif fallback_asset:
         asset_url = str(fallback_asset.get("browser_download_url", "")).strip()
         asset_name = str(fallback_asset.get("name", "")).strip()
@@ -461,10 +502,11 @@ def check_for_updates(
         "asset_url": asset_url or download_url,
         "download_url": download_url,
         "asset_size": asset_size,
+        "expected_sha256": expected_sha256,
         "platform": plat,
         "frozen": bool(getattr(sys, "frozen", False)),
         "install_dir": detect_install_dir(),
-        "can_auto_install": bool(download_url),
+        "can_auto_install": bool(download_url and expected_sha256),
     }
 
 
@@ -483,8 +525,12 @@ def download_update_asset(
     progress_cb: Callable[[float, str], None] | None = None,
     cancel_check: Callable[[], bool] | None = None,
     timeout: float = 30.0,
+    expected_sha256: str = "",
 ) -> Path:
     """Download a verified GitHub release asset atomically with progress and cancellation."""
+    wanted = normalize_sha256(expected_sha256)
+    if not wanted:
+        raise RuntimeError("No published checksum for this download. Open the Releases page to update manually.")
     safe_url = validate_download_url(download_url)
     safe_name = _sanitize_asset_filename(asset_name)
     target_dir = dest_dir or (Path(tempfile.gettempdir()) / "FOSSEverything-Updates")
@@ -502,6 +548,7 @@ def download_update_asset(
 
     downloaded = 0
     content_length = 0
+    digest = hashlib.sha256()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: 32
             raw_len = resp.headers.get("Content-Length") if resp.headers else None
@@ -516,6 +563,7 @@ def download_update_asset(
                     if not chunk:
                         break
                     out_file.write(chunk)
+                    digest.update(chunk)
                     downloaded += len(chunk)
                     if progress_cb:
                         if total > 0:
@@ -535,6 +583,10 @@ def download_update_asset(
     if downloaded <= 0 or (content_length > 0 and downloaded != content_length):
         part_path.unlink(missing_ok=True)
         raise RuntimeError(f"Downloaded {safe_name} appears incomplete.")
+
+    if digest.hexdigest() != wanted:
+        part_path.unlink(missing_ok=True)
+        raise RuntimeError(f"Checksum mismatch for {safe_name}. The download was discarded.")
 
     part_path.replace(final_path)
     if progress_cb:
@@ -672,22 +724,35 @@ def launch_macos_dmg_update(dmg_path: Path) -> dict[str, Any]:
 
 
 def download_and_apply_update(
-    download_url: str,
-    asset_name: str,
+    download_url: str = "",
+    asset_name: str = "",
     expected_size: int = 0,
     install_dir: str = "",
     platform_name: str | None = None,
     progress_cb: Callable[[float, str], None] | None = None,
     cancel_check: Callable[[], bool] | None = None,
+    expected_sha256: str = "",
 ) -> dict[str, Any]:
-    """Download the requested release asset and launch the platform update flow."""
+    """Re-verify the latest official release, verify its checksum, and launch the platform updater."""
     plat = _canonical_platform(platform_name)
+    fresh = check_for_updates(platform_name=plat)
+    if not fresh.get("update_available"):
+        raise RuntimeError("No newer version is available.")
+    fresh_url = str(fresh.get("download_url") or "")
+    fresh_name = str(fresh.get("asset_name") or "")
+    fresh_sha = str(fresh.get("expected_sha256") or "")
+    if (download_url and str(download_url).strip() != fresh_url) or (
+        asset_name and str(asset_name).strip() != fresh_name
+    ):
+        raise RuntimeError("Update information changed. Check again.")
+    target_sha = fresh_sha or expected_sha256
     downloaded_path = download_update_asset(
-        download_url=download_url,
-        asset_name=asset_name,
-        expected_size=expected_size,
+        download_url=fresh_url,
+        asset_name=fresh_name,
+        expected_size=int(fresh.get("asset_size") or expected_size),
         progress_cb=progress_cb,
         cancel_check=cancel_check,
+        expected_sha256=target_sha,
     )
     if progress_cb:
         progress_cb(0.95, "Launching updater...")

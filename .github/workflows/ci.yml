@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   lint-and-test:
@@ -339,13 +341,52 @@ jobs:
           name: linux-package
           path: release-assets/FOSSEverything-Linux.tar.gz
 
+  ui-tests:
+    name: UI Tests (${{ matrix.shard }})
+    needs: lint-and-test
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: min
+            expr: "min"
+          - shard: hd720
+            expr: "hd720 and not min"
+          - shard: rest
+            expr: "not min and not hd720"
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - name: Install Dependencies
+        run: uv sync --locked --dev
+      - name: Run UI Tests
+        run: uv run pytest tests/ui -q -k "${{ matrix.expr }}"
+
   release:
     needs: [lint-and-test, build-windows, build-macos, build-linux]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: FOSSEverything-sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
       - name: Download Release Artifacts
         uses: actions/download-artifact@v4
         with:
@@ -357,6 +398,21 @@ jobs:
           cp artifacts/windows-package/FOSSEverything-Windows-Installer.exe dist-release/
           cp artifacts/macos-package/FOSSEverything-macOS.dmg dist-release/
           cp artifacts/linux-package/FOSSEverything-Linux.tar.gz dist-release/
+
+      - name: Write Checksums
+        run: |
+          cp FOSSEverything-sbom.spdx.json dist-release/
+          cd dist-release
+          sha256sum FOSSEverything-Windows-Installer.exe FOSSEverything-macOS.dmg FOSSEverything-Linux.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attest Build Provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist-release/FOSSEverything-Windows-Installer.exe
+            dist-release/FOSSEverything-macOS.dmg
+            dist-release/FOSSEverything-Linux.tar.gz
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -370,6 +426,8 @@ jobs:
             dist-release/FOSSEverything-Windows-Installer.exe
             dist-release/FOSSEverything-macOS.dmg
             dist-release/FOSSEverything-Linux.tar.gz
+            dist-release/SHA256SUMS.txt
+            dist-release/FOSSEverything-sbom.spdx.json
 
   update-screenshots:
     name: Refresh Out-of-Sync Screenshots
@@ -397,6 +455,7 @@ jobs:
 
       - name: Capture and Sync Screenshots
         run: |
+          sudo apt-get update && sudo apt-get install -y fonts-inter
           uv sync --locked --dev
           uv run --with playwright --with pillow python -m playwright install --with-deps chromium
           uv run --with playwright --with pillow python scripts/capture_screenshots.py --out-dir /tmp/foss-shots
