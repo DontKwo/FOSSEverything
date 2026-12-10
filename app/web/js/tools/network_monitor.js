@@ -40,6 +40,7 @@ window.FOSS = window.FOSS || {};
     return window.FOSS.dom.el("span", {
       className: cls,
       text: trustLevel || "Unknown",
+      "data-truncate-ok": "true",
       title: "Based on the process name and address range. A hint, not a security verdict. Click to set your own label for " + (procName || "this app"),
       onClick: function (e) {
         if (!procName) return;
