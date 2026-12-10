@@ -99,7 +99,8 @@ window.FOSS = window.FOSS || {};
       workbench: true,
       description: "Merge, reorder, split, extract text, and password protect PDFs.",
       defaults: [
-        { key: "group_behavior", label: "Document grouping", type: "select", options: ["tabbed", "stacked"], default: "tabbed" }
+        { key: "group_behavior", label: "Document groups on import", type: "select", options: [{ value: "expanded", label: "Expanded" }, { value: "collapsed", label: "Collapsed" }], default: "expanded" },
+        { key: "rotation_step", label: "Rotation step", type: "select", options: [{ value: "90", label: "90 deg" }, { value: "180", label: "180 deg" }, { value: "270", label: "270 deg" }], default: "90" }
       ],
       tabs: [
         { id: "merge", label: "Combine & Organize" },
@@ -133,7 +134,8 @@ window.FOSS = window.FOSS || {};
       workbench: true,
       description: "Side-by-side Markdown editor and live renderer with GitHub GFM, CommonMark, and HTML/PDF export.",
       defaults: [
-        { key: "flavor", label: "Parser flavor", type: "select", options: ["gfm", "commonmark"], default: "gfm" }
+        { key: "flavor", label: "Parser flavor", type: "select", options: ["gfm", "commonmark"], default: "gfm" },
+        { key: "line_wrap", label: "Editor line wrap", type: "select", options: [{ value: "soft", label: "Wrap long lines" }, { value: "off", label: "No wrap (scroll horizontally)" }], default: "soft" }
       ],
       tabs: [
         { id: "main", label: "Markdown Studio" }
@@ -233,7 +235,8 @@ window.FOSS = window.FOSS || {};
       workbench: true,
       description: "Cut with planes, inspect geometry, repair mesh, scale, measure, and convert STL/OBJ/STEP.",
       defaults: [
-        { key: "render_mode", label: "Default render mode", type: "select", options: ["shaded", "wireframe", "points"], default: "shaded" }
+        { key: "render_mode", label: "Default render mode", type: "select", options: ["shaded", "wireframe", "points"], default: "shaded" },
+        { key: "unit", label: "Default unit", type: "select", options: [{ value: "mm", label: "Millimeters (mm)" }, { value: "inch", label: "Inches (in)" }], default: "mm" }
       ],
       tabs: [
         { id: "inspector", label: "Inspector & Tools" },
@@ -269,7 +272,8 @@ window.FOSS = window.FOSS || {};
       workbench: false,
       description: "100% offline M3U8, CSV, and JSON playlist conversion with optional Spotify and YouTube sync.",
       defaults: [
-        { key: "export_format", label: "Default export format", type: "select", options: [{ value: "m3u8", label: "M3U8" }, { value: "csv", label: "CSV" }, { value: "json", label: "JSON" }], default: "m3u8" }
+        { key: "export_format", label: "Default export format", type: "select", options: [{ value: "m3u8", label: "M3U8" }, { value: "csv", label: "CSV" }, { value: "json", label: "JSON" }], default: "m3u8" },
+        { key: "direction", label: "Default conversion direction", type: "select", options: [{ value: "spotify -> youtube / youtube music", label: "Spotify -> YouTube / YouTube Music" }, { value: "youtube -> spotify", label: "YouTube -> Spotify" }], default: "spotify -> youtube / youtube music" }
       ],
       tabs: [
         { id: "import", label: "Import / Fetch" },
@@ -303,7 +307,8 @@ window.FOSS = window.FOSS || {};
       workbench: true,
       description: "Centralized compression for PDF documents, images, video, audio, and archives.",
       defaults: [
-        { key: "profile", label: "Default compression profile", type: "select", options: [{ value: "light", label: "Low (Fast)" }, { value: "balanced", label: "Medium (Balanced)" }, { value: "aggressive", label: "High (Maximum)" }], default: "balanced" }
+        { key: "profile", label: "Default compression profile", type: "select", options: [{ value: "light", label: "Low (Fast)" }, { value: "balanced", label: "Medium (Balanced)" }, { value: "aggressive", label: "High (Maximum)" }], default: "balanced" },
+        { key: "png_quantize", label: "Quantize PNG palette by default", type: "toggle", default: true }
       ],
       tabs: [
         { id: "main", label: "File Compressor" }
@@ -352,7 +357,8 @@ window.FOSS = window.FOSS || {};
       workbench: true,
       description: "Inspect, edit, or remove metadata from images, PDFs, office docs, and media before sharing.",
       defaults: [
-        { key: "create_backup", label: "Create backup of original file", type: "toggle", default: true }
+        { key: "create_backup", label: "Create backup of original file", type: "toggle", default: true },
+        { key: "batch_recursive", label: "Include subfolders by default in batch scrub", type: "toggle", default: true }
       ],
       tabs: [
         { id: "inspect", label: "Inspect, Edit & Strip" },
@@ -386,7 +392,8 @@ window.FOSS = window.FOSS || {};
       workbench: false,
       description: "Watch live outbound connections by process, flag unknown destinations, and query history.",
       defaults: [
-        { key: "auto_start", label: "Auto-start live scanning", type: "toggle", default: false }
+        { key: "auto_start", label: "Auto-start live scanning", type: "toggle", default: false },
+        { key: "poll_interval", label: "Live poll interval (seconds)", type: "number", default: 2, min: 0, max: 60, step: 1 }
       ],
       tabs: [
         { id: "live", label: "Live Connections" },
@@ -437,7 +444,10 @@ window.FOSS = window.FOSS || {};
       icon: "unit_converter",
       workbench: true,
       description: "Scientific unit converter supporting 30 categories and compound dimensional expressions.",
-      defaults: [],
+      defaults: [
+        { key: "category", label: "Default dimension category", type: "select", default: "length", options: [{ value: "length", label: "Length" }] },
+        { key: "precision", label: "Default precision (significant digits)", type: "select", options: [{ value: "5", label: "5 digits" }, { value: "7", label: "7 digits (Standard)" }, { value: "10", label: "10 digits (High)" }], default: "7" }
+      ],
       tabs: [
         { id: "standard", label: "Standard & All Units" },
         { id: "expression", label: "Compound Expressions" }
@@ -452,7 +462,8 @@ window.FOSS = window.FOSS || {};
       workbench: true,
       description: "Format, minify, validate, convert, and query JSON, YAML, TOML, CSV, XML, and SQL.",
       defaults: [
-        { key: "indent", label: "Indent spacing", type: "select", options: [{ value: "2", label: "2 spaces" }, { value: "4", label: "4 spaces" }, { value: "8", label: "8 spaces" }], default: "2" }
+        { key: "indent", label: "Indent spacing", type: "select", options: [{ value: "2", label: "2 spaces" }, { value: "4", label: "4 spaces" }, { value: "8", label: "8 spaces" }], default: "2" },
+        { key: "target_format", label: "Conversion target", type: "select", options: [{ value: "yaml", label: "YAML" }, { value: "json", label: "JSON" }, { value: "toml", label: "TOML" }], default: "yaml" }
       ],
       tabs: [
         { id: "editor", label: "Format & Convert" },
@@ -471,7 +482,8 @@ window.FOSS = window.FOSS || {};
       workbench: true,
       description: "Text transforms, side-by-side diff, readability analytics, grammar inspection, and citations.",
       defaults: [
-        { key: "case_mode", label: "Default case mode", type: "select", options: ["titlecase", "lowercase", "uppercase"], default: "titlecase" }
+        { key: "case_mode", label: "Default case mode", type: "select", options: ["titlecase", "lowercase", "uppercase"], default: "titlecase" },
+        { key: "diff_view", label: "Default diff view", type: "select", options: [{ value: "unified", label: "Unified" }, { value: "side_by_side", label: "Side by side" }], default: "unified" }
       ],
       tabs: [
         { id: "transforms", label: "Text Transforms" },
@@ -489,7 +501,8 @@ window.FOSS = window.FOSS || {};
       workbench: true,
       description: "Encode and decode text and files between Base64, URL, HTML entities, hex, and binary.",
       defaults: [
-        { key: "scheme", label: "Default text scheme", type: "select", options: ["Base64", "URL Encode", "Hexadecimal", "Binary"], default: "Base64" }
+        { key: "scheme", label: "Default text scheme", type: "select", options: ["Base64", "URL Encode", "Hexadecimal", "Binary"], default: "Base64" },
+        { key: "file_scheme", label: "Default file scheme", type: "select", options: [{ value: "Base64", label: "Base64" }, { value: "Hex", label: "Hexadecimal" }, { value: "Binary", label: "Binary (8-bit)" }], default: "Base64" }
       ],
       tabs: [
         { id: "text", label: "Text Ciphers & Encodings" },

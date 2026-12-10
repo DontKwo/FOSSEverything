@@ -177,11 +177,11 @@ def classify_connection_trust(process_name: str, remote_ip: str, remote_domain: 
         "officeclicktorun.exe", "sdxhelper.exe", "backgrounddownload.exe", "backgroundtaskhost.exe", "lockapp.exe"
     )
     if proc_lower in system_procs:
-        return "System Component", "Trusted System"
+        return "System Component", "System name"
     if proc_lower in ("msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "safari", "opera.exe", "msedgewebview2.exe"):
-        return "Web Browser", "Trusted App"
+        return "Web Browser", "Known app name"
     if proc_lower in ("winword.exe", "powerpnt.exe", "excel.exe", "outlook.exe", "ms-teams.exe", "discord.exe"):
-        return "Productivity App", "Trusted App"
+        return "Productivity App", "Known app name"
     dev_procs = (
         "python.exe", "python3.exe", "python3.13.exe", "node.exe", "git.exe", "code.exe",
         "uv.exe", "cargo.exe", "rustc.exe", "docker.exe", "bash", "zsh", "python3", "node",
@@ -189,11 +189,11 @@ def classify_connection_trust(process_name: str, remote_ip: str, remote_domain: 
     )
     if proc_lower in dev_procs:
         return "Developer Tool", "Local Dev"
-    if is_safe_destination(remote_ip, remote_domain):
-        return "Verified CDN", "Trusted Service"
     if remote_ip.startswith(("127.", "10.", "192.168.", "172.16.", "172.17.", "172.18.", "::1")):
-        return "Local Subnet", "Local Safe"
+        return "Local Subnet", "Local"
+    if is_safe_destination(remote_ip, remote_domain):
+        return "Cloud or CDN range", "Known cloud range"
     if not remote_domain and remote_ip:
         return "External IP", "Unverified"
-    return "Application", "Local Safe"
+    return "Application", "Unclassified"
 

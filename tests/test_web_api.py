@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 
+from app.core.home_apps import HOME_APPS
 from app.web.api import WebApi
 
 
@@ -80,4 +81,12 @@ class WebApiTests(unittest.TestCase):
     def test_open_url_validation(self) -> None:
         err_res = self.api.open_url({})
         self.assertFalse(err_res.get("ok"))
+
+    def test_get_apps_matches_home_registry_without_artwork(self) -> None:
+        res = self.api.get_apps({})
+        self.assertTrue(res.get("ok"))
+        apps = res["apps"]
+        self.assertEqual(len(apps), len(HOME_APPS))
+        for item in apps:
+            self.assertNotIn("artwork_url", item)
 

@@ -1,6 +1,7 @@
 """Unit tests for version resolution, release update checks, downloads, and API wiring."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -137,6 +138,10 @@ def test_select_release_asset_prefers_new_windows_installer_and_falls_back() -> 
 
 
 def test_check_for_updates_detects_available_and_matching_versions(monkeypatch: pytest.MonkeyPatch) -> None:
+    asset_url = "https://github.com/DontKwo/FOSSEverything/releases/download/v0.1.32/FOSSEverything-Windows-Installer.exe"
+    sums_url = "https://github.com/DontKwo/FOSSEverything/releases/download/v0.1.32/SHA256SUMS.txt"
+    expected_sha = "a" * 64
+    sums_body = f"{expected_sha}  FOSSEverything-Windows-Installer.exe\n".encode("utf-8")
     release_payload = {
         "tag_name": "v0.1.32",
         "html_url": "https://github.com/DontKwo/FOSSEverything/releases/tag/v0.1.32",
@@ -145,19 +150,31 @@ def test_check_for_updates_detects_available_and_matching_versions(monkeypatch: 
         "assets": [
             {
                 "name": "FOSSEverything-Windows-Installer.exe",
-                "browser_download_url": "https://github.com/DontKwo/FOSSEverything/releases/download/v0.1.32/FOSSEverything-Windows-Installer.exe",
+                "browser_download_url": asset_url,
                 "size": 123456,
-            }
+            },
+            {
+                "name": "SHA256SUMS.txt",
+                "browser_download_url": sums_url,
+                "size": len(sums_body),
+            },
         ],
     }
     raw_bytes = json.dumps(release_payload).encode("utf-8")
-    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda req, timeout=12.0: _FakeHttpResponse(raw_bytes))
+
+    def fake_urlopen(req: Any, timeout: float = 12.0) -> _FakeHttpResponse:
+        if req.full_url == sums_url:
+            return _FakeHttpResponse(sums_body, content_length=len(sums_body))
+        return _FakeHttpResponse(raw_bytes)
+
+    monkeypatch.setattr(updater.urllib.request, "urlopen", fake_urlopen)
 
     newer = updater.check_for_updates(current_version="0.1.31", platform_name="win32")
     assert newer["update_available"] is True
     assert newer["is_different"] is True
     assert newer["latest_version"] == "0.1.32"
     assert newer["asset_name"] == "FOSSEverything-Windows-Installer.exe"
+    assert newer["expected_sha256"] == expected_sha
     assert newer["can_auto_install"] is True
 
     same = updater.check_for_updates(current_version="0.1.32", platform_name="win32")
@@ -185,6 +202,7 @@ def test_check_for_updates_rejects_draft_and_network_errors(monkeypatch: pytest.
 
 def test_download_update_asset_progress_and_cancel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     payload = b"A" * 131072
+    payload_sha = hashlib.sha256(payload).hexdigest()
     url = "https://github.com/DontKwo/FOSSEverything/releases/download/v0.1.32/FOSSEverything-Windows-Installer.exe"
     monkeypatch.setattr(
         updater.urllib.request,
@@ -199,6 +217,7 @@ def test_download_update_asset_progress_and_cancel(tmp_path: Path, monkeypatch: 
         expected_size=len(payload),
         dest_dir=tmp_path,
         progress_cb=lambda frac, _msg: progress_events.append(frac),
+        expected_sha256=payload_sha,
     )
     assert dest.is_file()
     assert dest.read_bytes() == payload
@@ -211,6 +230,7 @@ def test_download_update_asset_progress_and_cancel(tmp_path: Path, monkeypatch: 
             asset_name="FOSSEverything-Windows-Installer.exe",
             dest_dir=tmp_path,
             cancel_check=lambda: True,
+            expected_sha256=payload_sha,
         )
     assert not (tmp_path / "FOSSEverything-Windows-Installer.exe.part").exists()
 
@@ -245,9 +265,19 @@ def test_webapi_update_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     assert api.updates_check({})["ok"] is False
     assert api.updates_install({})["ok"] is False
 
+    good_url = "https://github.com/DontKwo/FOSSEverything/releases/download/v0.1.32/FOSSEverything-Windows-Installer.exe"
+    good_sha = "b" * 64
     monkeypatch.setattr(
         "app.web.api.base.check_for_updates",
-        lambda: {"current_version": "0.1.31", "latest_version": "0.1.32", "update_available": True},
+        lambda: {
+            "current_version": "0.1.31",
+            "latest_version": "0.1.32",
+            "update_available": True,
+            "download_url": good_url,
+            "asset_name": "FOSSEverything-Windows-Installer.exe",
+            "expected_sha256": good_sha,
+            "asset_size": 123,
+        },
     )
     chk_res = api.updates_check({"confirm": True})
     assert chk_res["ok"] is True
@@ -259,7 +289,7 @@ def test_webapi_update_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     inst_res = api.updates_install({
         "confirm": True,
-        "download_url": "https://github.com/DontKwo/FOSSEverything/releases/download/v0.1.32/FOSSEverything-Windows-Installer.exe",
+        "download_url": good_url,
         "asset_name": "FOSSEverything-Windows-Installer.exe",
     })
     assert inst_res["ok"] is True
@@ -373,3 +403,121 @@ def test_updater_api_empty_params_are_safe() -> None:
     app_res = api.updater_apply({"target_dir": "sample_install_dir"})
     assert app_res["ok"] is True
     assert app_res["skipped"] is True
+
+
+GOOD_URL = "https://github.com/DontKwo/FOSSEverything/releases/download/v9.9.9/FOSSEverything-Windows-Installer.exe"
+ASSET = "FOSSEverything-Windows-Installer.exe"
+
+
+def _patch_download(monkeypatch: pytest.MonkeyPatch, body: bytes) -> list[str]:
+    calls: list[str] = []
+
+    def fake_urlopen(req: Any, timeout: float = 0.0) -> _FakeHttpResponse:
+        _ = timeout
+        calls.append(req.full_url)
+        return _FakeHttpResponse(body, content_length=len(body))
+
+    monkeypatch.setattr(updater.urllib.request, "urlopen", fake_urlopen)
+    return calls
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "https://raw.githubusercontent.com/someone/repo/main/" + ASSET,
+        "https://gist.githubusercontent.com/someone/abc/raw/" + ASSET,
+        "https://evilgithubusercontent.com/" + ASSET,
+        "https://objects.githubusercontent.com.evil.example/" + ASSET,
+    ],
+)
+def test_validate_download_url_rejects_user_content_hosts(bad_url: str) -> None:
+    with pytest.raises(ValueError):
+        updater.validate_download_url(bad_url)
+
+
+def test_parse_sha256sums_reads_standard_and_binary_lines() -> None:
+    digest_a = "a" * 64
+    digest_b = "B" * 64
+    text = f"{digest_a}  FOSSEverything-Linux.tar.gz\n{digest_b} *FOSSEverything-macOS.dmg\n\nshort  x.bin\nnot-a-line\n"
+    assert updater.parse_sha256sums(text) == {
+        "FOSSEverything-Linux.tar.gz": digest_a,
+        "FOSSEverything-macOS.dmg": digest_b.lower(),
+    }
+
+
+def test_download_accepts_matching_checksum(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    body = b"installer-bytes"
+    _patch_download(monkeypatch, body)
+    expected = hashlib.sha256(body).hexdigest().upper()
+    out = updater.download_update_asset(GOOD_URL, ASSET, dest_dir=tmp_path, expected_sha256=expected)
+    assert out.read_bytes() == body
+
+
+def test_download_rejects_checksum_mismatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _patch_download(monkeypatch, b"tampered")
+    expected = hashlib.sha256(b"original").hexdigest()
+    with pytest.raises(RuntimeError, match="Checksum mismatch"):
+        updater.download_update_asset(GOOD_URL, ASSET, dest_dir=tmp_path, expected_sha256=expected)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("missing", ["", "   ", "abc123", "z" * 64])
+def test_download_requires_checksum(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str) -> None:
+    calls = _patch_download(monkeypatch, b"x")
+    with pytest.raises(RuntimeError, match="checksum"):
+        updater.download_update_asset(GOOD_URL, ASSET, dest_dir=tmp_path, expected_sha256=missing)
+    assert calls == []
+
+
+def test_fetch_expected_sha256_returns_empty_without_sums_asset() -> None:
+    assets = [{"name": ASSET, "browser_download_url": GOOD_URL}]
+    assert updater.fetch_expected_sha256(assets, ASSET) == ""
+
+
+def test_check_for_updates_without_sums_disables_auto_install(monkeypatch: pytest.MonkeyPatch) -> None:
+    payload = {
+        "tag_name": "v9.9.9",
+        "html_url": "https://github.com/DontKwo/FOSSEverything/releases/tag/v9.9.9",
+        "assets": [{"name": ASSET, "browser_download_url": GOOD_URL, "size": 100}],
+    }
+    raw = json.dumps(payload).encode("utf-8")
+    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda req, timeout=12.0: _FakeHttpResponse(raw))
+    res = updater.check_for_updates(current_version="0.1.0", platform_name="win32")
+    assert res["update_available"] is True
+    assert res["expected_sha256"] == ""
+    assert res["can_auto_install"] is False
+
+
+def test_updates_install_refuses_when_no_newer_version_or_changed(monkeypatch: pytest.MonkeyPatch) -> None:
+    api = WebApi()
+    monkeypatch.setattr(
+        "app.web.api.base.check_for_updates",
+        lambda: {
+            "current_version": "0.1.36",
+            "latest_version": "0.1.36",
+            "update_available": False,
+            "download_url": GOOD_URL,
+            "asset_name": ASSET,
+            "expected_sha256": "a" * 64,
+        },
+    )
+    no_new = api.updates_install({"confirm": True, "download_url": GOOD_URL, "asset_name": ASSET})
+    assert no_new["ok"] is False
+
+    monkeypatch.setattr(
+        "app.web.api.base.check_for_updates",
+        lambda: {
+            "current_version": "0.1.0",
+            "latest_version": "9.9.9",
+            "update_available": True,
+            "download_url": GOOD_URL,
+            "asset_name": ASSET,
+            "expected_sha256": "a" * 64,
+        },
+    )
+    stale = api.updates_install({
+        "confirm": True,
+        "download_url": "https://github.com/DontKwo/FOSSEverything/releases/download/v9.9.8/" + ASSET,
+        "asset_name": ASSET,
+    })
+    assert stale["ok"] is False

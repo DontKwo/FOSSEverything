@@ -1,5 +1,7 @@
 # Third-Party Notices
 
+The FOSSEverything source code is MIT licensed. The prebuilt installers also contain third-party components under AGPL-3.0, GPL and LGPL terms (PyMuPDF, FFmpeg, mutagen, language-tool-python, CairoSVG). Their source code is available from the projects linked in the table, at the versions pinned in `uv.lock`.
+
 FOSSEverything is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 DontKwo`). This document lists external open-source packages, optional command-line backends, pretrained models, icons, fonts, and test datasets used or supported by the application. Upstream components remain subject to their own respective license terms when redistributed or combined with external backends.
 
 ## Direct Dependencies
@@ -16,7 +18,7 @@ FOSSEverything is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026
 | qrcode | BSD | QR code generation. |
 | mutagen | GPL-2.0-or-later | Audio tag parsing and editing. |
 | tinytag | MIT | Lightweight audio metadata extraction. |
-| imageio-ffmpeg | BSD-2-Clause | FFmpeg binary wrapper for audio and video processing. |
+| imageio-ffmpeg | BSD-2-Clause (wrapper). The bundled FFmpeg binary is GPL-3.0-or-later (built with --enable-gpl --enable-version3). | FFmpeg binary wrapper for audio and video processing. |
 | opencv-python-headless | Apache-2.0 | Computer vision operations and barcode decoding. |
 | spotipy | MIT | Spotify client integration. |
 | trimesh | MIT | 3D mesh operations and slicing. |

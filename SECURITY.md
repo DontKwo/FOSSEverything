@@ -16,6 +16,14 @@ Official executables and packages are distributed exclusively from the primary `
 
 `FOSSEverything` modifies files, documents, metadata, and optional desktop shell integrations on your computer when directed. It is provided "AS IS" under the [MIT License](LICENSE), without warranty of any kind, express or implied. The author assumes zero responsibility or liability for lost data, unintended file changes, registry/shell integration modifications, or damages arising from downloading, installing, or running this software. Always back up important files before batch operations.
 
+## Network Features
+
+Most features operate locally without internet access; every network connection the application can make is documented and test-enforced in the [Privacy Statement](PRIVACY.md).
+
+## Update Integrity
+
+The in-app updater installs only a newer official release and only after the download matches the SHA-256 published with that release.
+
 ## Reporting a Vulnerability
 
 If you discover a security vulnerability in `DontKwo/FOSSEverything`:

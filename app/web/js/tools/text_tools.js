@@ -18,8 +18,6 @@ window.FOSS = window.FOSS || {};
     return window.FOSS.toolDefaults.get("text_tools", key, fallback);
   }
 
-  var showToast = window.FOSS.dom.toast;
-
   function renderTransformsTab(panel, ctx) {
     panel.replaceChildren();
 
@@ -381,7 +379,7 @@ window.FOSS = window.FOSS || {};
       onClick: function () {
         var outVal = outputEditor.getValue();
         window.FOSS.api("copy_to_clipboard", { text: outVal }).then(function () {
-          showToast("Copied output to clipboard", "success");
+          window.FOSS.toast.show("Copied output to clipboard", "success");
         });
       }
     }, [window.FOSS.icons.el("copy", 14), window.FOSS.dom.el("span", { text: "Copy Output" })]);
@@ -750,7 +748,7 @@ window.FOSS = window.FOSS || {};
         window.FOSS.api("word_counter_generate_report", { text: text }).then(function (res) {
           var rep = res.report || "";
           window.FOSS.api("copy_to_clipboard", { text: rep }).then(function () {
-            showToast("Report copied to clipboard", "success");
+            window.FOSS.toast.show("Report copied to clipboard", "success");
           });
         });
       }
@@ -942,7 +940,7 @@ window.FOSS = window.FOSS || {};
       onClick: function () {
         var citationText = citOutput.textContent;
         window.FOSS.api("copy_to_clipboard", { text: citationText }).then(function () {
-          showToast("Citation copied to clipboard", "success");
+          window.FOSS.toast.show("Citation copied to clipboard", "success");
         });
       }
     }, [window.FOSS.icons.el("copy", 14), window.FOSS.dom.el("span", { text: "Copy" })]);

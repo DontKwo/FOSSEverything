@@ -30,9 +30,7 @@ window.FOSS = window.FOSS || {};
 
   function renderTrustBadge(trustLevel, procName, onUpdated) {
     var cls = "badge cursor-pointer";
-    if (trustLevel === "Trusted System" || trustLevel === "Trusted App" || trustLevel === "Trusted Service" || trustLevel === "Local Safe") {
-      cls += " success";
-    } else if (trustLevel === "Local Dev") {
+    if (trustLevel === "System name" || trustLevel === "Known app name" || trustLevel === "Known cloud range" || trustLevel === "Local" || trustLevel === "Local Dev") {
       cls += " info";
     } else if (trustLevel === "Unverified") {
       cls += " warning";
@@ -42,7 +40,8 @@ window.FOSS = window.FOSS || {};
     return window.FOSS.dom.el("span", {
       className: cls,
       text: trustLevel || "Unknown",
-      title: "Click to change trust level for " + (procName || "this app"),
+      "data-truncate-ok": "true",
+      title: "Based on the process name and address range. A hint, not a security verdict. Click to set your own label for " + (procName || "this app"),
       onClick: function (e) {
         if (!procName) return;
         e.stopPropagation();
@@ -53,9 +52,9 @@ window.FOSS = window.FOSS || {};
 
   function openTrustChangeDialog(procName, currentTrust, onUpdated) {
     var select = window.FOSS.dom.el("select", { className: "select w-full" }, [
-      window.FOSS.dom.el("option", { value: "Trusted System", text: "Trusted System" }),
-      window.FOSS.dom.el("option", { value: "Trusted App", text: "Trusted App" }),
-      window.FOSS.dom.el("option", { value: "Local Safe", text: "Local Safe" }),
+      window.FOSS.dom.el("option", { value: "System name", text: "System name" }),
+      window.FOSS.dom.el("option", { value: "Known app name", text: "Known app name" }),
+      window.FOSS.dom.el("option", { value: "Local", text: "Local" }),
       window.FOSS.dom.el("option", { value: "Local Dev", text: "Local Dev" }),
       window.FOSS.dom.el("option", { value: "Unverified", text: "Unverified" })
     ]);
