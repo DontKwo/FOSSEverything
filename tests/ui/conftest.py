@@ -1,4 +1,3 @@
-import os
 import shutil
 import time
 from pathlib import Path
@@ -57,10 +56,9 @@ def page(browser: Browser, api: Any) -> Generator[Page, None, None]:
 
 
 @pytest.fixture(scope="session")
-def api(tmp_path_factory: pytest.TempPathFactory) -> Any:
+def api(isolated_settings_dir: Path) -> Any:
     # Session fixture providing WebApi instance with isolated settings.
-    settings_dir = tmp_path_factory.mktemp("settings")
-    os.environ["FOSS_SETTINGS_DIR"] = str(settings_dir)
+    _ = isolated_settings_dir
     instance = WebApi()
     if not hasattr(instance, "_dialog_answers"):
         instance._dialog_answers = []

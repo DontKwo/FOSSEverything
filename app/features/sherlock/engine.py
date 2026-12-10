@@ -19,7 +19,7 @@ from typing import Any
 import requests
 
 from app.system.jobs import get_current_job_ctx
-from app.system.settings import calc_app_base_dir
+from app.system.settings import calc_app_base_dir, calc_settings_dir
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) Gecko/20100101 Firefox/132.0"
@@ -86,7 +86,7 @@ def get_bundled_data_path() -> Path:
 
 def get_cached_data_path() -> Path:
     # Resolve path to downloaded and cached site definitions JSON file.
-    cache_dir = Path.home() / ".fosseverything" / "sherlock"
+    cache_dir = Path(calc_settings_dir()) / "sherlock"
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir / "data.json"
 
@@ -413,7 +413,7 @@ def export_results(
         norm_format = "json"
 
     if not output_path:
-        reports_dir = Path.home() / ".fosseverything" / "sherlock_reports"
+        reports_dir = Path(calc_settings_dir()) / "sherlock_reports"
         reports_dir.mkdir(parents=True, exist_ok=True)
         timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         target_path = reports_dir / f"sherlock_{username}_{timestamp_str}.{norm_format}"
