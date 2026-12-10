@@ -655,7 +655,7 @@ window.FOSS = window.FOSS || {};
 
     // Multi-file Queue Output
     var batchTableHost = window.FOSS.dom.el("div", {
-      className: "tool-output-scroll hidden",
+      className: "card card-compact table-wrap hidden",
       "data-testid": "ocr-batch-list"
     });
 
@@ -675,9 +675,9 @@ window.FOSS = window.FOSS || {};
         );
         return window.FOSS.dom.el("tr", {}, [
           window.FOSS.dom.el("td", { text: String(idx + 1) }),
-          window.FOSS.dom.el("td", { className: "font-mono text-xs", text: fileName }),
-          window.FOSS.dom.el("td", { className: "text-muted text-xs", text: parentDir }),
-          window.FOSS.dom.el("td", { className: "font-mono text-xs text-muted", text: outName }),
+          window.FOSS.dom.el("td", { className: "font-mono text-xs", text: fileName, title: fileName, "data-truncate-ok": "true" }),
+          window.FOSS.dom.el("td", { className: "text-muted text-xs", text: parentDir, title: parentDir, "data-truncate-ok": "true" }),
+          window.FOSS.dom.el("td", { className: "font-mono text-xs text-muted", text: outName, title: outName, "data-truncate-ok": "true" }),
           window.FOSS.dom.el("td", {}, [
             window.FOSS.dom.el("button", {
               className: "btn btn-ghost btn-xs",
@@ -694,7 +694,7 @@ window.FOSS = window.FOSS || {};
         ]);
       });
 
-      var tbl = window.FOSS.dom.el("table", { className: "data-table" }, [
+      var tbl = window.FOSS.dom.el("table", { className: "data-table ocr-batch-table" }, [
         window.FOSS.dom.el("thead", {}, [
           window.FOSS.dom.el("tr", {}, [
             window.FOSS.dom.el("th", { text: "#" }),
@@ -706,7 +706,7 @@ window.FOSS = window.FOSS || {};
         ]),
         window.FOSS.dom.el("tbody", {}, rows)
       ]);
-      batchTableHost.appendChild(tbl);
+      batchTableHost.appendChild(window.FOSS.dom.el("div", { className: "table-wrap" }, [tbl]));
     }
 
     function syncUiMode() {

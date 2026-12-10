@@ -1683,6 +1683,11 @@ window.FOSS = window.FOSS || {};
           label: uniformCheck.checked ? ("Scale x" + fx) : ("Scale (" + fx + ", " + fy + ", " + fz + ")")
         });
         applyOperationsPreview(function () {
+          scaleResultHost.replaceChildren(window.FOSS.components.resultCard({
+            title: "Scale Queued in Preview",
+            message: "Applied scale (" + fx + ", " + fy + ", " + fz + ")."
+          }));
+          scaleResultHost.classList.remove("hidden");
           statusBar.textContent = "Queued scale (" + fx + ", " + fy + ", " + fz + ") to live preview.";
         });
       }

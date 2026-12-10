@@ -96,7 +96,7 @@ window.FOSS = window.FOSS || {};
     } else if (secId === "updates") {
       renderUpdates(panel, false);
     } else if (secId === "about") {
-      renderAbout(panel, navEl);
+      renderAbout(panel);
     }
   }
 

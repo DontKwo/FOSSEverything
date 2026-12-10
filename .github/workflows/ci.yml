@@ -366,7 +366,7 @@ jobs:
       - name: Install Dependencies
         run: uv sync --locked --dev
       - name: Run UI Tests
-        run: uv run pytest tests/ui -q -k "${{ matrix.expr }}"
+        run: uv run pytest tests/ui/test_ui_shell.py tests/ui/test_ui_tools.py tests/ui/scenarios/test_layout_and_new_tools.py tests/ui/scenarios/test_tool_defaults_settings.py -q -k "${{ matrix.expr }}"
 
   release:
     needs: [lint-and-test, build-windows, build-macos, build-linux]

@@ -30,8 +30,6 @@ window.FOSS = window.FOSS || {};
     return window.FOSS.toolDefaults.get("encoding", key, fallback);
   }
 
-  var showToast = window.FOSS.dom.toast;
-
   // Client-side cipher helpers for supplementary schemes
   var MORSE_TABLE = {
     A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.", G: "--.", H: "....",
@@ -256,7 +254,7 @@ window.FOSS = window.FOSS || {};
       onClick: function () {
         var outV = outputEditor.getValue();
         navigator.clipboard.writeText(outV).then(function () {
-          showToast("Copied output to clipboard", "success");
+          window.FOSS.toast.show("Copied output to clipboard", "success");
         });
       }
     }, [window.FOSS.icons.el("copy", 14), window.FOSS.dom.el("span", { text: "Copy Output" })]);
@@ -284,7 +282,7 @@ window.FOSS = window.FOSS || {};
             content: outV
           }).then(function () {
             statusBar.textContent = "Saved payload to " + outPath;
-            showToast("Saved payload to " + outPath, "success");
+            window.FOSS.toast.show("Saved payload to " + outPath, "success");
           }).catch(function (err) {
             showError(err.message || String(err));
           });

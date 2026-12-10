@@ -2242,6 +2242,28 @@ html.is-resizing .model3d-canvas-container canvas,
   padding: var(--space-2) var(--space-3);
 }
 
+.nm-table td.nm-cell .badge {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.ocr-batch-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+}
+
+.ocr-batch-table th,
+.ocr-batch-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .nm-table tr.nm-row {
   cursor: pointer;
 }
