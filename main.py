@@ -15,6 +15,7 @@ from typing import Any
 import webview
 from webview.dom import DOMEventHandler
 
+from app.core.cli_batch import run_cli_batch
 from app.core.theme import THEME_BG_MAP
 from app.system.install_options import apply_install_options
 from app.system.settings import get_setting
@@ -41,8 +42,6 @@ THEME_BG_MAP = {
     "cyberpunk": "#090117",  # noqa: 28 (native OS window fill matches web cyberpunk token)
     "burnt_orange": "#ffffff",  # noqa: 28 (native OS window fill matches web burnt_orange token)
     "burnt_orange_dark": "#13171a",  # noqa: 28 (native OS window fill matches web burnt_orange_dark token)
-    "high_contrast": "#000000",  # noqa: 28 (native OS window fill matches web high_contrast token)
-    "sepia": "#f4ecd8",  # noqa: 28 (native OS window fill matches web sepia token)
 }
 
 
@@ -310,8 +309,53 @@ def _capture_headless_screenshot(raw_out: str) -> int:
         server.server_close()
 
 
+def has_windows_webview2_runtime() -> bool:
+    # Check Windows registry for an installed Microsoft Edge WebView2 Runtime version.
+    if sys.platform != "win32":
+        return True
+    try:
+        import winreg  # noqa: 13, 22 (Windows-only registry check)
+    except Exception:  # noqa: 10
+        return True
+
+    client_subkey = r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    wow_subkey = r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    candidates = [
+        (winreg.HKEY_LOCAL_MACHINE, wow_subkey),
+        (winreg.HKEY_LOCAL_MACHINE, client_subkey),
+        (winreg.HKEY_CURRENT_USER, client_subkey),
+    ]
+    for root_hive, subkey in candidates:
+        try:
+            with winreg.OpenKey(root_hive, subkey) as key:
+                ver_val, _ = winreg.QueryValueEx(key, "pv")
+                if str(ver_val or "").strip() and str(ver_val).strip() != "0.0.0.0":
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def prompt_missing_webview2() -> None:
+    # Display a native actionable error dialog when WebView2 Runtime is missing on Windows.
+    msg = (
+        "FOSSEverything requires Microsoft Edge WebView2 Runtime to display its interface.\n\n"
+        "Download and install the Evergreen Standalone Installer from:\n"
+        "https://developer.microsoft.com/en-us/microsoft-edge/webview2/"
+    )
+    sys.stderr.write(msg + "\n")
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.user32.MessageBoxW(None, msg, "FOSSEverything - Missing WebView2 Runtime", 0x10)
+        except Exception:  # noqa: 10
+            pass
+
+
 def main() -> None:
     # Desktop application entry point.
+    cli_exit = run_cli_batch(sys.argv[1:])
+    if cli_exit is not None:
+        raise SystemExit(cli_exit)
     if "--verify-api" in sys.argv:
         api_ok, report = verify_api_completeness()
         summary = {
@@ -357,6 +401,9 @@ def main() -> None:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FOSSEverything.DesktopApp")
         except Exception:  # noqa: 10
             pass
+        if not has_windows_webview2_runtime():
+            prompt_missing_webview2()
+            raise SystemExit(2)
 
     api = WebApi()
     html_path = str(calc_app_base_dir() / "app" / "web" / "index.html")

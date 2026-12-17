@@ -14,6 +14,7 @@ import base64
 import pymupdf
 
 from app.core.file_formats import extension_for_format, normalized_format
+from app.features.pdf.signing import sign_pdf_with_pkcs12, verify_pdf_signatures
 
 logging.getLogger("pdf2docx").setLevel(logging.WARNING)
 logging.getLogger("fitz").setLevel(logging.WARNING)

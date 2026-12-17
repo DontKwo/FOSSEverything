@@ -52,8 +52,6 @@ THEME_BG_MAP = {
     "cyberpunk": "#090117",
     "burnt_orange": COLOR_WHITE,
     "burnt_orange_dark": "#13171a",
-    "high_contrast": COLOR_BLACK,
-    "sepia": "#f4ecd8",
 }
 
 _LIGHT_PALETTE = {

@@ -67,7 +67,7 @@ a = Analysis(
     hookspath=[os.path.join(ROOT_DIR, 'scripts', 'pyinstaller_hooks')],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['PyQt6', 'PyQt6.QtCore', 'PyQt6.QtGui', 'PyQt6.QtWidgets', 'PyQt5', 'PySide6', 'PySide2', 'tkinter', 'wx', 'pytest', 'playwright'],
+    excludes=['PyQt6', 'PyQt6.QtCore', 'PyQt6.QtGui', 'PyQt6.QtWidgets', 'PyQt5', 'PySide6', 'PySide2', 'tkinter', 'wx', 'pytest', 'playwright', 'IPython', 'jupyter', 'notebook', 'numpy.testing', 'scipy.tests', 'matplotlib.tests', 'pydoc_data'],
     noarchive=False,
     optimize=0,
 )

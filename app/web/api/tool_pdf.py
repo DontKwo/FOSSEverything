@@ -34,10 +34,12 @@ from app.features.pdf.ops import (
     reorganize_pdf_pages,
     save_annotated_pdf,
     save_pdf_text,
+    sign_pdf_with_pkcs12,
     split_pdf,
     text_in_line_range,
     text_in_rect,
     unlock_pdf,
+    verify_pdf_signatures,
 )
 from app.web.api.result import api_method, fail, ok, require
 
@@ -471,3 +473,25 @@ class PdfApiMixin:
         page_numbers = params.get("page_numbers")
         exported = export_pdf_groups(sources, groups, out_dir, page_numbers=page_numbers)
         return ok(files=exported, output_dir=out_dir)
+
+    @api_method
+    def pdf_sign(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Sign PDF non-destructively using a PKCS#12 (.pfx/.p12) certificate.
+        require(params, "file_path", "output_path", "pfx_path")
+        res = sign_pdf_with_pkcs12(
+            str(params["file_path"]),
+            str(params["output_path"]),
+            str(params["pfx_path"]),
+            password=str(params.get("password", "")),
+            reason=str(params.get("reason", "Document signed with FOSSEverything")),
+            location=str(params.get("location", "")),
+            signer_name=str(params.get("signer_name", "")),
+        )
+        return ok(**res)
+
+    @api_method
+    def pdf_verify_signatures(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Verify embedded PKCS#7 digital signatures in a PDF document.
+        require(params, "file_path")
+        res = verify_pdf_signatures(str(params["file_path"]))
+        return ok(**res)

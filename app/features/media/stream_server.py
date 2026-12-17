@@ -118,13 +118,14 @@ class _StreamHandler(http.server.BaseHTTPRequestHandler):
             self._reply(403, "forbidden")
             return
         registry: MediaStreamServer = getattr(self.server, "owner")
-        if not registry.is_registered(raw_path):
+        registered_path = registry.resolve_registered(raw_path)
+        if registered_path is None:
             self._reply(403, "forbidden")
             return
-        if not os.path.isfile(raw_path):
+        if not os.path.isfile(registered_path):
             self._reply(404, "file missing")
             return
-        size = os.path.getsize(raw_path)
+        size = os.path.getsize(registered_path)
         start, end, status = 0, size - 1, 200
         range_header = self.headers.get("Range")
         if range_header:
@@ -142,7 +143,8 @@ class _StreamHandler(http.server.BaseHTTPRequestHandler):
                 status = 206
         length = end - start + 1 if size > 0 else 0
         self.send_response(status)
-        self.send_header("Content-Type", calc_content_type(raw_path))
+        content_type = calc_content_type(registered_path).replace("\r", "").replace("\n", "")
+        self.send_header("Content-Type", content_type)
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(length))
         if status == 206:
@@ -151,7 +153,7 @@ class _StreamHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         if not send_body or length == 0:
             return
-        self._write_range(raw_path, start, length)
+        self._write_range(registered_path, start, length)
 
     def _write_range(self, path: str, start: int, length: int) -> None:
         # Copy length bytes from offset start, ignoring client disconnects.
@@ -177,7 +179,7 @@ class _Server(http.server.ThreadingHTTPServer):
 class MediaStreamServer:
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._allowed: set[str] = set()
+        self._allowed: dict[str, str] = {}
         self._httpd: _Server | None = None
         self._thread: threading.Thread | None = None
 
@@ -203,15 +205,20 @@ class MediaStreamServer:
 
     def register(self, path: str) -> str:
         # Allow one file and return its streaming URL.
+        canonical = os.path.abspath(path)
         with self._lock:
-            self._allowed.add(_norm_key(path))
+            self._allowed[_norm_key(canonical)] = canonical
         port = self.start()
-        return f"http://127.0.0.1:{port}{STREAM_ROUTE}?path={quote(path, safe='')}"
+        return f"http://127.0.0.1:{port}{STREAM_ROUTE}?path={quote(canonical, safe='')}"
+
+    def resolve_registered(self, path: str) -> str | None:
+        # Return the registered canonical path when authorized, else None.
+        with self._lock:
+            return self._allowed.get(_norm_key(path))
 
     def is_registered(self, path: str) -> bool:
         # Report whether the file was registered through register().
-        with self._lock:
-            return _norm_key(path) in self._allowed
+        return self.resolve_registered(path) is not None
 
 
 _SHARED = MediaStreamServer()
