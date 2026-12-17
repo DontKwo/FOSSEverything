@@ -1560,7 +1560,127 @@ window.FOSS = window.FOSS || {};
       unlockCard
     ]);
 
+    var signPdfFile = "";
+    var signPfxFile = "";
+    var signPdfPicker = window.FOSS.components.filePicker({
+      testid: "pdf-sign-picker",
+      title: "Select PDF to Sign",
+      fileTypes: ["pdf"],
+      onChange: function (fp) { signPdfFile = fp; }
+    });
+    var signPfxPicker = window.FOSS.components.filePicker({
+      testid: "pdf-sign-pfx-picker",
+      title: "Select PKCS#12 Certificate (.pfx / .p12)",
+      fileTypes: ["pfx", "p12"],
+      onChange: function (fp) { signPfxFile = fp; }
+    });
+    var signPfxPw = window.FOSS.dom.el("input", {
+      type: "password",
+      className: "input",
+      placeholder: "Certificate password (optional)",
+      "data-testid": "pdf-sign-pw"
+    });
+    var signReason = window.FOSS.dom.el("input", {
+      type: "text",
+      className: "input",
+      placeholder: "Approval / review reason",
+      "data-testid": "pdf-sign-reason"
+    });
+    var signBtn = window.FOSS.dom.el("button", {
+      type: "button",
+      className: "btn btn-primary",
+      "data-testid": "pdf-sign-btn",
+      onclick: function () {
+        if (!signPdfFile || !signPfxFile) {
+          window.FOSS.dialogs.toast("Select both a PDF and a .pfx/.p12 certificate.");
+          return;
+        }
+        window.FOSS.api("select_save_path", {
+          title: "Save Signed PDF",
+          default_name: stemOf(signPdfFile) + "_signed",
+          file_types: [{ name: "PDF Document (*.pdf)", extensions: ["pdf"] }]
+        }).then(function (res) {
+          if (!res || !res.file_path) return;
+          return window.FOSS.api("pdf_sign", {
+            file_path: signPdfFile,
+            output_path: res.file_path,
+            pfx_path: signPfxFile,
+            password: signPfxPw.value,
+            reason: signReason.value || "Document signed with FOSSEverything"
+          }).then(function (sigRes) {
+            resultHost.replaceChildren();
+            resultHost.removeAttribute("hidden");
+            resultHost.appendChild(window.FOSS.components.resultCard({
+              testid: "pdf-sign-result-card",
+              title: "PDF Digitally Signed (" + (sigRes.signer || "Signer") + ")",
+              outputPath: sigRes.output_path || res.file_path
+            }));
+            window.FOSS.dialogs.toast("PDF digitally signed.");
+          });
+        }).catch(function (err) {
+          window.FOSS.dialogs.toast("Signing failed: " + (err.message || err));
+        });
+      }
+    }, [window.FOSS.dom.el("span", { text: window.FOSS.t("pdf.sign.button", "Sign PDF") })]);
+
+    var signCard = window.FOSS.dom.el("div", { className: "card pdf-card-flex" }, [
+      window.FOSS.dom.el("h3", { className: "card-title", text: window.FOSS.t("pdf.sign.title", "Sign PDF with Certificate (PKCS#12 / PFX)") }),
+      signPdfPicker.el,
+      signPfxPicker.el,
+      window.FOSS.components.field({ label: "Certificate Password", testid: "pdf-sign-pw-field", control: signPfxPw }),
+      window.FOSS.components.field({ label: "Reason", testid: "pdf-sign-reason-field", control: signReason }),
+      window.FOSS.dom.el("div", { className: "row pdf-margin-top-2" }, [signBtn])
+    ]);
+
+    var verifyPdfFile = "";
+    var verifyPicker = window.FOSS.components.filePicker({
+      testid: "pdf-verify-picker",
+      title: "Select Signed PDF to Verify",
+      fileTypes: ["pdf"],
+      onChange: function (fp) { verifyPdfFile = fp; }
+    });
+    var verifyBtn = window.FOSS.dom.el("button", {
+      type: "button",
+      className: "btn",
+      "data-testid": "pdf-verify-btn",
+      onclick: function () {
+        if (!verifyPdfFile) {
+          window.FOSS.dialogs.toast("Select a PDF to verify.");
+          return;
+        }
+        window.FOSS.api("pdf_verify_signatures", { file_path: verifyPdfFile }).then(function (verRes) {
+          resultHost.replaceChildren();
+          resultHost.removeAttribute("hidden");
+          var count = (verRes.signatures || []).length;
+          var summary = !verRes.signed
+            ? "No digital signatures embedded."
+            : verRes.all_valid
+            ? "All " + count + " signature(s) valid."
+            : "Signature verification failed.";
+          resultHost.appendChild(window.FOSS.components.resultCard({
+            testid: "pdf-verify-result-card",
+            title: summary,
+            outputPath: verifyPdfFile
+          }));
+        }).catch(function (err) {
+          window.FOSS.dialogs.toast("Verification failed: " + (err.message || err));
+        });
+      }
+    }, [window.FOSS.dom.el("span", { text: window.FOSS.t("pdf.sign.verify_button", "Verify Signatures") })]);
+
+    var verifyCard = window.FOSS.dom.el("div", { className: "card pdf-card-flex" }, [
+      window.FOSS.dom.el("h3", { className: "card-title", text: window.FOSS.t("pdf.sign.verify_title", "Verify PDF Signatures") }),
+      verifyPicker.el,
+      window.FOSS.dom.el("div", { className: "row pdf-margin-top-2" }, [verifyBtn])
+    ]);
+
+    var signGrid = window.FOSS.dom.el("div", { className: "split even pdf-split-flex" }, [
+      signCard,
+      verifyCard
+    ]);
+
     panel.appendChild(splitGrid);
+    panel.appendChild(signGrid);
     panel.appendChild(resultHost);
   }
 

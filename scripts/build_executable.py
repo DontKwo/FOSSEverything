@@ -25,6 +25,13 @@ GUI_AND_TEST_EXCLUDES = [
     "wx",
     "pytest",
     "playwright",
+    "IPython",
+    "jupyter",
+    "notebook",
+    "numpy.testing",
+    "scipy.tests",
+    "matplotlib.tests",
+    "pydoc_data",
 ]
 
 
@@ -112,6 +119,24 @@ def _prune_discovery_cache_documents(bundle_root: str) -> int:
                 item.unlink(missing_ok=True)
                 removed += 1
     return removed
+
+
+def analyze_internal_bundle(bundle_root: str, top_n: int = 12) -> list[tuple[str, int]]:
+    # Measure directory/file sizes inside _internal (or app bundle) for size reporting.
+    root_path = Path(bundle_root)
+    internal = root_path / "_internal"
+    target = internal if internal.is_dir() else root_path
+    if not target.is_dir():
+        return []
+    totals: dict[str, int] = {}
+    for entry in target.iterdir():
+        if entry.is_file():
+            totals[entry.name] = entry.stat().st_size
+        elif entry.is_dir():
+            dir_bytes = sum(f.stat().st_size for f in entry.rglob("*") if f.is_file())
+            totals[entry.name] = dir_bytes
+    ranked = sorted(totals.items(), key=lambda pair: pair[1], reverse=True)
+    return ranked[:top_n]
 
 
 def _write_app_version(version: str | None) -> None:
@@ -286,6 +311,11 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
             pruned = _prune_discovery_cache_documents(out_location)
             if pruned:
                 print(f"Pruned {pruned} unused Google Discovery cache document(s).")  # noqa: 25 (CLI status output, not debug)
+            breakdown = analyze_internal_bundle(out_location)
+            if breakdown:
+                print("Bundle _internal size breakdown (top components):")  # noqa: 25 (CLI status output, not debug)
+                for comp_name, comp_bytes in breakdown:
+                    print(f"  {comp_name}: {comp_bytes / (1024 * 1024):.2f} MB")  # noqa: 25 (CLI status output, not debug)
         print(f"Standalone executable output located at:\n  {out_location}")  # noqa: 25 (CLI status output, not debug)
         print("=" * 60)  # noqa: 25 (CLI status output, not debug)
     else:

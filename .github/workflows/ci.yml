@@ -21,13 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout FOSSEverything
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           fetch-tags: true
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
 
@@ -84,10 +84,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
 
@@ -105,6 +105,7 @@ jobs:
           uv run python scripts/build_installer.py --skip-exe --version=${{ needs.lint-and-test.outputs.version }}
           mkdir -Force release-assets | Out-Null
           Copy-Item installer\Output\FOSSEverything-Windows-Installer.exe release-assets\FOSSEverything-Windows-Installer.exe
+          Compress-Archive -Path dist\FOSSEverything\* -DestinationPath release-assets\FOSSEverything-Windows-Portable.zip -Force
 
       - name: Verify Windows Install and Complete Uninstall
         timeout-minutes: 5
@@ -259,20 +260,32 @@ jobs:
           Write-Output "[$(Get-Date -Format o)] Verified clean install and complete uninstall from UninstallString."
 
       - name: Upload Windows Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-package
-          path: release-assets/FOSSEverything-Windows-Installer.exe
+          path: |
+            release-assets/FOSSEverything-Windows-Installer.exe
+            release-assets/FOSSEverything-Windows-Portable.zip
 
   build-macos:
     needs: lint-and-test
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+            dmg_name: FOSSEverything-macOS.dmg
+          - arch: x86_64
+            runner: macos-15-intel
+            dmg_name: FOSSEverything-macOS-x86_64.dmg
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
 
@@ -288,23 +301,23 @@ jobs:
           ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --verify-api
           ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --self-test
           mkdir -p release-assets
-          hdiutil create -volname "FOSSEverything" -srcfolder dist/FOSSEverything.app -ov -format UDZO release-assets/FOSSEverything-macOS.dmg
+          hdiutil create -volname "FOSSEverything" -srcfolder dist/FOSSEverything.app -ov -format UDZO release-assets/${{ matrix.dmg_name }}
 
       - name: Upload macOS Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: macos-package
-          path: release-assets/FOSSEverything-macOS.dmg
+          name: macos-package-${{ matrix.arch }}
+          path: release-assets/${{ matrix.dmg_name }}
 
   build-linux:
     needs: lint-and-test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
 
@@ -334,12 +347,15 @@ jobs:
           cp installer/install-linux.sh stage/install.sh
           chmod +x stage/install.sh stage/FOSSEverything/FOSSEverything
           tar -czf release-assets/FOSSEverything-Linux.tar.gz -C stage .
+          uv run python scripts/build_appimage.py dist/FOSSEverything release-assets
 
       - name: Upload Linux Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-package
-          path: release-assets/FOSSEverything-Linux.tar.gz
+          path: |
+            release-assets/FOSSEverything-Linux.tar.gz
+            release-assets/FOSSEverything-Linux-AppDir.tar.gz
 
   ui-tests:
     name: UI Tests (${{ matrix.shard }})
@@ -358,9 +374,9 @@ jobs:
             expr: "not min and not hd720"
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
       - name: Install Dependencies
@@ -378,7 +394,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Generate SBOM
         uses: anchore/sbom-action@v0
         with:
@@ -388,7 +404,7 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
       - name: Download Release Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
 
@@ -396,26 +412,32 @@ jobs:
         run: |
           mkdir -p dist-release
           cp artifacts/windows-package/FOSSEverything-Windows-Installer.exe dist-release/
-          cp artifacts/macos-package/FOSSEverything-macOS.dmg dist-release/
+          cp artifacts/windows-package/FOSSEverything-Windows-Portable.zip dist-release/
+          cp artifacts/macos-package-arm64/FOSSEverything-macOS.dmg dist-release/
+          cp artifacts/macos-package-x86_64/FOSSEverything-macOS-x86_64.dmg dist-release/
           cp artifacts/linux-package/FOSSEverything-Linux.tar.gz dist-release/
+          cp artifacts/linux-package/FOSSEverything-Linux-AppDir.tar.gz dist-release/
 
       - name: Write Checksums
         run: |
           cp FOSSEverything-sbom.spdx.json dist-release/
           cd dist-release
-          sha256sum FOSSEverything-Windows-Installer.exe FOSSEverything-macOS.dmg FOSSEverything-Linux.tar.gz > SHA256SUMS.txt
+          sha256sum FOSSEverything-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Attest Build Provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             dist-release/FOSSEverything-Windows-Installer.exe
+            dist-release/FOSSEverything-Windows-Portable.zip
             dist-release/FOSSEverything-macOS.dmg
+            dist-release/FOSSEverything-macOS-x86_64.dmg
             dist-release/FOSSEverything-Linux.tar.gz
+            dist-release/FOSSEverything-Linux-AppDir.tar.gz
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.lint-and-test.outputs.tag }}
           name: FOSSEverything ${{ needs.lint-and-test.outputs.tag }}
@@ -424,8 +446,11 @@ jobs:
           generate_release_notes: true
           files: |
             dist-release/FOSSEverything-Windows-Installer.exe
+            dist-release/FOSSEverything-Windows-Portable.zip
             dist-release/FOSSEverything-macOS.dmg
+            dist-release/FOSSEverything-macOS-x86_64.dmg
             dist-release/FOSSEverything-Linux.tar.gz
+            dist-release/FOSSEverything-Linux-AppDir.tar.gz
             dist-release/SHA256SUMS.txt
             dist-release/FOSSEverything-sbom.spdx.json
 
@@ -438,12 +463,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
 
       - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
 

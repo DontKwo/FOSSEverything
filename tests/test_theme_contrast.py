@@ -158,3 +158,14 @@ def test_theme_contrast() -> None:
 
     assert not violations, f"Theme contrast violations ({len(violations)}):\n" + "\n".join(violations[:30])
 
+
+def test_theme_bg_map_matches_css_themes() -> None:
+    # Ensure native window background map stays synchronized with active CSS themes.
+    from app.core.theme import THEME_BG_MAP as CORE_BG_MAP  # noqa: 13
+    import main as app_main  # noqa: 13
+
+    css_themes = set(calc_load_themes().keys())
+    assert set(CORE_BG_MAP.keys()) == css_themes
+    assert set(app_main.THEME_BG_MAP.keys()) == css_themes
+
+

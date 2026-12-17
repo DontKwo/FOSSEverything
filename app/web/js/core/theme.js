@@ -9,8 +9,27 @@ window.FOSS = window.FOSS || {};
   var hudTimer = null;
   var hudEl = null;
 
+  function detectSystemTheme() {
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+        return "light";
+      }
+    } catch (e) {
+      return "dark";
+    }
+    return "dark";
+  }
+
+  function resolveInitialTheme() {
+    var saved = window.FOSS.store.get("theme", null);
+    if (typeof saved === "string" && saved.trim()) {
+      return saved;
+    }
+    return detectSystemTheme();
+  }
+
   function init() {
-    var theme = window.FOSS.store.get("theme", "dark");
+    var theme = resolveInitialTheme();
     var scale = window.FOSS.store.get("ui_scale", 1.0);
     setTheme(theme, false);
     setScale(scale, false);
@@ -105,6 +124,8 @@ window.FOSS = window.FOSS || {};
   window.FOSS.theme = {
     init: init,
     setTheme: setTheme,
+    detectSystemTheme: detectSystemTheme,
+    resolveInitialTheme: resolveInitialTheme,
     setScale: setScale,
     applyScale: applyScale,
     stepScale: stepScale,
@@ -125,9 +146,9 @@ window.FOSS = window.FOSS || {};
 
   // Immediate theme application to prevent unstyled flash
   try {
-    var immediateTheme = window.FOSS.store.get("theme", "dark");
+    var immediateTheme = resolveInitialTheme();
     document.documentElement.setAttribute("data-theme", immediateTheme);
   } catch (e) {
-    document.documentElement.setAttribute("data-theme", "dark");
+    document.documentElement.setAttribute("data-theme", detectSystemTheme());
   }
 })();
