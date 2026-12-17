@@ -269,17 +269,7 @@ jobs:
 
   build-macos:
     needs: lint-and-test
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-latest
-            dmg_name: FOSSEverything-macOS.dmg
-          - arch: x86_64
-            runner: macos-15-intel
-            dmg_name: FOSSEverything-macOS-x86_64.dmg
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -301,13 +291,13 @@ jobs:
           ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --verify-api
           ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --self-test
           mkdir -p release-assets
-          hdiutil create -volname "FOSSEverything" -srcfolder dist/FOSSEverything.app -ov -format UDZO release-assets/${{ matrix.dmg_name }}
+          hdiutil create -volname "FOSSEverything" -srcfolder dist/FOSSEverything.app -ov -format UDZO release-assets/FOSSEverything-macOS.dmg
 
       - name: Upload macOS Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: macos-package-${{ matrix.arch }}
-          path: release-assets/${{ matrix.dmg_name }}
+          name: macos-package
+          path: release-assets/FOSSEverything-macOS.dmg
 
   build-linux:
     needs: lint-and-test
@@ -413,8 +403,7 @@ jobs:
           mkdir -p dist-release
           cp artifacts/windows-package/FOSSEverything-Windows-Installer.exe dist-release/
           cp artifacts/windows-package/FOSSEverything-Windows-Portable.zip dist-release/
-          cp artifacts/macos-package-arm64/FOSSEverything-macOS.dmg dist-release/
-          cp artifacts/macos-package-x86_64/FOSSEverything-macOS-x86_64.dmg dist-release/
+          cp artifacts/macos-package/FOSSEverything-macOS.dmg dist-release/
           cp artifacts/linux-package/FOSSEverything-Linux.tar.gz dist-release/
           cp artifacts/linux-package/FOSSEverything-Linux-AppDir.tar.gz dist-release/
 
@@ -432,7 +421,6 @@ jobs:
             dist-release/FOSSEverything-Windows-Installer.exe
             dist-release/FOSSEverything-Windows-Portable.zip
             dist-release/FOSSEverything-macOS.dmg
-            dist-release/FOSSEverything-macOS-x86_64.dmg
             dist-release/FOSSEverything-Linux.tar.gz
             dist-release/FOSSEverything-Linux-AppDir.tar.gz
 
@@ -448,7 +436,6 @@ jobs:
             dist-release/FOSSEverything-Windows-Installer.exe
             dist-release/FOSSEverything-Windows-Portable.zip
             dist-release/FOSSEverything-macOS.dmg
-            dist-release/FOSSEverything-macOS-x86_64.dmg
             dist-release/FOSSEverything-Linux.tar.gz
             dist-release/FOSSEverything-Linux-AppDir.tar.gz
             dist-release/SHA256SUMS.txt
