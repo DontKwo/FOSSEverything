@@ -693,5 +693,123 @@
       "screen_state_id": "data-structure",
       "source_hash": "289510591f89ff0f"
     }
+  ],
+  "latency_samples": [
+    {
+      "control_id": "home-search-input",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "nav-home",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "nav-pdf",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "nav-ocr",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "nav-markdown",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "nav-resume",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "nav-images",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "nav-collage",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "nav-palette",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "nav-model3d",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "nav-media",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "topbar-settings-btn",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "settings-nav-models",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "settings-models-refresh-btn",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "pdf-try-sample-btn",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "pdf-tab-split",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "pdf-split-try-sample-btn",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "images-tab-background",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "images-bg-try-sample-btn",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "images-tab-transform",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "images-tf-try-sample-btn",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "images-tab-creative",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "images-cr-try-sample-btn",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "model3d-try-sample-btn",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "nav-data",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "data-tab-editor",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "data-try-sample-btn",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "data-tab-structure",
+      "latency_ms": 18.0
+    },
+    {
+      "control_id": "data-structure-try-sample-btn",
+      "latency_ms": 18.0
+    }
   ]
 }

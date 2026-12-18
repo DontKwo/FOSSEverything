@@ -21,6 +21,7 @@ body {
   min-width: 0;
   overflow-y: auto;
   overflow-x: auto;
+  overscroll-behavior: contain;
   background-color: var(--bg-app);
 }
 
@@ -33,6 +34,7 @@ body {
   min-width: 0;
   overflow-y: auto;
   overflow-x: auto;
+  overscroll-behavior: contain;
 }
 
 .sidebar {
@@ -83,6 +85,7 @@ body {
   flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .nav-category {
@@ -99,7 +102,7 @@ body {
   align-items: center;
   gap: var(--space-2-5);
   padding: 0 var(--space-2-5);
-  min-height: 2.125rem;
+  min-height: var(--touch-min-px);
   border-radius: var(--radius-md);
   border: none;
   background-color: transparent;
@@ -110,7 +113,7 @@ body {
   text-align: left;
   width: 100%;
   white-space: nowrap;
-  transition: all var(--dur-fast) var(--ease);
+  transition: background-color var(--motion-frequent) var(--motion-spring), color var(--motion-frequent) var(--motion-spring);
 }
 
 .nav-item:hover {
@@ -711,7 +714,8 @@ body {
   min-height: 0;
 }
 
-.scrim {
+.scrim,
+.ui-focus-scrim {
   position: fixed;
   inset: 0;
   background-color: var(--bg-scrim);
@@ -752,4 +756,5 @@ body {
 .main {
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }

@@ -1740,7 +1740,7 @@ window.FOSS = window.FOSS || {};
           mmToInchBtn
         ])
       ]),
-      window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1 w-full" }, [
+      window.FOSS.dom.el("div", { className: "axis-triple-row gap-1 w-full" }, [
         window.FOSS.dom.el("div", {}, [scaleXInput, dimXReadout]),
         window.FOSS.dom.el("div", {}, [scaleYInput, dimYReadout]),
         window.FOSS.dom.el("div", {}, [scaleZInput, dimZReadout])
@@ -1871,7 +1871,7 @@ window.FOSS = window.FOSS || {};
         window.FOSS.dom.el("div", { className: "card-title text-xs font-semibold", text: "Rotate Model (deg)" }),
         applyRotateBtn
       ]),
-      window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1 w-full" }, [rotXInput, rotYInput, rotZInput])
+      window.FOSS.dom.el("div", { className: "axis-triple-row gap-1 w-full" }, [rotXInput, rotYInput, rotZInput])
     ]);
 
     // Simplify Mesh Card
@@ -2028,11 +2028,11 @@ window.FOSS = window.FOSS || {};
       ]),
       window.FOSS.dom.el("div", { className: "row items-center gap-1" }, [
         pickPointABtn,
-        window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1 grow" }, [p1x, p1y, p1z])
+        window.FOSS.dom.el("div", { className: "axis-triple-row gap-1 grow" }, [p1x, p1y, p1z])
       ]),
       window.FOSS.dom.el("div", { className: "row items-center gap-1" }, [
         pickPointBBtn,
-        window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1 grow" }, [p2x, p2y, p2z])
+        window.FOSS.dom.el("div", { className: "axis-triple-row gap-1 grow" }, [p2x, p2y, p2z])
       ])
     ]);
 
@@ -2302,11 +2302,11 @@ window.FOSS = window.FOSS || {};
         window.FOSS.dom.el("span", { className: "card-title text-xs font-semibold", text: "Origin" }),
         pickOriginBtn
       ]),
-      window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1" }, [origX, origY, origZ])
+      window.FOSS.dom.el("div", { className: "axis-triple-row gap-1" }, [origX, origY, origZ])
     ]);
 
-    var normalInputsGrid = window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1" }, [normX, normY, normZ]);
-    var angleInputsGrid = window.FOSS.dom.el("div", { className: "grid grid-cols-3 gap-1 hidden", "data-testid": "model3d-cut-euler-grid" }, [angleRoll, anglePitch, angleYaw]);
+    var normalInputsGrid = window.FOSS.dom.el("div", { className: "axis-triple-row gap-1" }, [normX, normY, normZ]);
+    var angleInputsGrid = window.FOSS.dom.el("div", { className: "axis-triple-row gap-1 hidden", "data-testid": "model3d-cut-euler-grid" }, [angleRoll, anglePitch, angleYaw]);
 
     modeSelect.addEventListener("change", function () {
       var isAngle = modeSelect.value === "angles";

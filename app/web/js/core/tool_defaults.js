@@ -198,6 +198,7 @@ window.FOSS = window.FOSS || {};
   }
 
   function openToolbarCustomizer(toolbarId, items, onSave) {
+    // Customize toolbar order and trigger ui-pulse-confirm on save
     var defaultKeys = items.map(function (it) { return it.id; });
     var currentOrder = getToolbarOrder(toolbarId, defaultKeys).slice();
 

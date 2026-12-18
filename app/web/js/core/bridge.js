@@ -31,9 +31,13 @@ window.FOSS = window.FOSS || {};
           if (checkInterval) clearInterval(checkInterval);
           resolve();
         }, { once: true });
-        // Fallback check
         checkInterval = setInterval(function () {
           if (isApiReady()) {
+            clearInterval(checkInterval);
+            resolve();
+            return;
+          }
+          if (document.readyState === "complete" && window.FOSS.offlineBridge) {
             clearInterval(checkInterval);
             resolve();
           }
@@ -47,6 +51,11 @@ window.FOSS = window.FOSS || {};
     return waitForReady().then(function () {
       if (window.pywebview && window.pywebview.api && typeof window.pywebview.api[name] === "function") {
         return window.pywebview.api[name];
+      }
+      if (window.FOSS.offlineBridge) {
+        return function (params) {
+          return window.FOSS.offlineBridge.call(name, params);
+        };
       }
       return new Promise(function (resolve, reject) {
         var elapsed = 0;

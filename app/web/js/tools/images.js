@@ -361,13 +361,13 @@ window.FOSS = window.FOSS || {};
 
     var removeBtn = window.FOSS.dom.el("button", {
       title: "Remove Background",
-      className: "btn btn-primary btn-sm",
+      className: "btn btn-primary btn-sm ui-pulse-confirm",
       type: "button",
       "data-testid": "images-remove-bg-btn",
       onClick: function () {
         runBgRemoval();
       }
-    }, [window.FOSS.icons.el("sparkles", 14), window.FOSS.dom.el("span", { text: "Remove Background" })]);
+    }, [window.FOSS.icons.el("scissors", 14), window.FOSS.dom.el("span", { text: "Remove Background" })]);
 
     var saveCutoutBtn = window.FOSS.dom.el("button", {
       title: "Save Cutout...",

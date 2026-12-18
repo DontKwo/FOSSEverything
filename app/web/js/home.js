@@ -128,7 +128,7 @@ window.FOSS = window.FOSS || {};
     page.appendChild(filterRow);
 
     // Grid container
-    var grid = window.FOSS.dom.el("div", { className: "grid-auto home-grid", "data-testid": "home-apps-grid" });
+    var grid = window.FOSS.dom.el("div", { className: "grid-auto home-grid ui-rubber-scroll", "data-testid": "home-apps-grid" });
     page.appendChild(grid);
 
     // Recent files and outputs section
@@ -245,7 +245,7 @@ window.FOSS = window.FOSS || {};
           e.stopPropagation();
           window.FOSS.store.toggleFavorite(app.id);
         }
-      }, [window.FOSS.icons.el(isFav ? "star_filled" : "star", 16)]);
+      }, [window.FOSS.dom.el("span", { className: "ui-icon-morph" }, [window.FOSS.icons.el(isFav ? "star_filled" : "star", 16)])]);
 
       var iconBox = window.FOSS.dom.el("div", { className: "tile-icon", "aria-hidden": "true" }, [
         window.FOSS.icons.el(app.id, 24)

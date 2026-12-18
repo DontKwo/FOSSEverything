@@ -53,6 +53,10 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --dur-fast: 120ms;
   --dur: 200ms;
+  --motion-frequent: 90ms;
+  --motion-standard: 180ms;
+  --motion-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --touch-min-px: 2.75rem;
 
   --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
   --shadow-2: 0 4px 6px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
@@ -97,9 +101,79 @@
   --page-paper-fg: rgb(0, 0, 0); /* noqa: 28 */
 }
 
+.ui-rubber-scroll {
+  overscroll-behavior: contain;
+}
+
+.ui-pulse-confirm {
+  transition: transform var(--motion-frequent) var(--motion-spring), box-shadow var(--motion-standard) var(--motion-spring);
+}
+
+.ui-pulse-confirm:active:not(:disabled),
+.ui-pulse-confirm.is-pulsing {
+  animation: fossPulseConfirm var(--motion-standard) var(--motion-spring);
+}
+
+.ui-expand-morph {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--motion-standard) var(--motion-spring);
+}
+
+.ui-expand-morph.is-collapsed {
+  grid-template-rows: 0fr;
+}
+
+.ui-icon-morph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: filter var(--motion-frequent) var(--motion-spring), opacity var(--motion-frequent) var(--motion-spring);
+}
+
+.ui-icon-morph.is-swapping {
+  filter: blur(0.125rem);
+  opacity: 0.45;
+}
+
+.ui-mask-reveal {
+  animation: fossMaskReveal var(--motion-standard) var(--motion-spring);
+}
+
+.more-options-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.more-options-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+@keyframes fossPulseConfirm {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+@keyframes fossMaskReveal {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-fast: 0ms;
     --dur: 0ms;
+    --motion-frequent: 0ms;
+    --motion-standard: 0ms;
   }
 }

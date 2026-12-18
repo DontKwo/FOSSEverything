@@ -667,7 +667,7 @@ window.FOSS = window.FOSS || {};
     sidebar.appendChild(brandWrapper);
 
     // Scrollable navigation list
-    var navList = window.FOSS.dom.el("nav", { className: "sidebar-nav scroll-y" });
+    var navList = window.FOSS.dom.el("nav", { className: "sidebar-nav scroll-y ui-rubber-scroll" });
 
     // Home item
     var homeActive = activeView === "home";
@@ -826,13 +826,13 @@ window.FOSS = window.FOSS || {};
         var nextTheme = themesList[(idx + 1) % themesList.length];
         window.FOSS.theme.setTheme(nextTheme);
       }
-    }, [window.FOSS.icons.el(currentTheme === "light" ? "sun" : "moon", 16)]);
+    }, [window.FOSS.dom.el("span", { className: "ui-icon-morph" }, [window.FOSS.icons.el(currentTheme === "light" ? "sun" : "moon", 16)])]);
 
     if (window.FOSS.store && window.FOSS.store.subscribe) {
       window.FOSS.store.subscribe("theme", function (newTheme) {
         currentTheme = newTheme;
         themeBtn.setAttribute("title", "Switch theme (" + currentTheme + ")");
-        themeBtn.replaceChildren(window.FOSS.icons.el(currentTheme === "light" ? "sun" : "moon", 16));
+        themeBtn.replaceChildren(window.FOSS.dom.el("span", { className: "ui-icon-morph" }, [window.FOSS.icons.el(currentTheme === "light" ? "sun" : "moon", 16)]));
       });
     }
 
@@ -860,7 +860,7 @@ window.FOSS = window.FOSS || {};
         onClick: function () {
           window.FOSS.store.toggleFavorite(starTool.id);
         }
-      }, [window.FOSS.icons.el(starFav ? "star_filled" : "star", 18)]));
+      }, [window.FOSS.dom.el("span", { className: "ui-icon-morph" }, [window.FOSS.icons.el(starFav ? "star_filled" : "star", 18)])]));
     }
     var minimizeBtn = window.FOSS.dom.el("button", {
       className: "btn btn-icon btn-ghost btn-sm",

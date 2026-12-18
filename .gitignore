@@ -43,4 +43,10 @@ tests/parity/_cache/
 lint_report*.txt
 scripts/lint_report*.txt
 .lint_cache.json
+dist-pages/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/
+android/app/release-keystore.jks
 
