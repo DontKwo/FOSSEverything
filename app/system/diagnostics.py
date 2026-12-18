@@ -1,6 +1,7 @@
 """Sanitized diagnostics report generator omitting sensitive paths and personal data."""
 from __future__ import annotations
 
+import copy
 import datetime
 import importlib.util
 import json
@@ -9,10 +10,14 @@ import platform
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
 from app.core.tool_inventory import get_tool_inventory, validate_tool_inventory
+
+_DEPS_CACHE_TTL_SEC = 15.0
+_DEPS_CACHE: tuple[float, dict[str, dict[str, Any]]] | None = None
 
 
 def sanitize_path(path_str: str) -> str:
@@ -48,7 +53,12 @@ def _probe_tool_version(binary_path: str, arg: str = "--version") -> str | None:
 
 
 def check_external_dependencies() -> dict[str, dict[str, Any]]:
-    # Query installed external tools and built-in media/CAD runtimes.
+    # Query installed external tools and built-in media/CAD runtimes with short TTL cache.
+    global _DEPS_CACHE
+    now = time.monotonic()
+    if _DEPS_CACHE is not None and (now - _DEPS_CACHE[0]) < _DEPS_CACHE_TTL_SEC:
+        return copy.deepcopy(_DEPS_CACHE[1])
+
     dependencies: dict[str, tuple[list[str], str, str]] = {
         "ffmpeg": (["ffmpeg"], "-version", "Required for video transcoding and media timelines"),
         "tesseract": (["tesseract"], "--version", "Required for offline OCR extraction"),
@@ -97,6 +107,7 @@ def check_external_dependencies() -> dict[str, dict[str, Any]]:
         "version": "Built-in" if ocp_available else None,
         "description": "Built-in OpenCASCADE STEP/IGES CAD engine",
     }
+    _DEPS_CACHE = (now, copy.deepcopy(results))
     return results
 
 

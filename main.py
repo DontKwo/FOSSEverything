@@ -15,9 +15,7 @@ from typing import Any
 import webview
 from webview.dom import DOMEventHandler
 
-from app.core.cli_batch import run_cli_batch
 from app.core.theme import THEME_BG_MAP
-from app.system.install_options import apply_install_options
 from app.system.settings import get_setting
 from app.system.shell_integration import (
     app_icon_path,
@@ -353,9 +351,13 @@ def prompt_missing_webview2() -> None:
 
 def main() -> None:
     # Desktop application entry point.
-    cli_exit = run_cli_batch(sys.argv[1:])
-    if cli_exit is not None:
-        raise SystemExit(cli_exit)
+    batch_flags = {"--pdf-merge", "--pdf-compress", "--pdf-split", "--convert", "--metadata-strip"}
+    if any(flag in sys.argv[1:] for flag in batch_flags):
+        from app.core.cli_batch import run_cli_batch  # noqa: 13 (lazy CLI batch load avoids importing 2s of heavy ops during GUI boot)
+
+        cli_exit = run_cli_batch(sys.argv[1:])
+        if cli_exit is not None:
+            raise SystemExit(cli_exit)
     if "--verify-api" in sys.argv:
         api_ok, report = verify_api_completeness()
         summary = {
@@ -372,6 +374,8 @@ def main() -> None:
     if shot_arg:
         raise SystemExit(_capture_headless_screenshot(shot_arg))
     if "--configure" in sys.argv:
+        from app.system.install_options import apply_install_options  # noqa: 13
+
         configured, _message = apply_install_options(sys.argv[1:])
         sys.exit(0 if configured else 1)
     if "--register-shell" in sys.argv or "--install-desktop" in sys.argv:
