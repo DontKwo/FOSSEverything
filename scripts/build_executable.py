@@ -32,6 +32,22 @@ GUI_AND_TEST_EXCLUDES = [
     "scipy.tests",
     "matplotlib.tests",
     "pydoc_data",
+    "_pytest",
+    "setuptools",
+    "pkg_resources",
+    "distutils",
+    "pygments",
+    "py",
+    "pluggy",
+    "unittest",
+    "pydoc",
+    "test",
+    "sympy",
+    "torch",
+    "tensorflow",
+    "sphinx",
+    "docutils",
+    "PIL.ImageQt",
 ]
 
 
@@ -198,11 +214,12 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
     else:
         cmd.append("--onedir")
 
-    # Bundles branding assets and embeds the exe icon so Explorer/taskbar/"Open
-    # with" show FOSSEverything's icon instead of the generic Python one.
+    # Bundle runtime brand icons only (keep screenshots/demo GIF out of binaries).
     assets_dir = os.path.join(ROOT_DIR, "assets")
-    if os.path.exists(assets_dir):
-        cmd.extend(["--add-data", f"{assets_dir}{os.pathsep}assets"])
+    for icon_name in ("icon.ico", "icon.png"):
+        icon_file = os.path.join(assets_dir, icon_name)
+        if os.path.isfile(icon_file):
+            cmd.extend(["--add-data", f"{icon_file}{os.pathsep}assets"])
     web_dir = os.path.join(ROOT_DIR, "app", "web")
     if os.path.exists(web_dir):
         cmd.extend(["--add-data", f"{web_dir}{os.pathsep}app/web"])

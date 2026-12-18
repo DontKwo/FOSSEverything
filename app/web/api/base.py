@@ -33,9 +33,6 @@ from app.web.api.result import api_method, fail, ok, require
 import webbrowser
 from app.core.tool_registry import get_default_registry
 from app.core.theme import default_palette
-from app.system.diagnostics import generate_diagnostics_report
-from app.system.samples import SUPPORTED_SAMPLE_STUDIOS, get_or_create_sample_file
-from app.core.tool_inventory import get_tool_inventory
 
 
 def _sanitize_filter_ext(ext: str) -> str:
@@ -444,11 +441,37 @@ class BaseApi:
 
     @api_method
     def copy_to_clipboard(self, params: dict[str, Any]) -> dict[str, Any]:
-        # Copy plain text string to system clipboard.
+        # Copy plain text string cleanly to system clipboard via native Win32 API when available.
         text = str(params.get("text", ""))
         if sys.platform == "win32":
-            cmd = ["powershell", "-NoProfile", "-Command", "Set-Clipboard", "-Value", text]
-            subprocess.run(cmd, capture_output=True, text=True, check=False)
+            import ctypes  # noqa: 13 (Windows native clipboard call avoids PowerShell startup)
+            from ctypes import wintypes  # noqa: 13
+
+            try:
+                user32 = ctypes.windll.user32
+                kernel32 = ctypes.windll.kernel32
+                kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+                kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+                kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+                kernel32.GlobalLock.restype = ctypes.c_void_p
+                kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+                user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+                encoded = text.encode("utf-16-le") + b"\x00\x00"
+                if user32.OpenClipboard(None):
+                    try:
+                        user32.EmptyClipboard()
+                        h_mem = kernel32.GlobalAlloc(0x0042, len(encoded))
+                        if h_mem:
+                            ptr = kernel32.GlobalLock(h_mem)
+                            if ptr:
+                                ctypes.memmove(ptr, encoded, len(encoded))
+                                kernel32.GlobalUnlock(h_mem)
+                                user32.SetClipboardData(13, h_mem)
+                    finally:
+                        user32.CloseClipboard()
+                return ok()
+            except Exception as exc:
+                return fail(f"Clipboard unavailable: {exc}", code="ClipboardError")
         return ok()
 
     @api_method
