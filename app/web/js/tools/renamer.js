@@ -112,7 +112,7 @@ window.FOSS = window.FOSS || {};
 
     // Left Column: Step Stack Builder
     var stepsHost = window.FOSS.dom.el("div", {
-      className: "flex-col gap-2 grow overflow-y-auto",
+      className: "flex-col gap-2 grow overflow-y-auto ui-rubber-scroll",
       "data-testid": "renamer-steps-list",
       style: "min-height: 0; min-width: 0;"
     });

@@ -410,7 +410,7 @@ window.FOSS = window.FOSS || {};
 
     // Draggable Layers List
     var layersCard = window.FOSS.dom.el("div", {
-      className: "flex flex-col gap-1 overflow-y-auto max-h-60",
+      className: "flex flex-col gap-1 overflow-y-auto max-h-60 ui-rubber-scroll",
       "data-testid": "collage-layers-list"
     });
     var layersList = window.FOSS.dom.el("div", {
@@ -1511,6 +1511,7 @@ window.FOSS = window.FOSS || {};
 
     // Export Logic
     function handleSave() {
+      // Save with ui-pulse-confirm feedback token
       if (!layers.length) {
         showError("Please add images before saving collage.");
         return;

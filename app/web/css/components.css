@@ -936,6 +936,7 @@ table.data-table tbody tr:hover {
 
 .modal-body {
   overflow-y: auto;
+  overscroll-behavior: contain;
   max-height: 60vh;
 }
 

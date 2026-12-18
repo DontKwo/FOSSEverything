@@ -27,6 +27,7 @@ RELEASE_ASSETS = {
     "FOSSEverything-Windows-Installer.exe",
     "FOSSEverything-macOS.dmg",
     "FOSSEverything-Linux.tar.gz",
+    "FOSSEverything-Android.apk",
 }
 
 
@@ -158,9 +159,9 @@ def load_workflow() -> dict[str, object]:
 
 def test_workflow_builds_every_platform_and_publishes() -> None:
     jobs = load_workflow()["jobs"]
-    assert {"lint-and-test", "build-windows", "build-linux", "build-macos", "release"} <= set(jobs)
+    assert {"lint-and-test", "build-windows", "build-linux", "build-macos", "build-android", "release"} <= set(jobs)
     assert jobs["release"]["permissions"]["contents"] == "write"
-    assert set(jobs["release"]["needs"]) == {"lint-and-test", "build-windows", "build-linux", "build-macos"}
+    assert set(jobs["release"]["needs"]) == {"lint-and-test", "build-windows", "build-linux", "build-macos", "build-android"}
 
 
 def test_workflow_triggers_on_push_and_pr() -> None:

@@ -44,13 +44,13 @@ window.FOSS = window.FOSS || {};
         return;
       }
 
-      var scrim = window.FOSS.dom.el("div", { className: "scrim", "data-overlay": "true" });
+      var scrim = window.FOSS.dom.el("div", { className: "scrim ui-focus-scrim", "data-overlay": "true" });
       var titleEl = window.FOSS.dom.el("h3", { className: "card-title", text: title });
       var msgEl = window.FOSS.dom.el("p", { className: "desc", text: message });
 
       var okBtn = window.FOSS.dom.el("button", {
         title: buttonText,
-        className: "btn btn-primary",
+        className: "btn btn-primary ui-pulse-confirm",
         text: buttonText,
         "data-testid": "modal-alert-btn",
         onClick: function () {
@@ -61,7 +61,7 @@ window.FOSS = window.FOSS || {};
 
       var actionsEl = window.FOSS.dom.el("div", { className: "row end" }, [okBtn]);
       var modalEl = window.FOSS.dom.el("div", {
-        className: "modal",
+        className: "modal ui-mask-reveal",
         role: "dialog",
         "aria-modal": "true",
         "data-testid": "alert-modal"
@@ -114,13 +114,13 @@ window.FOSS = window.FOSS || {};
         return;
       }
 
-      var scrim = window.FOSS.dom.el("div", { className: "scrim", "data-overlay": "true" });
+      var scrim = window.FOSS.dom.el("div", { className: "scrim ui-focus-scrim", "data-overlay": "true" });
       var titleEl = window.FOSS.dom.el("h3", { className: "card-title", text: title });
       var msgEl = window.FOSS.dom.el("p", { className: "desc", text: message });
 
       var confirmBtn = window.FOSS.dom.el("button", {
         title: confirmText,
-        className: "btn " + (danger ? "btn-danger" : "btn-primary"),
+        className: "btn " + (danger ? "btn-danger" : "btn-primary") + " ui-pulse-confirm",
         text: confirmText,
         "data-testid": "modal-confirm-btn",
         onClick: function () {
@@ -142,7 +142,7 @@ window.FOSS = window.FOSS || {};
 
       var actionsEl = window.FOSS.dom.el("div", { className: "row end" }, [cancelBtn, confirmBtn]);
       var modalEl = window.FOSS.dom.el("div", {
-        className: "modal",
+        className: "modal ui-mask-reveal",
         role: "dialog",
         "aria-modal": "true",
         "data-testid": "confirm-modal"
@@ -196,7 +196,7 @@ window.FOSS = window.FOSS || {};
         return;
       }
 
-      var scrim = window.FOSS.dom.el("div", { className: "scrim", "data-overlay": "true" });
+      var scrim = window.FOSS.dom.el("div", { className: "scrim ui-focus-scrim", "data-overlay": "true" });
       var titleEl = window.FOSS.dom.el("h3", { className: "card-title", text: title });
       var msgEl = window.FOSS.dom.el("p", { className: "desc", text: message });
 
@@ -222,7 +222,7 @@ window.FOSS = window.FOSS || {};
 
       var confirmBtn = window.FOSS.dom.el("button", {
         title: confirmText,
-        className: "btn btn-primary",
+        className: "btn btn-primary ui-pulse-confirm",
         text: confirmText,
         "data-testid": "modal-prompt-confirm-btn",
         onClick: function () {
@@ -244,7 +244,7 @@ window.FOSS = window.FOSS || {};
 
       var actionsEl = window.FOSS.dom.el("div", { className: "row end" }, [cancelBtn, confirmBtn]);
       var modalEl = window.FOSS.dom.el("div", {
-        className: "modal",
+        className: "modal ui-mask-reveal",
         role: "dialog",
         "aria-modal": "true",
         "data-testid": "prompt-modal"
@@ -291,7 +291,7 @@ window.FOSS = window.FOSS || {};
         return;
       }
 
-      var scrim = window.FOSS.dom.el("div", { className: "scrim", "data-overlay": "true" });
+      var scrim = window.FOSS.dom.el("div", { className: "scrim ui-focus-scrim", "data-overlay": "true" });
       var titleEl = window.FOSS.dom.el("h3", { className: "card-title", text: opts.title || "" });
       var bodyEl = window.FOSS.dom.el("div", { className: "modal-body stack" }, [opts.content]);
 
@@ -310,7 +310,7 @@ window.FOSS = window.FOSS || {};
         actionBtns.push(cancelBtn);
       }
       var confirmBtn = window.FOSS.dom.el("button", {
-        className: "btn btn-primary",
+        className: "btn btn-primary ui-pulse-confirm",
         text: confirmText,
         title: confirmText,
         "data-testid": testid + "-confirm",
@@ -324,7 +324,7 @@ window.FOSS = window.FOSS || {};
 
       var actionsEl = window.FOSS.dom.el("div", { className: "row end" }, actionBtns);
       var modalEl = window.FOSS.dom.el("div", {
-        className: "modal",
+        className: "modal ui-mask-reveal",
         role: "dialog",
         "aria-modal": "true",
         "data-testid": testid

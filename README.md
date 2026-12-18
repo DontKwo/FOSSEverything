@@ -6,7 +6,7 @@
 
 **24 desktop tools for PDFs, images, media and data. Files stay local.**
 
-[![Release](https://img.shields.io/github/v/release/DontKwo/FOSSEverything?style=flat-square)](https://github.com/DontKwo/FOSSEverything/releases/latest) [![CI](https://img.shields.io/github/actions/workflow/status/DontKwo/FOSSEverything/ci.yml?branch=main&style=flat-square)](https://github.com/DontKwo/FOSSEverything/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/DontKwo/FOSSEverything?style=flat-square)](LICENSE) ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-informational?style=flat-square)
+[![Release](https://img.shields.io/github/v/release/DontKwo/FOSSEverything?style=flat-square)](https://github.com/DontKwo/FOSSEverything/releases/latest) [![CI](https://img.shields.io/github/actions/workflow/status/DontKwo/FOSSEverything/ci.yml?branch=main&style=flat-square)](https://github.com/DontKwo/FOSSEverything/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/DontKwo/FOSSEverything?style=flat-square)](LICENSE) ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20%7C%20Web-informational?style=flat-square)
 
 Small file jobs often end with uploading a private file to a website you know nothing about. FOSSEverything does those jobs in one desktop app: merge and split PDFs, convert and compress files, read text from scans, edit images, vectorize graphics, trim audio and video, and open 3D models. Files are opened and saved on your own computer, with no account. Two tools go online by design and are marked "Uses network"; the [Privacy Statement](PRIVACY.md) lists every connection the app can make.
 
@@ -16,9 +16,11 @@ Small file jobs often end with uploading a private file to a website you know no
 
 | Platform | Download | How to Install |
 | :--- | :--- | :--- |
+| **Live Web App** | [Launch Online (No Install)](https://dontkwo.github.io/FOSSEverything/) | Browser client session (no upload) |
 | **Windows** | [FOSSEverything-Windows-Installer.exe](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Windows-Installer.exe) | [Windows Install Steps](docs/INSTALLATION.md#windows) |
 | **macOS** (Apple Silicon) | [FOSSEverything-macOS.dmg](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-macOS.dmg) | [macOS Install Steps](docs/INSTALLATION.md#macos) |
 | **Linux** | [FOSSEverything-Linux.tar.gz](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Linux.tar.gz) | [Linux Install Steps](docs/INSTALLATION.md#linux) |
+| **Android** | [FOSSEverything-Android.apk](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Android.apk) | [Android APK Guide](docs/APK_INSTALLATION.md) |
 
 Browse release notes on [All Releases](https://github.com/DontKwo/FOSSEverything/releases/latest). Installers are 200 to 370 MB because they include FFmpeg, OCR and image libraries.
 
@@ -80,7 +82,7 @@ Checked against each project's own documentation on 2026-12-09.
 ## Documentation
 
 ### User Documentation
-- [User Guide](docs/USER_GUIDE.md) | [Desktop Installation Guide](docs/INSTALLATION.md) | [Frequently Asked Questions](docs/FAQ.md) | [Privacy Statement](PRIVACY.md)
+- [User Guide](docs/USER_GUIDE.md) | [Desktop Installation Guide](docs/INSTALLATION.md) | [Android APK Guide](docs/APK_INSTALLATION.md) | [Frequently Asked Questions](docs/FAQ.md) | [Privacy Statement](PRIVACY.md)
 
 ### Developer Documentation
 - [Developer Guide](docs/DEVELOPMENT.md) | [Developer uv Installation](docs/UV_INSTALLATION.md) | [Contributing Guidelines](CONTRIBUTING.md) | [Changelog](CHANGELOG.md) | [AI Agent Reference](AGENTS.md)

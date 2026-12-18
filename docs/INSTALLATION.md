@@ -43,6 +43,13 @@ The build is for Apple Silicon. Intel Macs are not supported yet.
 
 ---
 
+### Android & Live Web
+
+- **Android APK**: Download `FOSSEverything-Android.apk` from [Latest Releases](https://github.com/DontKwo/FOSSEverything/releases/latest) and follow [Android APK Installation Guide](APK_INSTALLATION.md).
+- **Live Web App**: Launch the browser edition at [FOSSEverything Web App](https://dontkwo.github.io/FOSSEverything/) (`text`, `data`, `encoding`, `markdown`, and `unit_converter` tools run offline directly in your browser).
+
+---
+
 ## Installer Size & Optional AI Downloads
 
 - **Installer & Bundle Footprint**: Installers are about 200 MB (Windows), 280 MB (macOS), and 370 MB (Linux) compressed depending on platform and exclude heavy optional neural network weights and unused UI toolkits.
@@ -76,6 +83,7 @@ Run `sha256sum -c SHA256SUMS.txt --ignore-missing` in the download folder.
 ## Related Documentation
 
 - [Project Overview](../README.md)
+- [Android APK Installation Guide](APK_INSTALLATION.md)
 - [User Guide](USER_GUIDE.md)
 - [Frequently Asked Questions](FAQ.md)
 - [Privacy Statement](../PRIVACY.md)
