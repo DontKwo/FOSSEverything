@@ -114,6 +114,7 @@ Filename: "{app}\{#MyAppExeName}"; Check: ShouldRelaunchAfterSilentUpdate; Flags
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
+Type: filesandordirs; Name: "{app}\foss-worker"
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: files; Name: "{app}\*.log"
 Type: files; Name: "{app}\*.tmp"

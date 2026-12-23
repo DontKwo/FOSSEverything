@@ -6,7 +6,6 @@ import subprocess
 from pathlib import Path
 
 import imageio_ffmpeg
-import webview
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENTRY_POINT = os.path.join(ROOT_DIR, "main.py")
@@ -31,6 +30,12 @@ GUI_AND_TEST_EXCLUDES = [
     "numpy.testing",
     "scipy.tests",
     "matplotlib.tests",
+    "matplotlib",
+    "webview",
+    "pythonnet",
+    "clr_loader",
+    "bottle",
+    "proxy_tools",
     "pydoc_data",
     "_pytest",
     "pluggy",
@@ -214,15 +219,12 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
         icon_file = os.path.join(assets_dir, icon_name)
         if os.path.isfile(icon_file):
             cmd.extend(["--add-data", f"{icon_file}{os.pathsep}assets"])
-    web_dir = os.path.join(ROOT_DIR, "app", "web")
+    ui_dist_dir = os.path.join(ROOT_DIR, "ui", "dist")
+    web_dir = ui_dist_dir if os.path.isdir(ui_dist_dir) else os.path.join(ROOT_DIR, "app", "web")
     if os.path.exists(web_dir):
-        cmd.extend(["--add-data", f"{web_dir}{os.pathsep}app/web"])
+        rel_web = "ui/dist" if web_dir == ui_dist_dir else "app/web"
+        cmd.extend(["--add-data", f"{web_dir}{os.pathsep}{rel_web}"])
     cmd.extend(["--add-data", f"{app_version_path}{os.pathsep}."])
-    import webview  # noqa: 13 (resolved after CLI flags are parsed)
-    wv_lib = os.path.join(os.path.dirname(webview.__file__), "lib")
-    if os.path.exists(wv_lib):
-        cmd.extend(["--add-data", f"{wv_lib}{os.pathsep}webview/lib"])
-        cmd.extend(["--add-data", f"{wv_lib}{os.pathsep}."])
 
     if sys.platform == "win32":
         icon_path = os.path.join(assets_dir, "icon.ico")
@@ -240,11 +242,6 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
 
     # Add hidden imports
     hidden_imports = [
-        "webview",
-        "pythonnet",
-        "clr_loader",
-        "bottle",
-        "proxy_tools",
         "pymupdf",
         "fitz",
         "PIL",
@@ -258,15 +255,11 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
         "shapely",
         "mapbox_earcut",
         "psutil",
-        "matplotlib",
         "pint",
         "yt_dlp",
     ]
     for imp in hidden_imports:
         cmd.extend(["--hidden-import", imp])
-    if sys.platform.startswith("linux"):
-        for linux_imp in ("gi", "gi.repository.Gtk", "gi.repository.WebKit2", "gi.repository.GLib", "gi.repository.Gdk"):
-            cmd.extend(["--hidden-import", linux_imp])
 
     for exc in GUI_AND_TEST_EXCLUDES:
         cmd.extend(["--exclude-module", exc])

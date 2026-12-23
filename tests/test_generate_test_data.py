@@ -170,12 +170,13 @@ def test_m3u8_header(data_dir: Path) -> None:
 
 def test_mp4_has_video_and_aac_when_present(data_dir: Path) -> None:
     path = data_dir / "sample.mp4"
-    if not path.exists():
-        pytest.skip("sample.mp4 is optional and ffmpeg was unavailable")
     spec = importlib.util.spec_from_file_location("generate_test_data", GENERATOR)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     ffmpeg = module.find_ffmpeg()
+    if not path.exists():
+        assert ffmpeg is None
+        return
     assert ffmpeg is not None
     probe = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, text=True)
     assert "Video:" in probe.stderr

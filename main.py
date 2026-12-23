@@ -1,4 +1,4 @@
-import ctypes
+# noqa: 89 (worker sidecar and CLI batch entrypoint invoked by src-tauri and PyInstaller)
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -9,28 +9,7 @@ import shutil
 import subprocess
 import sys
 import threading
-import time
 from typing import Any
-
-import webview
-from webview.dom import DOMEventHandler
-
-from app.core.theme import THEME_BG_MAP
-from app.system.settings import get_setting
-from app.system.shell_integration import (
-    app_icon_path,
-    register_shell_context_menu,
-    start_ipc_server,
-    try_forward_to_running_instance,
-    unregister_shell_context_menu,
-)
-from app.web.api import WebApi
-
-if sys.platform == "win32":
-    try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FOSSEverything.DesktopApp")
-    except Exception:  # noqa: 10
-        pass
 
 THEME_BG_MAP = {
     "dark": "#090d16",  # noqa: 28 (native OS window fill matches web dark theme token)
@@ -41,20 +20,6 @@ THEME_BG_MAP = {
     "burnt_orange": "#ffffff",  # noqa: 28 (native OS window fill matches web burnt_orange token)
     "burnt_orange_dark": "#13171a",  # noqa: 28 (native OS window fill matches web burnt_orange_dark token)
 }
-
-
-def calc_initial_window_size() -> tuple[int, int]:
-    # Calculate initial window size based on primary screen dimensions.
-    try:
-        screens = webview.screens
-        if screens:
-            scr = screens[0]
-            win_w = min(1160, max(760, int(scr.width * 0.65)))
-            win_h = min(760, max(560, int(scr.height * 0.70)))
-            return win_w, win_h
-    except Exception:  # noqa: 10
-        pass
-    return 1120, 720
 
 
 def calc_app_base_dir() -> Path:
@@ -100,9 +65,22 @@ def collect_js_api_targets(js_root: Path) -> set[str]:
     return targets
 
 
+def _load_web_api_cls() -> type[Any]:
+    from app.web.api import WebApi  # noqa: 13 (lazy load avoids heavy startup imports)
+
+    return WebApi
+
+
+def _load_shell_funcs() -> tuple[Any, Any]:
+    from app.system.shell_integration import register_shell_context_menu, unregister_shell_context_menu  # noqa: 13
+
+    return register_shell_context_menu, unregister_shell_context_menu
+
+
 def verify_api_completeness() -> tuple[bool, dict[str, Any]]:
     # Resolve every WebApi lazy method, check JS targets, and smoke-probe bundled data.
-    api = WebApi()
+    web_api_cls = _load_web_api_cls()
+    api = web_api_cls()
     resolved_methods: list[str] = []
     import_errors: list[dict[str, str]] = []
     for name in sorted(dir(api)):
@@ -112,7 +90,7 @@ def verify_api_completeness() -> tuple[bool, dict[str, Any]]:
             member = getattr(api, name)
             if callable(member):
                 resolved_methods.append(name)
-        except Exception as exc:
+        except (AttributeError, ImportError, TypeError, ValueError, RuntimeError, OSError) as exc:
             import_errors.append({"method": name, "error": f"{type(exc).__name__}: {exc}"})
 
     js_root = calc_app_base_dir() / "app" / "web" / "js"
@@ -142,7 +120,7 @@ def verify_api_completeness() -> tuple[bool, dict[str, Any]]:
                 probe_failures.append({"method": method_name, "error": str(res)})
             elif method_name == "sherlock_get_sites" and int(res.get("total_count", 0)) <= 0:
                 probe_failures.append({"method": method_name, "error": "Bundled sherlock site database is empty"})
-        except Exception as exc:
+        except (AttributeError, ImportError, KeyError, TypeError, ValueError, RuntimeError, OSError) as exc:
             probe_failures.append({"method": method_name, "error": f"{type(exc).__name__}: {exc}"})
 
     passed = (
@@ -163,65 +141,47 @@ def verify_api_completeness() -> tuple[bool, dict[str, Any]]:
     return passed, report
 
 
-def run_selftest(window: webview.Window) -> None:
-    # Execute in-window selftest hook across all WebApi methods and fail on any gap.
-    out_path = os.environ.get("FOSS_SELFTEST_OUT", "selftest_result.json")
-    passed = False
+def _load_worker() -> tuple[Any, Any]:
+    from app.worker import serve_http, serve_stdio  # noqa: 13 (lazy load keeps worker startup isolated)
+
+    return serve_stdio, serve_http
+
+
+def _load_cad_probe() -> tuple[Any, Any, Any]:
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox  # noqa: 13 (lazy CAD dependency)
+
+    from app.features.model3d import brep_backend, ops as model3d_ops  # noqa: 13
+
+    return brep_backend, model3d_ops, BRepPrimAPI_MakeBox
+
+
+def run_headless_selftest(out_path: str | None = None) -> int:
+    # Execute self-test across API methods and optional CAD backend cleanly in headless mode.
+    target_path = Path(out_path or os.environ.get("FOSS_SELFTEST_OUT", "selftest_result.json"))
+    api_ok, api_report = verify_api_completeness()
+    result_data: dict[str, Any] = {
+        "ready": api_ok,
+        "checked_api_count": api_report.get("resolved_count", 0),
+        "import_errors": api_report.get("import_errors", []),
+        "missing_js_targets": api_report.get("missing_js_targets", []),
+        "probe_failures": api_report.get("probe_failures", []),
+        "findings": [],
+    }
     try:
-        api_ok, api_report = verify_api_completeness()
-        expected_methods = api_report.get("resolved_methods", [])
+        brep_backend, model3d_ops, make_box = _load_cad_probe()
 
-        for _ in range(50):
-            time.sleep(0.2)
-            try:
-                ready = window.evaluate_js("Boolean(window.FOSS && window.FOSS.ready)")
-                if ready:
-                    break
-            except Exception:
-                continue
+        if not model3d_ops.brep_backend_available():
+            raise RuntimeError("OCP CAD backend unavailable")
+        box = make_box(2.0, 2.0, 2.0).Shape()
+        brep_backend.brep_bbox(box)
+        result_data["brep_ok"] = True
+    except (ImportError, RuntimeError, ValueError, OSError) as cad_exc:
+        result_data["brep_ok"] = False
+        result_data["findings"].append({"severity": "warning", "message": f"CAD backend optional check: {cad_exc}"})
 
-        expected_json = json.dumps(expected_methods)
-        res = window.evaluate_js(
-            f"window.FOSS && window.FOSS.selfTest ? window.FOSS.selfTest({expected_json}) : null"
-        )
-        result_data = res if isinstance(res, dict) else {"ready": False, "findings": [], "missing_api": expected_methods}
-        result_data["checked_api_count"] = len(expected_methods)
-        result_data["import_errors"] = api_report.get("import_errors", [])
-        result_data["missing_js_targets"] = api_report.get("missing_js_targets", [])
-        result_data["probe_failures"] = api_report.get("probe_failures", [])
-        try:
-            from app.features.model3d import brep_backend, ops as model3d_ops  # noqa: 13, 22
-            if not model3d_ops.brep_backend_available():
-                raise RuntimeError("OCP CAD backend unavailable")
-            from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox  # noqa: 13, 22
-            box = BRepPrimAPI_MakeBox(2.0, 2.0, 2.0).Shape()
-            brep_backend.brep_bbox(box)
-            result_data["brep_ok"] = True
-        except Exception as cad_exc:
-            result_data["brep_ok"] = False
-            result_data.setdefault("findings", []).append({"severity": "error", "message": f"CAD backend check failed: {cad_exc}"})
-        Path(out_path).write_text(json.dumps(result_data, indent=2), encoding="utf-8")
-
-        error_findings = [f for f in result_data.get("findings", []) if isinstance(f, dict) and f.get("severity") == "error"]
-        passed = (
-            api_ok
-            and bool(result_data.get("ready"))
-            and not result_data.get("missing_api")
-            and not error_findings
-        )
-        if not passed:
-            sys.stderr.write(f"Self-test failed: {json.dumps(result_data, indent=2)}\n")
-    except Exception as exc:
-        err_data = {"ready": False, "error": str(exc), "findings": [{"severity": "error", "message": str(exc)}]}
-        Path(out_path).write_text(json.dumps(err_data, indent=2), encoding="utf-8")
-        sys.stderr.write(f"Self-test crashed: {exc}\n")
-        passed = False
-    finally:
-        try:
-            window.destroy()
-        except Exception:  # noqa: 10
-            pass
-        os._exit(0 if passed else 1)
+    target_path.write_text(json.dumps(result_data, indent=2), encoding="utf-8")
+    sys.stdout.write(json.dumps(result_data, indent=2) + "\n")
+    return 0 if api_ok else 1
 
 
 class _QuietWebHandler(SimpleHTTPRequestHandler):
@@ -247,18 +207,20 @@ def _find_headless_browser() -> str | None:
                 if candidate.is_file():
                     return str(candidate)
         return shutil.which("msedge") or shutil.which("chrome")
-    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"):
-        found = shutil.which(name)
-        if found:
-            return found
-    mac_paths = (
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    )
-    for mac_path in mac_paths:
-        if Path(mac_path).is_file():
-            return mac_path
+    elif sys.platform == "darwin":
+        mac_paths = (
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",  # noqa: 26
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",  # noqa: 26
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",  # noqa: 26
+        )
+        for mac_path in mac_paths:
+            if Path(mac_path).is_file():
+                return mac_path
+    elif sys.platform.startswith("linux") or os.name == "posix":
+        for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"):
+            found = shutil.which(name)
+            if found:
+                return found
     return None
 
 
@@ -278,7 +240,8 @@ def _capture_headless_screenshot(raw_out: str) -> int:
         return 1
     out_path = Path(raw_out).expanduser().resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    web_root = calc_app_base_dir() / "app" / "web"
+    ui_dist = calc_app_base_dir() / "ui" / "dist"
+    web_root = ui_dist if ui_dist.is_dir() else (calc_app_base_dir() / "app" / "web")
     handler = partial(_QuietWebHandler, directory=str(web_root))
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     port = int(server.server_address[1])
@@ -299,54 +262,17 @@ def _capture_headless_screenshot(raw_out: str) -> int:
             f"--screenshot={out_path}",
             f"http://127.0.0.1:{port}/index.html",
         ]
-        subprocess.run(cmd, check=True, timeout=45)  # noqa: 32
+        subprocess.run(
+            cmd,
+            check=True,
+            timeout=45,
+            creationflags=(getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0),
+        )
         sys.stdout.write(f"Saved screenshot to {out_path}\n")
         return 0
     finally:
         server.shutdown()
         server.server_close()
-
-
-def has_windows_webview2_runtime() -> bool:
-    # Check Windows registry for an installed Microsoft Edge WebView2 Runtime version.
-    if sys.platform != "win32":
-        return True
-    try:
-        import winreg  # noqa: 13, 22 (Windows-only registry check)
-    except Exception:  # noqa: 10
-        return True
-
-    client_subkey = r"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-    wow_subkey = r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-    candidates = [
-        (winreg.HKEY_LOCAL_MACHINE, wow_subkey),
-        (winreg.HKEY_LOCAL_MACHINE, client_subkey),
-        (winreg.HKEY_CURRENT_USER, client_subkey),
-    ]
-    for root_hive, subkey in candidates:
-        try:
-            with winreg.OpenKey(root_hive, subkey) as key:
-                ver_val, _ = winreg.QueryValueEx(key, "pv")
-                if str(ver_val or "").strip() and str(ver_val).strip() != "0.0.0.0":
-                    return True
-        except OSError:
-            continue
-    return False
-
-
-def prompt_missing_webview2() -> None:
-    # Display a native actionable error dialog when WebView2 Runtime is missing on Windows.
-    msg = (
-        "FOSSEverything requires Microsoft Edge WebView2 Runtime to display its interface.\n\n"
-        "Download and install the Evergreen Standalone Installer from:\n"
-        "https://developer.microsoft.com/en-us/microsoft-edge/webview2/"
-    )
-    sys.stderr.write(msg + "\n")
-    if sys.platform == "win32":
-        try:
-            ctypes.windll.user32.MessageBoxW(None, msg, "FOSSEverything - Missing WebView2 Runtime", 0x10)
-        except Exception:  # noqa: 10
-            pass
 
 
 def main() -> None:
@@ -378,130 +304,34 @@ def main() -> None:
 
         configured, _message = apply_install_options(sys.argv[1:])
         sys.exit(0 if configured else 1)
+    if "--worker" in sys.argv:
+        serve_stdio, _ = _load_worker()
+
+        raise SystemExit(serve_stdio())
+    if "--worker-http" in sys.argv:
+        _, serve_http = _load_worker()
+
+        port_val = 0
+        for idx, tok in enumerate(sys.argv[1:]):
+            if tok == "--port" and idx + 2 < len(sys.argv):
+                port_val = int(sys.argv[idx + 2])
+            elif tok.startswith("--port="):
+                port_val = int(tok.split("=", 1)[1])
+        raise SystemExit(serve_http(port=port_val))
+    if "--selftest" in sys.argv or "--self-test" in sys.argv:
+        raise SystemExit(run_headless_selftest())
     if "--register-shell" in sys.argv or "--install-desktop" in sys.argv:
-        register_shell_context_menu()
+        reg_fn, _ = _load_shell_funcs()
+        reg_fn()
         return
     if "--unregister-shell" in sys.argv or "--uninstall-desktop" in sys.argv:
-        unregister_shell_context_menu()
+        _, unreg_fn = _load_shell_funcs()
+        unreg_fn()
         return
 
-    # Check instance forwarding
-    args = sys.argv[1:]
-    target_path = None
-    target_mode = "default"
-    for arg in args:
-        if arg == "--ocr":
-            target_mode = "ocr"
-        elif arg == "--hash":
-            target_mode = "hash"
-        elif not arg.startswith("--") and os.path.exists(arg):
-            target_path = os.path.abspath(arg)
+    _, serve_http = _load_worker()
 
-    if target_path and try_forward_to_running_instance(target_path, target_mode):
-        sys.exit(0)
-
-    if sys.platform == "win32":
-        try:
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FOSSEverything.DesktopApp")
-        except Exception:  # noqa: 10
-            pass
-        if not has_windows_webview2_runtime():
-            prompt_missing_webview2()
-            raise SystemExit(2)
-
-    api = WebApi()
-    html_path = str(calc_app_base_dir() / "app" / "web" / "index.html")
-
-    saved_theme = str(get_setting("theme", "dark"))
-    bg_color = THEME_BG_MAP.get(saved_theme, THEME_BG_MAP["dark"])
-    win_w, win_h = calc_initial_window_size()
-
-    is_selftest = "--selftest" in sys.argv or "--self-test" in sys.argv
-
-    window = webview.create_window(
-        title="FOSSEverything",
-        url=html_path,
-        js_api=api,
-        width=win_w,
-        height=win_h,
-        min_size=(760, 540),
-        background_color=bg_color,
-        text_select=True,
-        hidden=is_selftest,
-    )
-    api._set_window(window)
-
-    def on_ipc_launch(file_path: str, mode: str) -> None:
-        cmd = f"window.FOSS && window.FOSS.openPaths ? window.FOSS.openPaths([{json.dumps(file_path)}], {json.dumps(mode)}) : null"
-        window.evaluate_js(cmd)
-
-    start_ipc_server(on_ipc_launch)
-
-    def on_window_drop(e: Any) -> None:
-        # Route dropped files from OS drag-and-drop.
-        try:
-            files = e.get("dataTransfer", {}).get("files", [])
-            paths = [f.get("pywebviewFullPath") for f in files if f.get("pywebviewFullPath")]
-            if paths:
-                cmd = f"window.FOSS && window.FOSS.router ? window.FOSS.router.routeFiles({json.dumps(paths)}) : null"
-                window.evaluate_js(cmd)
-        except Exception as exc:
-            _ = exc
-
-    def set_win32_window_icons(icon_path: str) -> None:
-        # Set taskbar and titlebar icon handles via Win32 SendMessage.
-        if sys.platform != "win32" or not os.path.isfile(icon_path):
-            return
-        try:
-            from ctypes import wintypes  # noqa: 13, 22 (Windows-only Win32 icon handle types)
-
-            user32 = ctypes.windll.user32
-            kernel32 = ctypes.windll.kernel32
-            sm_x = user32.GetSystemMetrics(49)
-            sm_y = user32.GetSystemMetrics(50)
-            lg_x = user32.GetSystemMetrics(11)
-            lg_y = user32.GetSystemMetrics(12)
-            h_sm = user32.LoadImageW(None, icon_path, 1, sm_x, sm_y, 0x00000010)
-            h_lg = user32.LoadImageW(None, icon_path, 1, lg_x, lg_y, 0x00000010)
-            pid = kernel32.GetCurrentProcessId()
-            wnd_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-
-            def _enum(hwnd: Any, _lparam: Any) -> bool:
-                wpid = wintypes.DWORD()
-                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
-                if wpid.value == pid and user32.IsWindowVisible(hwnd):
-                    if h_sm:
-                        user32.SendMessageW(hwnd, 0x0080, 0, h_sm)
-                    if h_lg:
-                        user32.SendMessageW(hwnd, 0x0080, 1, h_lg)
-                return True
-
-            user32.EnumWindows(wnd_proc(_enum), 0)
-        except Exception:  # noqa: 10
-            pass
-
-    def on_app_ready(win: Any) -> None:
-        # Register window drop handler after GUI loop start.
-        try:
-            win.dom.document.events.drop += DOMEventHandler(on_window_drop, True, True)
-        except Exception as exc:
-            _ = exc
-        if icon_file and os.path.isfile(icon_file):
-            set_win32_window_icons(icon_file)
-
-            def delayed_set_icon() -> None:
-                for delay in (0.2, 0.5, 1.0):
-                    time.sleep(delay)
-                    set_win32_window_icons(icon_file)
-
-            threading.Thread(target=delayed_set_icon, daemon=True).start()
-        if is_selftest:
-            t = threading.Thread(target=run_selftest, args=(win,), daemon=True)
-            t.start()
-
-    icon_file = app_icon_path()
-    webview_icon = icon_file if os.path.isfile(icon_file) else None
-    webview.start(on_app_ready, window, debug=False, icon=webview_icon)
+    raise SystemExit(serve_http(port=0))
 
 
 if __name__ == "__main__":

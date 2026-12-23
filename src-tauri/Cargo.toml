@@ -1,0 +1,20 @@
+[package]
+name = "fosseverything_desktop"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+description = "FOSSEverything Tauri v2 desktop application backed by foss-core and lazy Python worker."
+
+[[bin]]
+name = "FOSSEverything"
+path = "src/main.rs"
+
+[dependencies]
+adt-tauri-host = { git = "https://github.com/DontKwo/ai-dev-tools.git", tag = "v0.5.0" }
+foss-core = { path = "../crates/foss-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

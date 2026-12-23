@@ -58,9 +58,10 @@ Browse release notes on [All Releases](https://github.com/DontKwo/FOSSEverything
 | Data & Text | Data Studio, Text & Word Studio, Encoding & Decoding, Unit Converter |
 | Utilities | QR & Barcode Studio |
 
-- Works with the internet off, apart from the tools marked "Uses network" and first-time model downloads.
-- Seven colour themes and interface scaling from 50% to 250%.
-- The Windows installer can add right-click entries, and the uninstaller removes them again.
+- **Architecture**: Lightweight Tauri v2 desktop binary (`foss-core` native Rust) with lazy Python worker (`app/worker.py`) for native C/ML/OS backends, plus shared Astryx React 19 + Rust/WASM engine running offline on GitHub Pages and Android APK.
+- Works offline across desktop, browser WebAssembly, and Android, apart from the two tools marked "Uses network" and optional AI model downloads (`~/.u2net`).
+- Seven WCAG AA color themes and interface scaling from 50% to 250%.
+- The Windows installer optionally adds Explorer context-menu entries, and the uninstaller removes them cleanly.
 
 ## How It Compares
 

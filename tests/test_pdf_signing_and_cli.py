@@ -1,13 +1,8 @@
-"""Tests for PDF PKCS#12 digital signing, batch CLI, WebView2 check, stream hardening, and packaging."""
+"""Tests for PDF PKCS#12 digital signing, batch CLI, worker entrypoint helpers, stream hardening, and packaging."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from http.server import HTTPServer
-import io
-import json
 from pathlib import Path
-import threading
-import types
 import urllib.request
 
 from cryptography import x509
@@ -119,46 +114,16 @@ def test_cli_batch_mode_merge_split_and_errors(tmp_path: Path) -> None:
     assert run_cli_batch(["--help"]) is None
 
 
-def test_webview2_detection_and_prompt(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(app_main.sys, "platform", "win32")
+def test_entrypoint_screenshot_arg_theme_map_and_worker_dispatch(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    assert app_main._parse_screenshot_arg(["--screenshot", "shot.png"]) == "shot.png"
+    assert app_main._parse_screenshot_arg(["--screenshot=out.png"]) == "out.png"
+    assert app_main._parse_screenshot_arg(["--worker"]) is None
+    assert {"dark", "light", "solarized", "monokai", "cyberpunk", "burnt_orange", "burnt_orange_dark"} <= set(app_main.THEME_BG_MAP)
+    assert app_main.calc_app_base_dir().is_dir()
 
-    class _Key:
-        def __init__(self, pv: str) -> None:
-            self.pv = pv
-
-        def __enter__(self) -> "_Key":
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            return None
-
-    fake_winreg = types.SimpleNamespace(  # noqa: 32 (mocked winreg API namespace)
-        HKEY_LOCAL_MACHINE=1,  # noqa: 32 (mocked Windows registry constant)
-        HKEY_CURRENT_USER=2,  # noqa: 32 (mocked Windows registry constant)
-        OpenKey=lambda *_a: _Key("120.0.1.0"),  # noqa: 32 (mocked winreg API)
-        QueryValueEx=lambda k, _n: (k.pv, 1),  # noqa: 32 (mocked winreg API)
-    )
-    monkeypatch.setitem(app_main.sys.modules, "winreg", fake_winreg)  # noqa: 32 (mocked winreg module)
-    assert app_main.has_windows_webview2_runtime() is True
-
-    def _missing(*_a: object) -> None:
-        raise OSError("missing")
-
-    fake_winreg_missing = types.SimpleNamespace(  # noqa: 32 (mocked winreg API namespace)
-        HKEY_LOCAL_MACHINE=1,  # noqa: 32 (mocked Windows registry constant)
-        HKEY_CURRENT_USER=2,  # noqa: 32 (mocked Windows registry constant)
-        OpenKey=_missing,  # noqa: 32 (mocked winreg API)
-        QueryValueEx=lambda *_a: ("", 1),  # noqa: 32 (mocked winreg API)
-    )
-    monkeypatch.setitem(app_main.sys.modules, "winreg", fake_winreg_missing)  # noqa: 32 (mocked winreg module)
-    assert app_main.has_windows_webview2_runtime() is False
-
-    shown: list[str] = []
-    fake_user32 = types.SimpleNamespace(MessageBoxW=lambda _h, msg, _t, _f: shown.append(msg))
-    monkeypatch.setattr(app_main.ctypes, "windll", types.SimpleNamespace(user32=fake_user32), raising=False)  # noqa: 32 (mocked windll dialog)
-    app_main.prompt_missing_webview2()
-    assert len(shown) == 1
-    assert "webview2" in capsys.readouterr().err.lower()
+    monkeypatch.setattr(app_main, "_find_headless_browser", lambda: None)
+    assert app_main._capture_headless_screenshot("missing.png") == 1
+    assert "browser" in capsys.readouterr().err.lower()
 
 
 def test_media_stream_server_resolves_only_registered_canonical_paths(tmp_path: Path) -> None:

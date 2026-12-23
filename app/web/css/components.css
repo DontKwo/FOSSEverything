@@ -19,7 +19,7 @@
   background-color: var(--bg-surface);
   color: var(--text);
   box-shadow: var(--shadow-1);
-  transition: all var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   text-decoration: none;
 }
 
@@ -404,7 +404,7 @@ input[type="file"]::file-selector-button {
   border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
-  transition: all var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 
 .segmented button[aria-checked="true"],
@@ -617,7 +617,7 @@ table.data-table tbody tr:hover {
   color: var(--text-muted);
   font-size: var(--text-xs);
   cursor: pointer;
-  transition: all var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 
 .chip[aria-pressed="true"],
@@ -787,7 +787,7 @@ table.data-table tbody tr:hover {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: all var(--dur-fast) var(--ease);
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
 .tabs button[role="tab"]:hover {

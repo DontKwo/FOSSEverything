@@ -160,7 +160,7 @@ def start_ipc_server(window: Any) -> threading.Thread:
                             file_path = payload.get("file")
                             if file_path:
                                 route_file(window, file_path, force_mode=payload.get("force_mode"))
-                        except Exception as err:
+                        except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError, OSError, RuntimeError) as err:
                             _ = err
         except OSError as err:
             _ = err
@@ -168,7 +168,7 @@ def start_ipc_server(window: Any) -> threading.Thread:
             if srv is not None:
                 try:
                     srv.close()
-                except Exception as exc:
+                except OSError as exc:
                     _ = exc
 
     thread = threading.Thread(target=_listen, daemon=True)
@@ -230,9 +230,19 @@ def _progid_for_extension(ext: str) -> str:
     return f"FOSSEverything{ext}"
 
 
+def _load_winreg() -> Any:
+    if sys.platform != "win32":
+        raise ImportError("winreg module is only available on Windows.")
+    import winreg  # noqa: 13 (Windows registry module loaded lazily on win32)
+
+    return winreg
+
+
 def _register_windows(exe_path: str | None = None) -> tuple[bool, str]:
+    if sys.platform != "win32":
+        return False, "Windows shell registration requires win32."
     try:
-        import winreg  # noqa: 13, 22
+        winreg = _load_winreg()
     except ImportError:
         return False, "winreg module not available."
 
@@ -256,13 +266,15 @@ def _register_windows(exe_path: str | None = None) -> tuple[bool, str]:
             winreg.SetValueEx(key, "", 0, winreg.REG_SZ, command_str)
 
         return True, "Successfully registered 'Open in FOSSEverything' in Windows right-click context menu!"
-    except Exception as exc:
+    except OSError as exc:
         return False, f"Failed to register context menu: {exc}"
 
 
 def _unregister_windows() -> tuple[bool, str]:
+    if sys.platform != "win32":
+        return False, "Windows shell unregistration requires win32."
     try:
-        import winreg  # noqa: 13, 22
+        winreg = _load_winreg()
     except ImportError:
         return False, "winreg module not available."
 
@@ -276,8 +288,8 @@ def _unregister_windows() -> tuple[bool, str]:
                     except OSError:
                         break
             winreg.DeleteKey(root, sub_key)
-        except FileNotFoundError:  # noqa: 10 (best-effort cleanup; key already gone, nothing to do)
-            pass
+        except FileNotFoundError as err:
+            _ = err
 
     def delete_reg_value(root: Any, sub_key: str, value_name: str) -> None:
         try:
@@ -306,7 +318,7 @@ def _unregister_windows() -> tuple[bool, str]:
             _ = err
 
         return True, "Successfully removed FOSSEverything Windows shell and file-association entries."
-    except Exception as exc:
+    except OSError as exc:
         return False, f"Failed to unregister context menu: {exc}"
 
 
@@ -350,8 +362,10 @@ def is_default_for_extension(ext: str) -> bool:
 
 
 def _is_default_windows(ext: str) -> bool:
+    if sys.platform != "win32":
+        return False
     try:
-        import winreg  # noqa: 13, 22
+        winreg = _load_winreg()
     except ImportError:
         return False
     try:
@@ -364,6 +378,8 @@ def _is_default_windows(ext: str) -> bool:
 
 
 def _is_default_linux(ext: str) -> bool:
+    if not sys.platform.startswith("linux"):
+        return False
     if not shutil.which("xdg-mime"):
         return False
     mime, _ = mimetypes.guess_type(f"file{ext}")
@@ -378,8 +394,10 @@ def _is_default_linux(ext: str) -> bool:
 
 def _register_app_capabilities_windows() -> tuple[bool, str]:
     """Register FOSSEverything as a candidate app for its supported file types (HKCU only, no elevation)."""
+    if sys.platform != "win32":
+        return False, "Windows file association registration requires win32."
     try:
-        import winreg  # noqa: 13, 22
+        winreg = _load_winreg()
     except ImportError:
         return False, "winreg module not available."
 
@@ -412,12 +430,14 @@ def _register_app_capabilities_windows() -> tuple[bool, str]:
                 winreg.SetValueEx(key, progid, 0, winreg.REG_NONE, b"")
 
         return True, "Registered FOSSEverything as an available app for its supported file types."
-    except Exception as exc:
+    except OSError as exc:
         return False, f"Failed to register file associations: {exc}"
 
 
 def _sh_open_with_dialog_windows(ext: str) -> bool:
     """Open the native Windows 'Open with' picker scoped to one extension (Vista+ SHOpenWithDialog)."""
+    if sys.platform != "win32":
+        return False
     class _OpenAsInfo(ctypes.Structure):
         _fields_ = [
             ("pcszFile", ctypes.c_wchar_p),
@@ -488,6 +508,8 @@ def _set_default_windows(extensions: Iterable[str]) -> tuple[bool, str]:
 
 def _set_default_linux(extensions: Iterable[str]) -> tuple[bool, str]:
     """Set the default handler via xdg-mime, which applies immediately with no OS confirmation dialog."""
+    if not sys.platform.startswith("linux"):
+        return False, "Linux default-app registration requires linux."
     if not shutil.which("xdg-mime"):
         return False, "The xdg-mime tool is not installed.\n\n" + manual_association_instructions(extensions)
 
@@ -495,14 +517,23 @@ def _set_default_linux(extensions: Iterable[str]) -> tuple[bool, str]:
     if not ok:
         return False, message + "\n\n" + manual_association_instructions(extensions)
 
-    updated = []
+    ext_to_mime: list[tuple[str, str]] = []
+    seen_mimes: set[str] = set()
+    mimes: list[str] = []
     for ext in sorted(extensions):
         mime, _ = mimetypes.guess_type(f"file{ext}")
         if not mime:
             continue
-        result = subprocess.run(["xdg-mime", "default", "fosseverything.desktop", mime], capture_output=True)
+        ext_to_mime.append((ext, mime))
+        if mime not in seen_mimes:
+            seen_mimes.add(mime)
+            mimes.append(mime)
+
+    updated: list[str] = []
+    if mimes:
+        result = subprocess.run(["xdg-mime", "default", "fosseverything.desktop", *mimes], capture_output=True)
         if result.returncode == 0:
-            updated.append(ext)
+            updated = [ext for ext, _ in ext_to_mime]
 
     if not updated:
         return False, "Could not determine a MIME type for the selected file types.\n\n" + manual_association_instructions(extensions)
@@ -520,6 +551,8 @@ def _set_default_macos(extensions: Iterable[str]) -> tuple[bool, str]:
 # Linux
 def _register_linux(exe_path: str | None = None) -> tuple[bool, str]:
     """Install XDG Desktop entry and KDE/GNOME context menu action."""
+    if not sys.platform.startswith("linux"):
+        return False, "Linux desktop entry requires linux."
     if not exe_path:
         if getattr(sys, "frozen", False):
             exe_path = sys.executable
@@ -533,7 +566,7 @@ def _register_linux(exe_path: str | None = None) -> tuple[bool, str]:
             hicolor_dir = os.path.expanduser("~/.local/share/icons/hicolor/256x256/apps")
             os.makedirs(hicolor_dir, exist_ok=True)
             shutil.copyfile(icon_src, os.path.join(hicolor_dir, f"{icon_name}.png"))
-        except Exception:
+        except OSError:
             icon_name = icon_src
 
     desktop_content = f"""[Desktop Entry]
@@ -558,7 +591,7 @@ MimeType=application/pdf;image/png;image/jpeg;image/webp;image/gif;video/mp4;vid
             subprocess.run(["update-desktop-database", app_dir], capture_output=True)
 
         return True, f"Successfully created FreeDesktop entry at:\n  {desktop_file}"
-    except Exception as exc:
+    except (OSError, subprocess.SubprocessError) as exc:
         return False, f"Failed to create Linux desktop entry: {exc}"
 
 
@@ -571,7 +604,7 @@ def _unregister_linux() -> tuple[bool, str]:
         if os.path.exists(icon_file):
             os.remove(icon_file)
         return True, "Removed FOSSEverything Linux desktop integration."
-    except Exception as exc:
+    except OSError as exc:
         return False, f"Failed to remove desktop entry: {exc}"
 
 
@@ -592,7 +625,7 @@ def _register_macos(exe_path: str | None = None) -> tuple[bool, str]:
             f.write(f"#!/usr/bin/env bash\nexec {exe_path} \"$@\"\n")
         os.chmod(launcher, 0o755)
         return True, f"Successfully installed CLI launcher at:\n  {launcher}\n(Ensure ~/.local/bin is in your PATH)"
-    except Exception as exc:
+    except OSError as exc:
         return False, f"Failed to create macOS launcher: {exc}"
 
 
@@ -602,6 +635,6 @@ def _unregister_macos() -> tuple[bool, str]:
         try:
             os.remove(launcher)
             return True, "Removed macOS launcher."
-        except Exception as exc:
+        except OSError as exc:
             return False, str(exc)
     return True, "No launcher found."
