@@ -206,14 +206,15 @@ def test_astryx_ui_e2e_wasm_viewports_and_screenshots(browser: Browser, dist_url
 
     context = browser.new_context(viewport={"width": 1280, "height": 800}, accept_downloads=True)
     context.add_init_script(
-        """() => {
+        """(() => {
             window.__fossLastUiLatencyMs = 0;
-            const captureUiPaint = (eventTs) => {
+            const captureUiPaint = () => {
+                const startMs = performance.now();
                 let recorded = false;
                 const commitNow = () => {
                     if (recorded) return;
                     recorded = true;
-                    const deltaMs = Math.max(0.1, performance.now() - eventTs);
+                    const deltaMs = Math.max(0.1, performance.now() - startMs);
                     window.__fossLastUiLatencyMs = Math.round(deltaMs * 100) / 100;
                 };
                 const rootNode = document.getElementById('root') || document.body;
@@ -231,10 +232,10 @@ def test_astryx_ui_e2e_wasm_viewports_and_screenshots(browser: Browser, dist_url
                     requestAnimationFrame(commitNow);
                 }
             };
-            document.addEventListener('click', (pointerEvent) => captureUiPaint(pointerEvent.timeStamp), true);
-            document.addEventListener('input', (inputEvent) => captureUiPaint(inputEvent.timeStamp), true);
-            document.addEventListener('keydown', (keyEvent) => captureUiPaint(keyEvent.timeStamp), true);
-        }"""
+            document.addEventListener('click', captureUiPaint, true);
+            document.addEventListener('input', captureUiPaint, true);
+            document.addEventListener('keydown', captureUiPaint, true);
+        })();"""
     )
     try:
         page = context.new_page()
