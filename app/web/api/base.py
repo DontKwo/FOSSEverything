@@ -73,7 +73,7 @@ def make_py_call_handler(api: Any) -> Callable[[str, str], str]:
             method = getattr(api, name)
             res = method(*args)
             return json.dumps(res, default=str)
-        except Exception as exc:
+        except (AttributeError, ImportError, ValueError, TypeError, OSError, RuntimeError, json.JSONDecodeError) as exc:
             return json.dumps({"ok": False, "error": str(exc)})
 
     return py_call_handler
@@ -412,7 +412,7 @@ class BaseApi:
         if sys.platform == "win32":
             os.startfile(target)
         else:
-            subprocess.Popen(["xdg-open", target])
+            subprocess.Popen(["xdg-open", target], creationflags=0)
         return ok()
 
     @api_method
@@ -420,7 +420,6 @@ class BaseApi:
         # Open URL in default web browser.
         require(params, "url")
         target_url = str(params["url"]).strip()
-        import webbrowser  # noqa: 13
         webbrowser.open(target_url)
         return ok()
 
@@ -433,10 +432,11 @@ class BaseApi:
             if target.is_dir():
                 os.startfile(str(target))
             else:
-                subprocess.Popen(["explorer", f"/select,{target}"])
+                win_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                subprocess.Popen(["explorer", f"/select,{target}"], creationflags=win_flags)
         else:
             folder = target if target.is_dir() else target.parent
-            subprocess.Popen(["xdg-open", str(folder)])
+            subprocess.Popen(["xdg-open", str(folder)], creationflags=0)
         return ok()
 
     @api_method
@@ -470,7 +470,7 @@ class BaseApi:
                     finally:
                         user32.CloseClipboard()
                 return ok()
-            except Exception as exc:
+            except (AttributeError, OSError, UnicodeEncodeError, ValueError, TypeError) as exc:
                 return fail(f"Clipboard unavailable: {exc}", code="ClipboardError")
         return ok()
 
@@ -646,8 +646,8 @@ class BaseApi:
                 try:
                     if self._window:
                         self._window.destroy()
-                except Exception:  # noqa: 10
-                    pass
+                except (AttributeError, OSError, RuntimeError) as close_err:
+                    _ = close_err
                 os._exit(0)
 
             threading.Timer(0.9, _exit_for_update).start()

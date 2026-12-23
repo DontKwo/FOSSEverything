@@ -50,3 +50,10 @@ android/app/build/
 android/app/src/main/assets/
 android/app/release-keystore.jks
 
+# Rust & Web UI build artifacts
+target/
+ui/node_modules/
+ui/dist/
+ui/src/wasm/
+src-tauri/gen/
+

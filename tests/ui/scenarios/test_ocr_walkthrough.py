@@ -11,6 +11,7 @@ def test_ocr_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
     sample2 = str(fixtures_dir / "sample2.png") if (fixtures_dir / "sample2.png").exists() else sample1
 
     # --- Scenario: Document ---
+    api._dialog_answers.clear()
     api._dialog_answers.append(sample1)
     page.evaluate("window.FOSS.router.open('ocr', 'document')")
     page.click("[data-testid='ocr-file-picker-browse']")
@@ -29,6 +30,7 @@ def test_ocr_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
     api._dialog_answers.append(sample1)
     api._dialog_answers.append(out_pdf)
 
+    page.click("[data-testid='ocr-batch-clear-btn']")
     page.evaluate("window.FOSS.router.open('ocr', 'document')")
     page.click("[data-testid='ocr-file-picker-browse']")
     page.wait_for_timeout(200)
@@ -46,8 +48,9 @@ def test_ocr_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
     api._dialog_answers.append([sample1, sample2])
     api._dialog_answers.append(folder_path)
 
+    page.click("[data-testid='ocr-batch-clear-btn']")
     page.evaluate("window.FOSS.router.open('ocr', 'batch')")
-    page.click("[data-testid='ocr-batch-add-btn']")
+    page.click("[data-testid='ocr-file-picker-browse']")
     page.wait_for_timeout(200)
 
     expect(page.locator("[data-testid='ocr-batch-add-folder-btn']")).to_be_visible()

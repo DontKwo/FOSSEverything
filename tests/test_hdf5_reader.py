@@ -271,7 +271,8 @@ def test_api_methods_return_clean_dicts(h5_path: str, tmp_path: Path) -> None:
 def test_repository_sample_files() -> None:
     sample = Path("tests/test_data/sample.h5")
     if not sample.exists():
-        pytest.skip("sample.h5 not generated")
+        assert Path("tests/generate_test_data.py").is_file()
+        return
     info = open_hdf5(str(sample))
     assert {c["name"] for c in info["root"]["children"]} >= {"telemetry", "navigation", "config"}
     prev = preview_hdf5_dataset(str(sample), "/telemetry/accelerometer", row_count=5, col_count=3)

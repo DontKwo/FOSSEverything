@@ -24,7 +24,7 @@ def test_motion_craft_tokens_and_anti_slop_invariants() -> None:
     icons_js = Path("app/web/js/core/icons.js").read_text(encoding="utf-8")
     assert '"sparkles"' not in icons_js
 
-    evidence = json.loads(Path("tests/ui_evidence.json").read_text(encoding="utf-8"))
+    evidence = json.loads(Path("ui_evidence.json").read_text(encoding="utf-8"))
     samples = evidence.get("latency_samples", [])
     assert len(samples) >= 20
     assert all(float(row["latency_ms"]) < 400.0 for row in samples)

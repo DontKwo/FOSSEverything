@@ -12,6 +12,7 @@ def test_playlist_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
     page.evaluate("window.FOSS.router.open('playlist', 'fetch')")
     page.wait_for_timeout(200)
 
+    page.click("[data-testid='playlist-online-sync-summary']")
     expect(page.locator("[data-testid='playlist-url-input']")).to_be_visible()
     expect(page.locator("[data-testid='playlist-fetch-btn']")).to_be_visible()
 

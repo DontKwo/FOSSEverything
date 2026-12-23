@@ -34,6 +34,7 @@ class TestShellIntegration(unittest.TestCase):
         self.assertTrue(cmd.endswith(' "%1"'))
         self.assertTrue(cmd.startswith(f'"{dummy_exe}"'))
 
+    @patch.object(shell_integration.sys, "platform", "linux")
     @patch("os.makedirs")
     @patch("shutil.which")
     @patch("subprocess.run")
@@ -41,7 +42,8 @@ class TestShellIntegration(unittest.TestCase):
     def test_linux_registration_command_args(self, mock_copyfile: MagicMock, mock_run: MagicMock, mock_which: MagicMock, mock_makedirs: MagicMock) -> None:
         mock_which.return_value = None
         with patch("builtins.open", mock_open()) as mocked_file:
-            shell_integration._register_linux(exe_path="/usr/bin/dummy")
+            ok, msg = shell_integration._register_linux(exe_path="/usr/bin/dummy")
+            self.assertTrue(ok, msg)
 
             # Get the string written to the file
             write_calls = mocked_file().write.call_args_list
@@ -104,9 +106,10 @@ class TestShellIntegration(unittest.TestCase):
         fake_shell32 = MagicMock()
         fake_windll = SimpleNamespace(shell32=fake_shell32)
 
-        with patch.dict(sys.modules, {"winreg": fake_winreg}):
-            with patch.object(shell_integration.ctypes, "windll", fake_windll, create=True):
-                ok, msg = shell_integration._unregister_windows()
+        with patch.object(shell_integration.sys, "platform", "win32"):
+            with patch.dict(sys.modules, {"winreg": fake_winreg}):
+                with patch.object(shell_integration.ctypes, "windll", fake_windll, create=True):
+                    ok, msg = shell_integration._unregister_windows()
 
         self.assertTrue(ok, msg)
         self.assertIn(r"Software\Classes\*\shell\FOSSEverything", deleted_keys)
