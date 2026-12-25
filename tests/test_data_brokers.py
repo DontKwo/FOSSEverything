@@ -11,8 +11,10 @@ import pytest
 from app.core.tooltips import TOOLTIP_DICTIONARY, tooltip_search
 from app.features.data_brokers import engine
 from app.features.data_brokers.vendor import (
+    clock as fdb_clock,
     errors as fdb_errors,
     laws,
+    pages as fdb_pages,
     person as fdb_person,
     storage as fdb_storage,
     templates,
@@ -535,5 +537,118 @@ def test_phase6_broker_tiers_evidence_filtering_sorting_and_bulk_actions(
 
     engine.bulk_broker_action(keys, action="unskip")
     assert not any(r["skipped"] for r in engine.list_brokers(query=top5[0]["name"])["brokers"])
+
+
+def test_phase7_chase_replies_imap_folders_override_teach_bulk_mark_sent_and_skip_drafts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Phase 7: IMAP scans INBOX+Spam+All Mail read-only, override/teach update state, chase shows details, skip prompts drafts."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    engine.save_profile(name="Sam Example", email="sam@example.org", place="california")
+    gen = engine.generate_letters(limit=2, match="Acxiom")
+    assert gen["created"] >= 1
+    first_ref = gen["requests"][0]["ref"]
+    first_broker_key = gen["requests"][0]["broker"]
+
+    # Skip keeping drafts vs deleting drafts
+    keep = engine.toggle_broker_skip(first_broker_key, skip=True, delete_unsent_drafts=False)
+    assert keep["skipped"] is True
+    assert keep["unsent_drafts_count"] == 1
+    engine.toggle_broker_skip(first_broker_key, skip=False)
+    wipe = engine.toggle_broker_skip(first_broker_key, skip=True, delete_unsent_drafts=True)
+    assert wipe["removed_drafts"] == 1
+    engine.toggle_broker_skip(first_broker_key, skip=False)
+
+    # Generate new draft + bulk_mark_sent
+    gen2 = engine.generate_letters(limit=2, match="Acxiom")
+    ref2 = gen2["requests"][0]["ref"]
+    marked = engine.bulk_mark_sent(all_drafts=True)
+    assert marked["marked"] >= 1
+
+    # Manually put request past deadline & check acknowledged/answered filter inclusion
+    st = fdb_storage.load()
+    st["requests"][ref2]["state"] = "acknowledged"
+    st["requests"][ref2]["due_at"] = fdb_clock.now() - 3 * fdb_clock.DAY
+    fdb_storage.save(st)
+
+    sent_list = engine.list_requests(status="sent", sort_by="broker_name", sort_dir="asc")
+    assert any(r["ref"] == ref2 for r in sent_list["requests"])
+    assert sent_list["counts"]["sent_waiting"] >= 1
+
+    chased = engine.generate_chases()
+    assert chased["reminders_count"] >= 1
+    assert chased["reminders"][0]["body"]
+    queued = engine.queue_reminder(ref2)
+    assert queued["queued"] is True
+
+    # IMAP read-only scan across INBOX + Junk/Spam + All Mail
+    selected_folders: list[tuple[str, bool]] = []
+    raw_msg = (
+        f"From: privacy@acxiom.com\r\n"
+        f"To: sam@example.org\r\n"
+        f"Subject: Re: CCPA request [{ref2}]\r\n"
+        f"Message-ID: <msg-phase7@acxiom.com>\r\n"
+        f"\r\nWe deleted your record after review and your data has been removed.\r\n"
+    ).encode("utf-8")
+
+    class FakeFolderIMAP:
+        def __init__(self, host: str, **kwargs: object) -> None:
+            self.cur = "INBOX"
+
+        def __enter__(self) -> "FakeFolderIMAP":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            selected_folders.append(("EXIT", True))
+
+        def login(self, user: str, pw: str) -> None:
+            selected_folders.append((f"LOGIN:{user}", True))
+
+        def list(self) -> tuple[str, list[bytes]]:
+            return (
+                "OK",
+                [
+                    b'(\\HasNoChildren) "/" "INBOX"',
+                    b'(\\HasNoChildren \\Junk) "/" "[Gmail]/Spam"',
+                    b'(\\HasNoChildren \\All) "/" "[Gmail]/All Mail"',
+                ],
+            )
+
+        def select(self, mailbox: str, readonly: bool = False) -> tuple[str, list[bytes]]:
+            selected_folders.append((mailbox, readonly))
+            self.cur = mailbox
+            return ("OK", [b"1"])
+
+        def search(self, charset: object, *args: object) -> tuple[str, list[bytes]]:
+            return ("OK", [b"1"] if "Spam" in self.cur else [b""])
+
+        def fetch(self, num: object, spec: object) -> tuple[str, list[object]]:
+            if b"HEADER.FIELDS" in str(spec).encode():
+                hdr = f"From: privacy@acxiom.com\r\nSubject: Re: [{ref2}]\r\nMessage-ID: <msg-phase7@acxiom.com>\r\n\r\n".encode("utf-8")
+                return ("OK", [(b'1 (INTERNALDATE "24-Dec-2026 12:00:00 +0000" BODY[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)] {90}', hdr)])
+            return ("OK", [(b"1 (BODY[] {200}", raw_msg)])
+
+    with patch("imaplib.IMAP4_SSL", FakeFolderIMAP):
+        replies_out = engine.check_replies_imap(password="test-pw", imap_host="imap.example.org")
+    assert ("INBOX", True) in selected_folders
+    assert ("[Gmail]/Spam", True) in selected_folders
+    assert ("[Gmail]/All Mail", True) in selected_folders
+    assert replies_out["count"] == 1
+    assert replies_out["replies"][0]["folder"] == "[Gmail]/Spam"
+
+    # Override + teach rule + configurable again_days + pages GUI instructions
+    ov = engine.override_reply(ref2, "no_record", "Manual confirmation")
+    assert ov["state"] == "no_record"
+    taught = engine.teach_reply("done", "permanently purged from archive")
+    assert taught["rules_you_taught"] >= 1
+    engine.save_mail_settings(again_days=90)
+    assert engine.get_state_summary()["mail_settings"]["again_days"] == 90
+
+    send_page = fdb_pages.write_send_page(fdb_storage.load())
+    html_text = Path(send_page).read_text(encoding="utf-8")
+    assert "sent all" not in html_text
+    assert "Mark all drafts sent" in html_text
+
 
 

@@ -660,15 +660,28 @@ window.FOSS = window.FOSS || {};
         window.FOSS.toast.show("Select one or more brokers with checkboxes first.", "info");
         return;
       }
-      window.FOSS.api("data_brokers_bulk_action", { broker_keys: keys, action: action }).then(function (res) {
-        if (res.ok === false) {
-          window.FOSS.toast.show(res.error || "Bulk action failed", "error");
-          return;
-        }
-        window.FOSS.toast.show("Bulk " + action + ": " + (res.affected || 0) + " broker(s) updated", "success");
-        selectedKeys = {};
-        loadBrokers();
-      });
+      function execBulk(deleteDrafts) {
+        window.FOSS.api("data_brokers_bulk_action", {
+          broker_keys: keys,
+          action: action,
+          delete_unsent_drafts: Boolean(deleteDrafts)
+        }).then(function (res) {
+          if (res.ok === false) {
+            window.FOSS.toast.show(res.error || "Bulk action failed", "error");
+            return;
+          }
+          window.FOSS.toast.show("Bulk " + action + ": " + (res.affected || 0) + " broker(s) updated", "success");
+          selectedKeys = {};
+          loadBrokers();
+        });
+      }
+      if (action === "skip") {
+        window.FOSS.dialogs.confirm("Delete already-written unsent drafts for the skipped broker(s)? Click Cancel to skip while keeping drafts.").then(function (yes) {
+          execBulk(yes);
+        });
+        return;
+      }
+      execBulk(false);
     }
 
     function loadBrokers() {
@@ -726,6 +739,16 @@ window.FOSS = window.FOSS || {};
             type: "button",
             text: b.skipped ? "Unskip" : "Skip",
             onClick: function () {
+              if (!b.skipped && (b.request_state === "draft" || b.effective_status === "form")) {
+                window.FOSS.dialogs.confirm("Delete unsent draft for " + b.name + " too? Click Cancel to keep drafts while skipping.").then(function (yes) {
+                  window.FOSS.api("data_brokers_toggle_skip", {
+                    broker_key: b.key,
+                    skip: true,
+                    delete_unsent_drafts: yes
+                  }).then(loadBrokers);
+                });
+                return;
+              }
               window.FOSS.api("data_brokers_toggle_skip", { broker_key: b.key, skip: !b.skipped }).then(loadBrokers);
             }
           });
@@ -1236,10 +1259,20 @@ window.FOSS = window.FOSS || {};
     panel.replaceChildren();
     panel.setAttribute("data-testid", "data_brokers-tracker-page");
 
+    var ms = (cachedSummary && cachedSummary.mail_settings) || {};
+    var selectedTrackerRefs = {};
+    var trackerSortBy = "created";
+    var trackerSortDir = "desc";
+
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted",
       "data-testid": "data_brokers-tracker-status",
       text: "Track sent requests, deadlines, replies, and overdue follow-ups."
+    });
+
+    var chipRow = window.FOSS.dom.el("div", {
+      className: "row gap-1 flex-wrap",
+      "data-testid": "data_brokers-tracker-chips"
     });
 
     var filterSelect = window.FOSS.dom.el("select", {
@@ -1249,10 +1282,12 @@ window.FOSS = window.FOSS || {};
     }, [
       window.FOSS.dom.el("option", { value: "all", text: "All Requests" }),
       window.FOSS.dom.el("option", { value: "draft", text: "Drafts" }),
-      window.FOSS.dom.el("option", { value: "sent", text: "Sent / Waiting" }),
+      window.FOSS.dom.el("option", { value: "form", text: "Web Form Waiting" }),
+      window.FOSS.dom.el("option", { value: "sent", text: "Sent / Waiting (incl. Acknowledged & Answered)" }),
       window.FOSS.dom.el("option", { value: "overdue", text: "Overdue" }),
       window.FOSS.dom.el("option", { value: "done", text: "Confirmed Deleted" }),
       window.FOSS.dom.el("option", { value: "no_record", text: "No Record Found" }),
+      window.FOSS.dom.el("option", { value: "refused", text: "Refused" }),
       window.FOSS.dom.el("option", { value: "bounced", text: "Bounced" })
     ]);
 
@@ -1262,6 +1297,79 @@ window.FOSS = window.FOSS || {};
       placeholder: "Filter requests by broker or ref...",
       "data-testid": "data_brokers-tracker-search",
       "aria-label": "Filter requests"
+    });
+
+    var againDaysInput = window.FOSS.dom.el("input", {
+      type: "number",
+      min: "1",
+      max: "3650",
+      value: String(ms.again_days || 180),
+      className: "input input-sm",
+      title: "Re-request cooldown in days after Confirmed Deleted or No Record",
+      "data-testid": "data_brokers-again-days-input",
+      "aria-label": "Re-request after N days"
+    });
+    againDaysInput.addEventListener("wheel", function () { againDaysInput.blur(); });
+
+    var saveAgainBtn = window.FOSS.dom.el("button", {
+      title: "Save re-request interval in days",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-save-again-days-btn",
+      text: "Save Interval (d)",
+      onClick: function () {
+        window.FOSS.api("data_brokers_save_mail_settings", {
+          again_days: parseInt(againDaysInput.value, 10) || 180
+        }).then(function () {
+          window.FOSS.toast.show("Saved re-request window (" + (parseInt(againDaysInput.value, 10) || 180) + " days)", "success");
+        });
+      }
+    });
+
+    var markSelectedSentBtn = window.FOSS.dom.el("button", {
+      title: "Mark checked drafts as Sent",
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-bulk-mark-sent-btn",
+      text: "Mark Selected Sent",
+      onClick: function () {
+        var refs = Object.keys(selectedTrackerRefs).filter(function (k) { return selectedTrackerRefs[k]; });
+        if (!refs.length) {
+          window.FOSS.toast.show("Check one or more drafts first.", "info");
+          return;
+        }
+        window.FOSS.api("data_brokers_bulk_mark_sent", { refs: refs }).then(function (r) {
+          selectedTrackerRefs = {};
+          window.FOSS.toast.show("Marked " + (r.marked || 0) + " request(s) Sent", "success");
+          loadRequests();
+        });
+      }
+    });
+
+    var markAllSentBtn = window.FOSS.dom.el("button", {
+      title: "Mark every unsent draft as Sent after confirmation",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-mark-all-sent-btn",
+      text: "Mark All Drafts Sent",
+      onClick: function () {
+        window.FOSS.dialogs.confirm("Mark ALL unsent drafted requests as Sent and start their statutory clocks?").then(function (yes) {
+          if (!yes) return;
+          window.FOSS.api("data_brokers_bulk_mark_sent", { all_drafts: true }).then(function (r) {
+            window.FOSS.toast.show("Marked " + (r.marked || 0) + " draft(s) Sent", "success");
+            loadRequests();
+          });
+        });
+      }
+    });
+
+    var chaseResultsHost = window.FOSS.dom.el("div", {
+      className: "card card-compact flex-col gap-2",
+      "data-testid": "data_brokers-chase-results"
+    });
+    var repliesResultsHost = window.FOSS.dom.el("div", {
+      className: "card card-compact flex-col gap-2",
+      "data-testid": "data_brokers-replies-results"
     });
 
     var chaseBtn = window.FOSS.dom.el("button", {
@@ -1276,6 +1384,7 @@ window.FOSS = window.FOSS || {};
             window.FOSS.toast.show(res.error || "Chase failed", "error");
             return;
           }
+          renderChaseResults(res.reminders || [], res.complaints || []);
           window.FOSS.toast.show("Reminders: " + (res.reminders_count || 0) + ", Complaints: " + (res.complaints_count || 0), "info");
           loadRequests();
         });
@@ -1283,7 +1392,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var imapBtn = window.FOSS.dom.el("button", {
-      title: "Check Mailbox Replies over read-only IMAP (uses network, never saves password to disk)",
+      title: "Check Mailbox Replies over read-only IMAP (INBOX, Spam/Junk, All Mail)",
       className: "btn btn-secondary btn-sm",
       type: "button",
       "data-testid": "data_brokers-imap-btn",
@@ -1300,7 +1409,7 @@ window.FOSS = window.FOSS || {};
           placeholder: "Optional IMAP host"
         });
         var box = window.FOSS.dom.el("div", { className: "stack-sm" }, [
-          window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Reads broker replies matching your sent requests without storing your password." }),
+          window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Scans INBOX, Spam/Junk, and All Mail read-only without storing your password." }),
           window.FOSS.components.field("App Password", passInput),
           window.FOSS.components.field("Custom IMAP Host (Optional)", hostInput)
         ]);
@@ -1318,6 +1427,7 @@ window.FOSS = window.FOSS || {};
               window.FOSS.toast.show(res.error || "IMAP check failed", "error");
               return;
             }
+            renderReplyResults(res.replies || []);
             window.FOSS.toast.show("Processed " + (res.count || 0) + " reply(s)", "success");
             loadRequests();
           });
@@ -1348,9 +1458,14 @@ window.FOSS = window.FOSS || {};
     var setupCard = window.FOSS.dom.el("div", {
       className: "card card-compact tool-setup-panel"
     }, [
-      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+      chipRow,
+      window.FOSS.dom.el("div", { className: "tool-setup-bar mt-1" }, [
         filterSelect,
         searchInput,
+        againDaysInput,
+        saveAgainBtn,
+        markSelectedSentBtn,
+        markAllSentBtn,
         chaseBtn,
         imapBtn,
         exportCsvBtn
@@ -1365,25 +1480,177 @@ window.FOSS = window.FOSS || {};
     panel.appendChild(window.FOSS.dom.el("div", { className: "tool-stack-workbench" }, [
       statusBar,
       setupCard,
-      tableHost
+      tableHost,
+      chaseResultsHost,
+      repliesResultsHost
     ]));
+
+    function renderChaseResults(reminders, complaints) {
+      chaseResultsHost.replaceChildren();
+      chaseResultsHost.appendChild(window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Chase Overdue Results (" + reminders.length + " reminder(s), " + complaints.length + " complaint(s))" }));
+      reminders.forEach(function (rem) {
+        var queueBtn = window.FOSS.dom.el("button", {
+          title: "Queue reminder for sending",
+          className: "btn btn-primary btn-sm",
+          type: "button",
+          text: "Queue to Send",
+          onClick: function () {
+            window.FOSS.api("data_brokers_queue_reminder", { ref: rem.ref }).then(function () {
+              window.FOSS.toast.show("Queued reminder for " + rem.broker, "success");
+            });
+          }
+        });
+        chaseResultsHost.appendChild(window.FOSS.dom.el("div", { className: "card card-compact flex-col gap-1" }, [
+          window.FOSS.dom.el("div", { className: "row-between" }, [
+            window.FOSS.dom.el("strong", { className: "text-xs", text: "Reminder: " + rem.broker + " (" + rem.ref + ")" }),
+            queueBtn
+          ]),
+          window.FOSS.dom.el("div", { className: "text-xs font-mono text-muted", text: rem.subject || rem.form || "" }),
+          window.FOSS.dom.el("textarea", { className: "textarea text-xs font-mono", rows: 3, readOnly: true, "aria-label": "Reminder preview", value: rem.body || "" })
+        ]));
+      });
+      complaints.forEach(function (cmp) {
+        chaseResultsHost.appendChild(window.FOSS.dom.el("div", { className: "card card-compact flex-col gap-1" }, [
+          window.FOSS.dom.el("strong", { className: "text-xs", text: "Complaint Ready: " + cmp.broker + " (" + cmp.ref + ") - " + cmp.regulator }),
+          window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Reason: " + cmp.why }),
+          window.FOSS.dom.el("div", { className: "text-xs", text: "How to file: " + cmp.how }),
+          window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Include: " + cmp.include })
+        ]));
+      });
+    }
+
+    function renderReplyResults(repliesList) {
+      repliesResultsHost.replaceChildren();
+      repliesResultsHost.appendChild(window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Check Replies Results & Teach Classifier (" + repliesList.length + " item(s))" }));
+      repliesList.forEach(function (rep) {
+        var overrideSel = window.FOSS.dom.el("select", { className: "select select-sm", "aria-label": "Override reply meaning" }, [
+          window.FOSS.dom.el("option", { value: "done", text: "Meaning: Deleted (done)" }),
+          window.FOSS.dom.el("option", { value: "no_record", text: "Meaning: No Record Held" }),
+          window.FOSS.dom.el("option", { value: "click_link", text: "Meaning: Click Link to Confirm" }),
+          window.FOSS.dom.el("option", { value: "use_form", text: "Meaning: Must Use Web Form" }),
+          window.FOSS.dom.el("option", { value: "wants_id", text: "Meaning: Demands Photo ID" }),
+          window.FOSS.dom.el("option", { value: "wants_details", text: "Meaning: Wants Extra Details" }),
+          window.FOSS.dom.el("option", { value: "refused", text: "Meaning: Refused" }),
+          window.FOSS.dom.el("option", { value: "received", text: "Meaning: Automatic Receipt" }),
+          window.FOSS.dom.el("option", { value: "bounced", text: "Meaning: Bounced / Dead Email" })
+        ]);
+        var applyBtn = window.FOSS.dom.el("button", {
+          title: "Apply manual reply classification",
+          className: "btn btn-secondary btn-sm",
+          type: "button",
+          text: "Apply Meaning",
+          onClick: function () {
+            window.FOSS.api("data_brokers_override_reply", { ref: rep.ref, kind: overrideSel.value }).then(function () {
+              window.FOSS.toast.show("Updated reply classification for " + rep.broker, "success");
+              loadRequests();
+            });
+          }
+        });
+        var tagText = rep.kind + (rep.highlight ? " [ACTION REQUIRED]" : "") + (rep.folder ? (" [" + rep.folder + "]") : "");
+        repliesResultsHost.appendChild(window.FOSS.dom.el("div", { className: "card card-compact flex-col gap-1" }, [
+          window.FOSS.dom.el("div", { className: "row-between flex-wrap" }, [
+            window.FOSS.dom.el("strong", { className: "text-xs", text: (rep.broker || rep.ref) + " (" + rep.ref + ") - " + tagText }),
+            window.FOSS.dom.el("div", { className: "row gap-1" }, [overrideSel, applyBtn])
+          ]),
+          window.FOSS.dom.el("div", { className: "text-xs", text: rep.meaning || "" }),
+          window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Next action: " + (rep.next_action || "") })
+        ]));
+      });
+
+      var teachKind = window.FOSS.dom.el("select", { className: "select select-sm", "aria-label": "Reply rule classification" }, [
+        window.FOSS.dom.el("option", { value: "done", text: "Teach: Deleted" }),
+        window.FOSS.dom.el("option", { value: "no_record", text: "Teach: No Record" }),
+        window.FOSS.dom.el("option", { value: "use_form", text: "Teach: Use Web Form" }),
+        window.FOSS.dom.el("option", { value: "wants_id", text: "Teach: Demands ID" }),
+        window.FOSS.dom.el("option", { value: "click_link", text: "Teach: Click Link" }),
+        window.FOSS.dom.el("option", { value: "refused", text: "Teach: Refused" }),
+        window.FOSS.dom.el("option", { value: "received", text: "Teach: Receipt Only" })
+      ]);
+      var teachPhrase = window.FOSS.dom.el("input", {
+        type: "text",
+        className: "input input-sm grow",
+        placeholder: "Paste 2-12 words from reply (no emails/numbers/URLs)...",
+        "aria-label": "Phrase to teach"
+      });
+      var teachBtn = window.FOSS.dom.el("button", {
+        title: "Teach classifier this phrase",
+        className: "btn btn-primary btn-sm",
+        type: "button",
+        text: "Teach Rule",
+        onClick: function () {
+          window.FOSS.api("data_brokers_teach_reply", { kind: teachKind.value, phrase: teachPhrase.value }).then(function (r) {
+            if (r.ok === false) {
+              window.FOSS.toast.show(r.error || "Could not teach rule", "error");
+              return;
+            }
+            teachPhrase.value = "";
+            window.FOSS.toast.show("Learned rule saved (" + (r.rules_you_taught || 0) + " total)", "success");
+          });
+        }
+      });
+      repliesResultsHost.appendChild(window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap mt-1" }, [teachKind, teachPhrase, teachBtn]));
+    }
+
+    function setSort(field) {
+      if (trackerSortBy === field) {
+        trackerSortDir = trackerSortDir === "asc" ? "desc" : "asc";
+      } else {
+        trackerSortBy = field;
+        trackerSortDir = "asc";
+      }
+      loadRequests();
+    }
 
     function loadRequests() {
       window.FOSS.api("data_brokers_list_requests", {
         status: filterSelect.value,
-        query: searchInput.value
+        query: searchInput.value,
+        sort_by: trackerSortBy,
+        sort_dir: trackerSortDir
       }, { silent: true }).then(function (res) {
         var reqs = (res && res.requests) || [];
+        var counts = (res && res.counts) || {};
+        chipRow.replaceChildren();
+        [
+          ["all", "All (" + (counts.all || 0) + ")"],
+          ["draft", "Drafts (" + (counts.draft || 0) + ")"],
+          ["form", "Forms (" + (counts.form || 0) + ")"],
+          ["sent", "Sent / Waiting (" + (counts.sent_waiting || 0) + ")"],
+          ["overdue", "Overdue (" + (counts.overdue || 0) + ")"],
+          ["done", "Deleted (" + (counts.done || 0) + ")"],
+          ["no_record", "No Record (" + (counts.no_record || 0) + ")"],
+          ["refused", "Refused (" + (counts.refused || 0) + ")"]
+        ].forEach(function (pair) {
+          chipRow.appendChild(window.FOSS.dom.el("button", {
+            title: "Filter tracker to " + pair[1],
+            type: "button",
+            className: filterSelect.value === pair[0] ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm",
+            text: pair[1],
+            onClick: function () { filterSelect.value = pair[0]; loadRequests(); }
+          }));
+        });
+        if (res && res.last_replies) {
+          renderReplyResults(res.last_replies);
+        } else {
+          renderReplyResults([]);
+        }
+
         statusBar.textContent = reqs.length + " request(s) matching filter";
         tableHost.replaceChildren();
         if (!reqs.length) {
           tableHost.appendChild(window.FOSS.dom.el("div", {
             className: "text-xs text-muted p-3",
-            text: "No requests recorded yet."
+            text: "No requests matching this filter yet."
           }));
           return;
         }
         var trs = reqs.map(function (r) {
+          var chk = window.FOSS.dom.el("input", {
+            type: "checkbox",
+            checked: Boolean(selectedTrackerRefs[r.ref]),
+            "aria-label": "Select request " + r.ref
+          });
+          chk.addEventListener("change", function () { selectedTrackerRefs[r.ref] = chk.checked; });
           var markDoneBtn = window.FOSS.dom.el("button", {
             title: "Confirm Deleted",
             className: "btn btn-ghost btn-sm",
@@ -1406,6 +1673,7 @@ window.FOSS = window.FOSS || {};
           if (markSentBtn) actions.unshift(markSentBtn);
 
           return window.FOSS.dom.el("tr", {}, [
+            window.FOSS.dom.el("td", {}, [chk]),
             window.FOSS.dom.el("td", { className: "font-mono text-xs", text: r.ref }),
             window.FOSS.dom.el("td", { className: "font-semibold text-xs", text: r.broker_name }),
             window.FOSS.dom.el("td", { className: "text-xs", text: r.state_label + (r.overdue ? " (OVERDUE)" : "") }),
@@ -1417,11 +1685,12 @@ window.FOSS = window.FOSS || {};
         tableHost.appendChild(window.FOSS.dom.el("table", { className: "table" }, [
           window.FOSS.dom.el("thead", {}, [
             window.FOSS.dom.el("tr", {}, [
-              window.FOSS.dom.el("th", { text: "Ref", title: "Unique request reference ID included in subject lines and replies" }),
-              window.FOSS.dom.el("th", { text: "Broker", title: "Data broker or platform recipient" }),
-              window.FOSS.dom.el("th", { text: "Status", title: "Draft, Web Form, Sent & Waiting, Acknowledged, Answered, Refused, Bounced, No Record, or Deleted" }),
-              window.FOSS.dom.el("th", { text: "Sent", title: "Date sent or recorded manually" }),
-              window.FOSS.dom.el("th", { text: "Due", title: "Statutory response deadline based on selected jurisdiction" }),
+              window.FOSS.dom.el("th", { text: "Sel", title: "Select row for bulk actions" }),
+              window.FOSS.dom.el("th", { text: "Ref", title: "Sort by request reference", style: "cursor:pointer", onClick: function () { setSort("ref"); } }),
+              window.FOSS.dom.el("th", { text: "Broker", title: "Sort by broker name", style: "cursor:pointer", onClick: function () { setSort("broker_name"); } }),
+              window.FOSS.dom.el("th", { text: "Status", title: "Sort by request state", style: "cursor:pointer", onClick: function () { setSort("state"); } }),
+              window.FOSS.dom.el("th", { text: "Sent", title: "Sort by date sent", style: "cursor:pointer", onClick: function () { setSort("sent_at"); } }),
+              window.FOSS.dom.el("th", { text: "Due", title: "Sort by statutory deadline", style: "cursor:pointer", onClick: function () { setSort("due_at"); } }),
               window.FOSS.dom.el("th", { text: "Actions", title: "Mark Sent or Confirm Deleted manually" })
             ])
           ]),
@@ -1430,6 +1699,7 @@ window.FOSS = window.FOSS || {};
       });
     }
 
+    renderChaseResults([], []);
     filterSelect.addEventListener("change", loadRequests);
     searchInput.addEventListener("input", loadRequests);
     loadRequests();

@@ -735,6 +735,16 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     _act_click(page, interactions, "data_brokers.bulk_unskip_btn", manifest_ids)
     _act_click(page, interactions, sel_id, manifest_ids)
     _act_click(page, interactions, "data_brokers.bulk_draft_btn", manifest_ids)
+    _act_click(page, interactions, sel_id, manifest_ids)
+    _act_click(page, interactions, "data_brokers.bulk_skip_btn", manifest_ids)
+    page.wait_for_selector('[data-testid="data_brokers.skip_keep_drafts_btn"]')
+    _act_click(page, interactions, "data_brokers.skip_keep_drafts_btn", manifest_ids)
+    _act_click(page, interactions, sel_id, manifest_ids)
+    _act_click(page, interactions, "data_brokers.bulk_unskip_btn", manifest_ids)
+    _act_click(page, interactions, sel_id, manifest_ids)
+    _act_click(page, interactions, "data_brokers.bulk_skip_btn", manifest_ids)
+    page.wait_for_selector('[data-testid="data_brokers.skip_delete_drafts_btn"]')
+    _act_click(page, interactions, "data_brokers.skip_delete_drafts_btn", manifest_ids)
     _act_fill(page, interactions, "data_brokers.search_input", "acxiom", manifest_ids)
     first_skip = page.locator('[data-testid^="data_brokers.skip_"]').first
     skip_id = first_skip.get_attribute("data-testid") or "data_brokers.skip_0"
@@ -765,6 +775,36 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     _act_click(page, interactions, "data_brokers.summary_btn", manifest_ids)
     _record_interaction(interactions, "data_brokers.output", "mouse", "enabled", manifest_ids)
     _act_click(page, interactions, "workspace.tab.tracker", manifest_ids)
+    for chip_key in ("draft", "form", "sent", "overdue", "done", "no_record", "refused", "all"):
+        _act_click(page, interactions, f"data_brokers.chip_{chip_key}", manifest_ids)
+    _act_fill(page, interactions, "data_brokers.again_days_input", "180", manifest_ids)
+    _act_click(page, interactions, "data_brokers.save_again_days_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.tracker_sort_broker", manifest_ids)
+    _act_click(page, interactions, "data_brokers.tracker_sort_status", manifest_ids)
+    _act_click(page, interactions, "data_brokers.tracker_sort_due", manifest_ids)
+    first_trk_sel = page.locator('[data-testid^="data_brokers.tracker_sel_"]').first
+    _act_click(page, interactions, first_trk_sel.get_attribute("data-testid") or "data_brokers.tracker_sel_0", manifest_ids)
+    _act_click(page, interactions, "data_brokers.mark_selected_sent_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.mark_all_drafts_btn", manifest_ids)
+    page.wait_for_selector('[data-testid="data_brokers.confirm_mark_all_btn"]')
+    _act_click(page, interactions, "data_brokers.confirm_mark_all_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.chase_overdue_btn", manifest_ids)
+    q_rem = page.locator('[data-testid^="data_brokers.queue_reminder_"]').first
+    if q_rem.count() > 0:
+        _act_click(page, interactions, q_rem.get_attribute("data-testid") or "data_brokers.queue_reminder_0", manifest_ids)
+    _act_click(page, interactions, "data_brokers.check_replies_btn", manifest_ids)
+    _record_interaction(interactions, "data_brokers.manual_ref_select", "mouse", "enabled", manifest_ids)
+    _act_select(page, interactions, "data_brokers.manual_kind_select", "use_form", manifest_ids)
+    _act_click(page, interactions, "data_brokers.manual_override_btn", manifest_ids)
+    first_ov_sel = page.locator('[data-testid^="data_brokers.override_sel_"]').first
+    _act_select(page, interactions, first_ov_sel.get_attribute("data-testid") or "data_brokers.override_sel_0", "done", manifest_ids)
+    first_ov_btn = page.locator('[data-testid^="data_brokers.override_btn_"]').first
+    _act_click(page, interactions, first_ov_btn.get_attribute("data-testid") or "data_brokers.override_btn_0", manifest_ids)
+    _act_select(page, interactions, "data_brokers.teach_kind_select", "done", manifest_ids)
+    _act_fill(page, interactions, "data_brokers.teach_phrase_input", "permanently erased from records", manifest_ids)
+    _act_click(page, interactions, "data_brokers.teach_reply_btn", manifest_ids)
+    first_conf_del = page.locator('[data-testid^="data_brokers.confirm_del_"]').first
+    _act_click(page, interactions, first_conf_del.get_attribute("data-testid") or "data_brokers.confirm_del_0", manifest_ids)
     _act_click(page, interactions, "data_brokers.backup_btn", manifest_ids)
     _act_click(page, interactions, "workspace.tab.help", manifest_ids)
 

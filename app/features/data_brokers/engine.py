@@ -481,6 +481,7 @@ def save_mail_settings(
     password: str = "",
     delay_seconds: float | None = None,
     daily_batch_limit: int | None = None,
+    again_days: int | None = None,
 ) -> dict[str, Any]:
     """Save non-secret mailbox transport settings & wizard state, plus optional opt-in OS keyring password."""
     clean_smtp_tls = "ssl" if str(smtp_tls).strip().lower() == "ssl" else "starttls"
@@ -490,6 +491,7 @@ def save_mail_settings(
         settings = dict(state.get("mail_settings") or {})
         new_delay = float(settings.get("delay_seconds", 2.0)) if delay_seconds is None else max(0.0, min(60.0, float(delay_seconds)))
         new_daily = int(settings.get("daily_batch_limit", 0)) if daily_batch_limit is None else max(0, min(2000, int(daily_batch_limit)))
+        new_again = int(settings.get("again_days", fdb_tracker.AGAIN_DAYS)) if again_days is None else max(1, min(3650, int(again_days)))
         settings.update({
             "smtp_host": str(smtp_host or "").strip(),
             "smtp_port": max(1, min(65535, int(smtp_port or (465 if clean_smtp_tls == "ssl" else 587)))),
@@ -500,6 +502,7 @@ def save_mail_settings(
             "remember_password": bool(remember_password),
             "delay_seconds": new_delay,
             "daily_batch_limit": new_daily,
+            "again_days": new_again,
         })
         state["mail_settings"] = settings
         if wizard_completed is not None:
@@ -801,8 +804,12 @@ def bulk_broker_action(
     raise fdb_errors.Oops(f"Unsupported bulk action: {action}")
 
 
-def toggle_broker_skip(broker_key: str, skip: bool | None = None) -> dict[str, Any]:
-    """Skip or unskip a broker so it is excluded/included from future drafts."""
+def toggle_broker_skip(
+    broker_key: str,
+    skip: bool | None = None,
+    delete_unsent_drafts: bool | None = None,
+) -> dict[str, Any]:
+    """Skip or unskip a broker, optionally cleaning up already-written unsent drafts."""
     with fdb_storage.one_at_a_time():
         state = fdb_storage.load()
         _ensure_brokers_loaded(state)
@@ -816,8 +823,23 @@ def toggle_broker_skip(broker_key: str, skip: bool | None = None) -> dict[str, A
         elif not new_skip and currently:
             skipped_list = [k for k in skipped_list if k != broker_key]
         state["skip"] = skipped_list
+        matching_unsent = [
+            ref for ref, req in list(state.get("requests", {}).items())
+            if req.get("broker") == broker_key and fdb_tracker.not_gone_out(req)
+        ]
+        removed_drafts = 0
+        if new_skip and delete_unsent_drafts:
+            for ref in matching_unsent:
+                fdb_records.clear_mail(state, lambda m, r=ref: m["ref"] == r, sent=False)
+                del state["requests"][ref]
+                removed_drafts += 1
         fdb_storage.save(state)
-    return {"broker_key": broker_key, "skipped": new_skip}
+    return {
+        "broker_key": broker_key,
+        "skipped": new_skip,
+        "unsent_drafts_count": len(matching_unsent) - removed_drafts,
+        "removed_drafts": removed_drafts,
+    }
 
 
 def set_business_mode(enabled: bool) -> dict[str, Any]:
@@ -909,12 +931,20 @@ def preview_smtp_batch(
     }
 
 
-def list_requests(status: str = "all", query: str = "") -> dict[str, Any]:
-    """List drafted, sent, replied, and confirmed requests."""
+def list_requests(
+    status: str = "all",
+    query: str = "",
+    sort_by: str = "created",
+    sort_dir: str = "desc",
+) -> dict[str, Any]:
+    """List drafted, sent, acknowledged, answered, replied, and confirmed requests with counts and sorting."""
     with fdb_storage.one_at_a_time():
         state = fdb_storage.load()
         _ensure_brokers_loaded(state)
     brokers = state.get("brokers", {})
+    counts = _state_counts(state)
+    counts["sent_waiting"] = counts["sent"] + counts["acknowledged"] + counts["answered"]
+    counts["all"] = len(state.get("requests", {}))
     q_lower = str(query or "").strip().lower()
     now_ts = fdb_clock.now()
     items: list[dict[str, Any]] = []
@@ -927,7 +957,9 @@ def list_requests(status: str = "all", query: str = "") -> dict[str, Any]:
             continue
         elif status == "form" and not fdb_records.form_waiting(req):
             continue
-        elif status not in ("all", "overdue", "form") and st != status:
+        elif status == "sent" and st not in ("sent", "acknowledged", "answered"):
+            continue
+        elif status not in ("all", "overdue", "form", "sent") and st != status:
             continue
         if q_lower and q_lower not in b_name.lower() and q_lower not in ref.lower():
             continue
@@ -951,7 +983,42 @@ def list_requests(status: str = "all", query: str = "") -> dict[str, Any]:
             "due_day": fdb_clock.day(req["due_at"]) if req.get("due_at") else "",
             "log": list(req.get("log", [])),
         })
-    return {"total": len(items), "requests": items}
+
+    reverse = str(sort_dir or "desc").strip().lower() == "desc"
+    sort_field = str(sort_by or "created").strip().lower()
+    if sort_field == "broker_name":
+        items.sort(key=lambda r: r["broker_name"].lower(), reverse=reverse)
+    elif sort_field == "ref":
+        items.sort(key=lambda r: r["ref"], reverse=reverse)
+    elif sort_field == "state":
+        items.sort(key=lambda r: (r["state"], r["broker_name"].lower()), reverse=reverse)
+    elif sort_field == "sent_at":
+        items.sort(key=lambda r: (int(r["sent_at"] or 0), r["broker_name"].lower()), reverse=reverse)
+    elif sort_field == "due_at":
+        items.sort(key=lambda r: (int(r["due_at"] or 9_999_999_999), r["broker_name"].lower()), reverse=reverse)
+    return {
+        "total": len(items),
+        "requests": items,
+        "counts": counts,
+        "last_replies": list(state.get("last_replies") or []),
+        "learned_rules": fdb_replies.share(state),
+    }
+
+
+def bulk_mark_sent(refs: list[str] | None = None, all_drafts: bool = False) -> dict[str, Any]:
+    """Mark selected requests or all unsent drafts as sent and start their statutory clock."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        target_refs: list[str] = []
+        if all_drafts:
+            for ref, req in state.get("requests", {}).items():
+                if fdb_tracker.not_gone_out(req):
+                    target_refs.append(ref)
+        else:
+            target_refs = [str(r).strip() for r in (refs or []) if str(r).strip()]
+        done = fdb_tracker.mark_sent(state, target_refs) if target_refs else []
+        fdb_storage.save(state)
+    return {"marked": len(done), "refs": done}
 
 
 def get_request_detail(ref: str) -> dict[str, Any]:
@@ -1129,6 +1196,29 @@ def send_drafts_smtp(
             os.environ["FDB_SMTP_SSL"] = prev_ssl
 
 
+def _decorate_reply_result(item: dict[str, Any]) -> dict[str, Any]:
+    kind = str(item.get("kind") or "unclear")
+    highlight_kinds = {"click_link", "use_form", "wants_id", "unclear", "moved", "wants_details"}
+    next_actions = {
+        "click_link": "Open the confirmation link yourself only if it points to the broker's official domain.",
+        "use_form": "Open the broker's web form in the Forms queue and paste your details manually.",
+        "wants_id": "Do not send ID. Review the drafted refusal answer or use Form Demands ID.",
+        "unclear": "Read the reply and choose 'This reply means...' below or teach a phrase rule.",
+        "moved": "Review the new privacy address; future mail targets that updated domain.",
+        "wants_details": "Decide whether to answer without extra exposure or check your selected details.",
+        "done": "Request complete. Confirm it stays deleted.",
+        "no_record": "Broker reported no matching records held.",
+        "refused": "Review drafted final notice or regulator complaint instructions.",
+        "received": "Automated acknowledgement; deadline clock remains running.",
+        "bounced": "Address bounced; check web form URL or broker privacy page.",
+    }
+    return {
+        **item,
+        "highlight": kind in highlight_kinds,
+        "next_action": next_actions.get(kind, "Review request details in Tracker."),
+    }
+
+
 def check_replies_imap(
     password: str = "",
     imap_host: str = "",
@@ -1157,12 +1247,16 @@ def check_replies_imap(
             if eff_tls:
                 os.environ["FDB_IMAP_TLS"] = eff_tls
             if ctx:
-                ctx.update(20, "Checking mailbox for broker replies...")
-            found = fdb_inbound.inbox(state, password=pw)
+                ctx.update(20, "Checking INBOX, Spam/Junk, and All Mail read-only...")
+            raw_found = fdb_inbound.inbox(state, password=pw)
+            found = [_decorate_reply_result(r) for r in raw_found]
+            if found:
+                existing = list(state.get("last_replies") or [])
+                state["last_replies"] = (found + existing)[:100]
             fdb_storage.save(state)
             if ctx:
                 ctx.update(100, f"Processed {len(found)} reply(s)")
-        return {"replies": found, "count": len(found)}
+        return {"replies": found, "count": len(found), "learned_rules": fdb_replies.share(state)}
     finally:
         if prev_host is None:
             os.environ.pop("FDB_IMAP_HOST", None)
@@ -1176,6 +1270,78 @@ def check_replies_imap(
             os.environ.pop("FDB_IMAP_TLS", None)
         else:
             os.environ["FDB_IMAP_TLS"] = prev_tls
+
+
+def override_reply(ref: str, kind: str, note: str = "") -> dict[str, Any]:
+    """Manually override how a reply is classified ('This reply means...') and update request state."""
+    clean_kind = str(kind or "").strip().lower()
+    if clean_kind not in fdb_replies.MEANING or clean_kind == "unclear":
+        raise fdb_errors.Oops(f"Unsupported reply meaning '{kind}'.")
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        req = state.get("requests", {}).get(ref)
+        if not req:
+            raise fdb_errors.Oops(f"Request not found: {ref}")
+        broker = state["brokers"].get(req.get("broker", ""), {"name": req.get("broker", "")})
+        profile = fdb_person.need_profile(state)
+        if clean_kind in ("done", "no_record", "bounced"):
+            req["state"] = clean_kind
+        elif clean_kind == "received":
+            req["state"] = "acknowledged"
+        elif clean_kind == "use_form":
+            req.update(state="form", via="form", body=fdb_templates.form_text(profile, req["law"], ref))
+        elif clean_kind in ("wants_id", "wants_details", "refused"):
+            if clean_kind in req.get("answers", []) or "final_notice" in req.get("answers", []):
+                req["state"] = "refused"
+            else:
+                subj, body = fdb_templates.answer_letter(profile, broker, req["law"], req, clean_kind)
+                req.setdefault("answers", []).append(clean_kind)
+                req["state"] = "answered"
+                if broker.get("email"):
+                    fdb_records.queue(state, profile, broker, ref, f"answer-{clean_kind}", subj, body)
+        fdb_records.log(req, f"Reply classified manually as {clean_kind}" + (f": {note.strip()}" if note.strip() else "."))
+        for entry in state.get("last_replies") or []:
+            if entry.get("ref") == ref:
+                entry.update(_decorate_reply_result({**entry, "kind": clean_kind, "meaning": fdb_replies.MEANING[clean_kind]}))
+        fdb_storage.save(state)
+    return {"ref": ref, "kind": clean_kind, "state": req["state"], "meaning": fdb_replies.MEANING[clean_kind]}
+
+
+def teach_reply(kind: str, phrase: str) -> dict[str, Any]:
+    """Teach the local reply classifier a short reusable phrase rule (2-12 words, no secrets)."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        res = fdb_replies.teach(state, str(kind or "").strip().lower(), str(phrase or ""))
+        fdb_storage.save(state)
+    return res
+
+
+def queue_reminder(ref: str) -> dict[str, Any]:
+    """Queue a follow-up reminder draft for sending via email or forms queue."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        req = state.get("requests", {}).get(ref)
+        if not req:
+            raise fdb_errors.Oops(f"Request not found: {ref}")
+        broker = state["brokers"].get(req.get("broker", ""))
+        if not broker:
+            raise fdb_errors.Oops(f"Unknown broker for {ref}")
+        profile = fdb_person.need_profile(state)
+        subject, body = fdb_templates.reminder_letter(profile, broker, req["law"], req)
+        if broker.get("email"):
+            req["reminded"] = req.get("reminded") or fdb_clock.now()
+            path = fdb_records.queue(state, profile, broker, ref, "reminder", subject, body)
+            fdb_records.log(req, "Reminder queued for sending.")
+            fdb_storage.save(state)
+            return {"ref": ref, "queued": True, "channel": "email", "draft_path": path}
+        if fdb_addresses.form_url(broker):
+            req.update(state="form", via="form", body=body, reminded=req.get("reminded") or fdb_clock.now())
+            fdb_records.log(req, "Reminder placed in web forms queue.")
+            fdb_storage.save(state)
+            return {"ref": ref, "queued": True, "channel": "form", "draft_path": ""}
+    raise fdb_errors.Oops(f"No email address or form URL available for {ref}.")
 
 
 def generate_chases() -> dict[str, Any]:

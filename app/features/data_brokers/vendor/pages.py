@@ -46,9 +46,10 @@ def write_send_page(state):
                      + ('<p><strong>This letter is too long for some mail apps to open in one go.</strong> If it opens empty, press Copy letter and paste it in.</p>' if paste else '') +
                      '<p>Or copy and paste: <button data-copy="' + e(to) + '">Copy address</button> <button data-copy="' + e(subject) + '">Copy subject</button> '
                      '<button data-copy="' + e(body) + '">Copy letter</button></p><pre>' + e(body) + '</pre></section>')
+    # FOSSEverything: updated instructions to match GUI controls instead of CLI commands.
     return write_page('send.html', 'Letters to send', 'letters to send', 'Each button opens a ready letter in your own email. Press send, then come back for the next one. '
                       'If "Open in my mail app" does nothing, use the copy buttons and paste the letter into the mail you use in your browser. '
-                      'When you are done, run <code>sent all</code> so the clock starts (in the menu: &quot;' + MENU_SEND + '&quot;, then yes). To leave one out, run <code>skip</code> with its reference first.', cards)
+                      'When you are done, click &quot;Mark all drafts sent&quot; in the Letters or Tracker tab so the statutory clock starts. To leave a broker out, click Skip on it in the Directory tab.', cards)
 
 
 PAGE = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title>'
@@ -98,5 +99,5 @@ def write_forms_page(state):
                      '<pre>' + e(request['body']) + '</pre></section>')
     return write_page('forms.html', 'Forms to fill in', 'brokers that hide behind a form', 'These ones will not act on an email, so you fill in their form. Open it, pick "delete" and "do not sell or share", '
                       'paste your details, do their CAPTCHA, submit. Give them only what is on this page. If a form demands a photo of your ID, close the tab '
-                      'and run <code>noid</code> with that reference: the request carries on without the form. '
-                      'When you are done, run <code>sent</code> with the references you submitted (in the menu: &quot;' + MENU_SEND + '&quot;, then yes).', cards)
+                      'and click &quot;Form demands ID&quot; on that request in the GUI: the request carries on without the form. '
+                      'When you are done, click &quot;Mark submitted&quot; in the Forms queue or Tracker tab.', cards)

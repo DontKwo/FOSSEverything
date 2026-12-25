@@ -72,6 +72,7 @@ interface MailTransportSettings {
   delaySeconds: number;
   dailyBatchEnabled: boolean;
   dailyBatchLimit: number;
+  againDays: number;
 }
 
 interface CatalogData {
@@ -114,6 +115,34 @@ interface PhoneIdentifier {
   include: boolean;
 }
 
+interface ReplyResult {
+  ref: string;
+  broker: string;
+  kind: string;
+  meaning: string;
+  next_action: string;
+  folder?: string;
+  highlight?: boolean;
+}
+
+interface ChaseReminderItem {
+  ref: string;
+  broker: string;
+  to?: string;
+  form?: string;
+  subject?: string;
+  body: string;
+}
+
+interface ChaseComplaintItem {
+  ref: string;
+  broker: string;
+  why: string;
+  regulator: string;
+  how: string;
+  include: string;
+}
+
 interface SavedState {
   stateVersion?: number;
   name: string;
@@ -136,6 +165,8 @@ interface SavedState {
   skippedIds: string[];
   queuedFormsIds: string[];
   dailySendLog: Record<string, number>;
+  trackerStatuses: Record<string, string>;
+  learnedRules: string[];
 }
 
 const STORAGE_KEY = 'foss_data_brokers_web_state';
@@ -200,6 +231,17 @@ const ACTION_TIPS: Record<string, string> = {
   bulkDraft: 'Build tailored request drafts or queue form drafts for all checked brokers.',
   bulkSkip: 'Exclude all checked brokers from batches and overdue follow-ups.',
   bulkUnskip: 'Restore all checked skipped brokers back into your active queue.',
+  againDays: 'Days to wait before re-requesting a broker that said Deleted or No Record (default 180).',
+  saveAgainDays: 'Save the re-request cooldown interval in days.',
+  markSelectedSent: 'Mark checked drafted requests as Sent and start their statutory clock.',
+  markAllDraftsSent: 'Mark all unsent drafts as Sent after confirmation.',
+  chaseOverdue: 'Generate reminder drafts and regulator complaints for overdue brokers.',
+  checkReplies: 'Scan INBOX, Spam/Junk, and All Mail read-only via IMAP for broker replies.',
+  queueReminder: 'Queue this overdue reminder letter for sending.',
+  overrideReply: 'Manually classify what this reply means and update its request status.',
+  teachReply: 'Teach a short 2-12 word phrase rule so future mailbox scans classify similar replies automatically.',
+  trackerSort: 'Click to sort tracker rows by this column.',
+  confirmDeletedRow: 'Confirm the broker reported deletion completed.',
 };
 
 function HelpBadge({ tip }: { tip: string }): React.ReactElement {
@@ -262,11 +304,14 @@ export function migrateSavedBrowserState(raw: Partial<SavedState> | null): Saved
       delaySeconds: 2,
       dailyBatchEnabled: false,
       dailyBatchLimit: 100,
+      againDays: 180,
     },
     sentIds: [],
     skippedIds: [],
     queuedFormsIds: [],
     dailySendLog: {},
+    trackerStatuses: {},
+    learnedRules: [],
   };
   if (!raw || typeof raw !== 'object') return base;
   const rawPlace = String(raw.place || 'us_other').trim().toLowerCase();
@@ -328,11 +373,14 @@ export function migrateSavedBrowserState(raw: Partial<SavedState> | null): Saved
       delaySeconds: Number.isFinite(Number(rawMail.delaySeconds)) ? Math.max(0, Math.min(60, Number(rawMail.delaySeconds))) : 2,
       dailyBatchEnabled: Boolean(rawMail.dailyBatchEnabled),
       dailyBatchLimit: Math.max(1, Number(rawMail.dailyBatchLimit) || 100),
+      againDays: Math.max(1, Number(rawMail.againDays) || 180),
     },
     sentIds: Array.isArray(raw.sentIds) ? raw.sentIds : [],
     skippedIds: Array.isArray(raw.skippedIds) ? raw.skippedIds : [],
     queuedFormsIds: Array.isArray(raw.queuedFormsIds) ? raw.queuedFormsIds : [],
     dailySendLog: raw.dailySendLog && typeof raw.dailySendLog === 'object' ? raw.dailySendLog : {},
+    trackerStatuses: raw.trackerStatuses && typeof raw.trackerStatuses === 'object' ? raw.trackerStatuses : {},
+    learnedRules: Array.isArray(raw.learnedRules) ? raw.learnedRules : [],
   };
 }
 
@@ -446,6 +494,18 @@ export default function DataBrokersStudio(): React.ReactElement {
   const [topNActive, setTopNActive] = useState<boolean>(false);
   const [selectedBrokerKeys, setSelectedBrokerKeys] = useState<Record<string, boolean>>({});
   const [draftedIds, setDraftedIds] = useState<string[]>([]);
+  const [skipDraftPrompt, setSkipDraftPrompt] = useState<string[] | null>(null);
+  const [trackerFilter, setTrackerFilter] = useState<string>('all');
+  const [trackerSortBy, setTrackerSortBy] = useState<'broker' | 'status' | 'due'>('broker');
+  const [trackerSortDir, setTrackerSortDir] = useState<'asc' | 'desc'>('asc');
+  const [selectedTrackerIds, setSelectedTrackerIds] = useState<Record<string, boolean>>({});
+  const [confirmMarkAllOpen, setConfirmMarkAllOpen] = useState<boolean>(false);
+  const [chaseResults, setChaseResults] = useState<{ reminders: ChaseReminderItem[]; complaints: ChaseComplaintItem[]; ran: boolean }>({ reminders: [], complaints: [], ran: false });
+  const [replyResults, setReplyResults] = useState<ReplyResult[]>([]);
+  const [replyNotice, setReplyNotice] = useState<string>('');
+  const [overrideSelections, setOverrideSelections] = useState<Record<string, string>>({});
+  const [teachKind, setTeachKind] = useState<string>('done');
+  const [teachPhrase, setTeachPhrase] = useState<string>('');
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const sentSet = useMemo(() => new Set(state.sentIds), [state.sentIds]);
@@ -770,6 +830,11 @@ export default function DataBrokersStudio(): React.ReactElement {
     const chosen = Object.entries(selectedBrokerKeys).filter(([, checked]) => checked).map(([id]) => id);
     if (chosen.length === 0) return;
     if (action === 'skip') {
+      const hasUnsent = chosen.some((id) => draftedSet.has(id) || queuedFormsSet.has(id));
+      if (hasUnsent) {
+        setSkipDraftPrompt(chosen);
+        return;
+      }
       setState((s) => ({ ...s, skippedIds: Array.from(new Set([...s.skippedIds, ...chosen])) }));
     } else if (action === 'unskip') {
       const drop = new Set(chosen);
@@ -786,6 +851,172 @@ export default function DataBrokersStudio(): React.ReactElement {
     }
     await callApi('data_brokers_bulk_action', { broker_keys: chosen, action }, { silent: true });
     setSelectedBrokerKeys({});
+  };
+
+  const handleRequestSkip = async (brokerId: string): Promise<void> => {
+    if (draftedSet.has(brokerId) || queuedFormsSet.has(brokerId)) {
+      setSkipDraftPrompt([brokerId]);
+      return;
+    }
+    setState((s) => ({ ...s, skippedIds: Array.from(new Set([...s.skippedIds, brokerId])) }));
+    await callApi('data_brokers_toggle_skip', { broker_key: brokerId, skip: true }, { silent: true });
+  };
+
+  const confirmSkipWithDraftChoice = async (deleteUnsentDrafts: boolean): Promise<void> => {
+    if (!skipDraftPrompt) return;
+    const targetIds = skipDraftPrompt;
+    const dropSet = new Set(targetIds);
+    setState((s) => ({
+      ...s,
+      skippedIds: Array.from(new Set([...s.skippedIds, ...targetIds])),
+      queuedFormsIds: deleteUnsentDrafts ? s.queuedFormsIds.filter((id) => !dropSet.has(id)) : s.queuedFormsIds,
+    }));
+    if (deleteUnsentDrafts) {
+      setDraftedIds((prev) => prev.filter((id) => !dropSet.has(id)));
+    }
+    await callApi('data_brokers_bulk_action', {
+      broker_keys: targetIds,
+      action: 'skip',
+      delete_unsent_drafts: deleteUnsentDrafts,
+    }, { silent: true });
+    setSkipDraftPrompt(null);
+    setSelectedBrokerKeys({});
+  };
+
+  const trackerRows = useMemo(() => {
+    const allIds = Array.from(new Set([...draftedIds, ...state.sentIds, ...state.queuedFormsIds, ...Object.keys(state.trackerStatuses)]));
+    return allIds.map((id) => {
+      const b = catalog?.brokers.find((item) => item.id === id);
+      const overrideSt = state.trackerStatuses[id];
+      const st = overrideSt || (state.sentIds.includes(id) ? 'sent' : (state.queuedFormsIds.includes(id) ? 'form' : 'draft'));
+      return {
+        id,
+        name: b?.name || id,
+        email: b?.email || '',
+        form: b?.form || '',
+        status: st,
+        dueDays: deadlineDays,
+      };
+    });
+  }, [catalog, draftedIds, state.sentIds, state.queuedFormsIds, state.trackerStatuses, deadlineDays]);
+
+  const trackerCounts = useMemo(() => {
+    const map: Record<string, number> = { all: trackerRows.length, draft: 0, form: 0, sent: 0, overdue: 0, done: 0, no_record: 0, refused: 0 };
+    for (const row of trackerRows) {
+      if (row.status === 'sent' || row.status === 'acknowledged' || row.status === 'answered') {
+        map.sent += 1;
+      } else if (row.status in map) {
+        map[row.status] += 1;
+      }
+    }
+    return map;
+  }, [trackerRows]);
+
+  const filteredTrackerRows = useMemo(() => {
+    const filtered = trackerRows.filter((r) => {
+      if (trackerFilter === 'all') return true;
+      if (trackerFilter === 'sent') return r.status === 'sent' || r.status === 'acknowledged' || r.status === 'answered';
+      return r.status === trackerFilter;
+    });
+    const mult = trackerSortDir === 'desc' ? -1 : 1;
+    return [...filtered].sort((a, b) => {
+      if (trackerSortBy === 'status') return mult * a.status.localeCompare(b.status) || a.name.localeCompare(b.name);
+      if (trackerSortBy === 'due') return mult * (a.dueDays - b.dueDays) || a.name.localeCompare(b.name);
+      return mult * a.name.localeCompare(b.name);
+    });
+  }, [trackerRows, trackerFilter, trackerSortBy, trackerSortDir]);
+
+  const handleBulkMarkSent = async (allDrafts: boolean): Promise<void> => {
+    const chosen = allDrafts
+      ? trackerRows.filter((r) => r.status === 'draft' || r.status === 'form').map((r) => r.id)
+      : Object.entries(selectedTrackerIds).filter(([, checked]) => checked).map(([id]) => id);
+    if (chosen.length === 0) return;
+    setState((s) => ({
+      ...s,
+      sentIds: Array.from(new Set([...s.sentIds, ...chosen])),
+    }));
+    setSelectedTrackerIds({});
+    setConfirmMarkAllOpen(false);
+    await callApi('data_brokers_bulk_mark_sent', { all_drafts: allDrafts, refs: chosen }, { silent: true });
+  };
+
+  const handleChaseOverdue = async (): Promise<void> => {
+    const res = await callApi('data_brokers_generate_chases', { confirm: true }, { silent: true });
+    if (!res.desktop_only && res.ok !== false) {
+      setChaseResults({
+        reminders: (res.reminders as ChaseReminderItem[]) || [],
+        complaints: (res.complaints as ChaseComplaintItem[]) || [],
+        ran: true,
+      });
+      return;
+    }
+    const localReminders: ChaseReminderItem[] = trackerRows
+      .filter((r) => r.status === 'sent' || r.status === 'acknowledged' || r.status === 'answered')
+      .slice(0, 10)
+      .map((r) => ({
+        ref: r.id,
+        broker: r.name,
+        to: r.email || r.form,
+        subject: `Overdue follow-up reminder: ${r.name} [${r.id}]`,
+        body: `Follow-up reminder under ${lawTitle}: deadline (${deadlineDays}d) has elapsed for request ${r.id}. Please confirm deletion.`,
+      }));
+    const regName = lawMeta?.regulator_name || 'Relevant Privacy Regulator';
+    const regHow = lawMeta?.complaint_route || 'Submit your request copy and correspondence log via the official complaint portal.';
+    const localComplaints: ChaseComplaintItem[] = trackerRows
+      .filter((r) => r.status === 'refused')
+      .map((r) => ({
+        ref: r.id,
+        broker: r.name,
+        why: 'Refused twice or refused to process statutory deletion request.',
+        regulator: regName,
+        how: regHow,
+        include: 'Original request copy, broker replies, and follow-up notice.',
+      }));
+    setChaseResults({ reminders: localReminders, complaints: localComplaints, ran: true });
+  };
+
+  const handleCheckReplies = async (): Promise<void> => {
+    const res = await callApi('data_brokers_check_replies', {
+      password: mailPassword,
+      imap_host: state.mailSettings.imapHost,
+      imap_port: state.mailSettings.imapPort,
+      imap_tls: state.mailSettings.imapTls,
+    }, { silent: true });
+    if (res.desktop_only) {
+      setReplyNotice('IMAP mailbox scan (INBOX, Spam/Junk, All Mail read-only) requires Desktop runtime. You can still classify or teach rules below.');
+      return;
+    }
+    if (res.ok === false) {
+      setReplyNotice(res.error || 'Could not scan mailbox.');
+      return;
+    }
+    const list = (res.replies as ReplyResult[]) || [];
+    setReplyResults(list);
+    setReplyNotice(`Scanned INBOX, Spam/Junk, and All Mail: ${list.length} matching reply(s).`);
+  };
+
+  const handleOverrideReply = async (ref: string): Promise<void> => {
+    const chosenKind = overrideSelections[ref] || 'done';
+    setState((s) => ({
+      ...s,
+      trackerStatuses: { ...s.trackerStatuses, [ref]: chosenKind === 'received' ? 'acknowledged' : chosenKind },
+    }));
+    setReplyResults((prev) => prev.map((r) => (r.ref === ref ? { ...r, kind: chosenKind } : r)));
+    await callApi('data_brokers_override_reply', { ref, kind: chosenKind }, { silent: true });
+  };
+
+  const handleTeachReply = async (): Promise<void> => {
+    const phrase = teachPhrase.trim().toLowerCase();
+    const words = phrase.split(/\s+/).filter(Boolean);
+    if (words.length < 2 || words.length > 12 || /[\d@/]/.test(phrase)) {
+      setReplyNotice('Validation error: enter 2 to 12 words without numbers, emails, or URLs.');
+      return;
+    }
+    const rule = `${teachKind}: ${words.join(' ')}`;
+    setState((s) => ({ ...s, learnedRules: Array.from(new Set([...s.learnedRules, rule])) }));
+    setTeachPhrase('');
+    setReplyNotice(`Learned local reply rule: ${rule}`);
+    await callApi('data_brokers_teach_reply', { kind: teachKind, phrase: words.join(' ') }, { silent: true });
   };
 
   const preview = activeBroker ? buildLetter(activeBroker) : null;
@@ -1470,6 +1701,15 @@ export default function DataBrokersStudio(): React.ReactElement {
               <button type="button" title={ACTION_TIPS.bulkUnskip} data-testid="data_brokers.bulk_unskip_btn" {...stylex.props(fossStyles.btn)} onClick={() => void handleBulkDirectoryAction('unskip')}>Bulk Unskip</button>
               <HelpBadge tip={ACTION_TIPS.searchBrokers} />
             </div>
+            {skipDraftPrompt ? (
+              <div {...stylex.props(fossStyles.rowBetween)}>
+                <span><strong>Skip confirmation:</strong> {skipDraftPrompt.length} broker(s) have already-written unsent drafts. Delete those unsent drafts too?</span>
+                <div {...stylex.props(fossStyles.rowWrap)}>
+                  <button type="button" title={ACTION_TIPS.bulkSkip} data-testid="data_brokers.skip_delete_drafts_btn" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} onClick={() => void confirmSkipWithDraftChoice(true)}>Confirm: Skip &amp; Delete Drafts</button>
+                  <button type="button" title={ACTION_TIPS.bulkSkip} data-testid="data_brokers.skip_keep_drafts_btn" {...stylex.props(fossStyles.btn)} onClick={() => void confirmSkipWithDraftChoice(false)}>Skip &amp; Keep Drafts</button>
+                </div>
+              </div>
+            ) : null}
           </div>
           <div {...stylex.props(fossStyles.surfaceCard)}>
             {filteredBrokers.slice(0, 60).map((b) => {
@@ -1496,7 +1736,7 @@ export default function DataBrokersStudio(): React.ReactElement {
                   </div>
                   <div {...stylex.props(fossStyles.rowWrap)}>
                     <button type="button" title={getTip('Draft letter')} data-testid={`data_brokers.draft_${b.id}`} {...stylex.props(fossStyles.btn)} onClick={() => { setDraftedIds((prev) => Array.from(new Set([...prev, b.id]))); setSelectedBrokerId(b.id); setTab('letters'); }}>Draft Letter</button>
-                    <button type="button" title={getTip('Skip broker')} data-testid={`data_brokers.skip_${b.id}`} {...stylex.props(fossStyles.btn)} onClick={() => setState((s) => ({ ...s, skippedIds: Array.from(new Set([...s.skippedIds, b.id])) }))}>Skip</button>
+                    <button type="button" title={getTip('Skip broker')} data-testid={`data_brokers.skip_${b.id}`} {...stylex.props(fossStyles.btn)} onClick={() => void handleRequestSkip(b.id)}>Skip</button>
                   </div>
                 </div>
               );
@@ -1705,24 +1945,322 @@ export default function DataBrokersStudio(): React.ReactElement {
       ) : null}
 
       {tab === 'tracker' ? (
-        <div {...stylex.props(fossStyles.surfaceCard)}>
-          <div {...stylex.props(fossStyles.rowBetween)}>
-            <span {...stylex.props(fossStyles.rowWrap)}>
-              <strong>Tracked Sent Requests ({state.sentIds.length})</strong>
-              <HelpBadge tip={getTip('Status: Sent & Waiting')} />
-            </span>
-            <button type="button" title={ACTION_TIPS.exportBackup} data-testid="data_brokers.backup_btn" {...stylex.props(fossStyles.btn)} onClick={() => downloadText(JSON.stringify(state, null, 2), 'data_brokers_backup.json', 'application/json')}>Export Backup JSON</button>
+        <div {...stylex.props(fossStyles.sectionStack)}>
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <div {...stylex.props(fossStyles.rowBetween)}>
+              <span {...stylex.props(fossStyles.rowWrap)}>
+                <strong>Tracker, Deadlines &amp; Replies</strong>
+                <HelpBadge tip={getTip('Status: Sent & Waiting')} />
+              </span>
+              <button type="button" title={ACTION_TIPS.exportBackup} data-testid="data_brokers.backup_btn" {...stylex.props(fossStyles.btn)} onClick={() => downloadText(JSON.stringify(state, null, 2), 'data_brokers_backup.json', 'application/json')}>Export Backup JSON</button>
+            </div>
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              {(['all', 'draft', 'form', 'sent', 'overdue', 'done', 'no_record', 'refused'] as const).map((statusKey) => (
+                <button
+                  key={statusKey}
+                  type="button"
+                  title={getTip('Status: Sent & Waiting')}
+                  data-testid={`data_brokers.chip_${statusKey}`}
+                  {...stylex.props(fossStyles.btn, trackerFilter === statusKey ? fossStyles.btnPrimary : fossStyles.btn)}
+                  onClick={() => setTrackerFilter(statusKey)}
+                >
+                  {statusKey === 'sent' ? 'Sent / Waiting' : statusKey === 'no_record' ? 'No Record' : statusKey.charAt(0).toUpperCase() + statusKey.slice(1)} ({trackerCounts[statusKey] || 0})
+                </button>
+              ))}
+            </div>
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <input
+                type="number"
+                min={1}
+                max={3650}
+                title={ACTION_TIPS.againDays}
+                data-testid="data_brokers.again_days_input"
+                aria-label="Re-request after N days"
+                value={state.mailSettings.againDays}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) => setState((s) => ({
+                  ...s,
+                  mailSettings: { ...s.mailSettings, againDays: Math.max(1, Number(e.target.value) || 180) },
+                }))}
+                {...stylex.props(fossStyles.input)}
+              />
+              <button
+                type="button"
+                title={ACTION_TIPS.saveAgainDays}
+                data-testid="data_brokers.save_again_days_btn"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => void callApi('data_brokers_save_mail_settings', { again_days: state.mailSettings.againDays }, { silent: true })}
+              >
+                Save Re-Request Days
+              </button>
+              <button
+                type="button"
+                title={ACTION_TIPS.markSelectedSent}
+                data-testid="data_brokers.mark_selected_sent_btn"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => void handleBulkMarkSent(false)}
+              >
+                Mark Selected Sent
+              </button>
+              <button
+                type="button"
+                title={ACTION_TIPS.markAllDraftsSent}
+                data-testid="data_brokers.mark_all_drafts_btn"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => setConfirmMarkAllOpen((v) => !v)}
+              >
+                Mark All Drafts Sent
+              </button>
+              {confirmMarkAllOpen ? (
+                <button
+                  type="button"
+                  title={ACTION_TIPS.markAllDraftsSent}
+                  data-testid="data_brokers.confirm_mark_all_btn"
+                  {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                  onClick={() => void handleBulkMarkSent(true)}
+                >
+                  Confirm Mark All Drafts Sent
+                </button>
+              ) : null}
+              <button
+                type="button"
+                title={ACTION_TIPS.chaseOverdue}
+                data-testid="data_brokers.chase_overdue_btn"
+                {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                onClick={() => void handleChaseOverdue()}
+              >
+                Chase Overdue
+              </button>
+              <button
+                type="button"
+                title={ACTION_TIPS.checkReplies}
+                data-testid="data_brokers.check_replies_btn"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => void handleCheckReplies()}
+              >
+                Check Replies (IMAP)
+              </button>
+            </div>
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <button type="button" title={ACTION_TIPS.trackerSort} data-testid="data_brokers.tracker_sort_broker" {...stylex.props(fossStyles.btn)} onClick={() => { setTrackerSortBy('broker'); setTrackerSortDir((d) => (d === 'asc' ? 'desc' : 'asc')); }}>Sort: Broker</button>
+              <button type="button" title={ACTION_TIPS.trackerSort} data-testid="data_brokers.tracker_sort_status" {...stylex.props(fossStyles.btn)} onClick={() => { setTrackerSortBy('status'); setTrackerSortDir((d) => (d === 'asc' ? 'desc' : 'asc')); }}>Sort: Status</button>
+              <button type="button" title={ACTION_TIPS.trackerSort} data-testid="data_brokers.tracker_sort_due" {...stylex.props(fossStyles.btn)} onClick={() => { setTrackerSortBy('due'); setTrackerSortDir((d) => (d === 'asc' ? 'desc' : 'asc')); }}>Sort: Due Date</button>
+            </div>
           </div>
-          {state.sentIds.length === 0 ? (
-            <span {...stylex.props(fossStyles.muted)}>Mark drafted letters as Sent in Letters &amp; Export to track follow-up deadlines.</span>
-          ) : (
-            state.sentIds.map((id) => (
-              <div key={id} {...stylex.props(fossStyles.rowBetween)}>
-                <span>{catalog?.brokers.find((b) => b.id === id)?.name || id}</span>
-                <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)} title={getTip('Status: Sent & Waiting')}>Waiting ({deadlineDays}d window)</span>
+
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            {filteredTrackerRows.length === 0 ? (
+              <span {...stylex.props(fossStyles.muted)}>Draft or mark letters as Sent in Letters &amp; Export to track follow-up deadlines.</span>
+            ) : (
+              filteredTrackerRows.map((row) => (
+                <div key={row.id} {...stylex.props(fossStyles.rowBetween)}>
+                  <div {...stylex.props(fossStyles.rowWrap)}>
+                    <input
+                      type="checkbox"
+                      title={ACTION_TIPS.bulkSelectRow}
+                      data-testid={`data_brokers.tracker_sel_${row.id}`}
+                      aria-label={`Select tracked request ${row.name}`}
+                      checked={Boolean(selectedTrackerIds[row.id])}
+                      onChange={(e) => setSelectedTrackerIds((prev) => ({ ...prev, [row.id]: e.target.checked }))}
+                    />
+                    <span><strong>{row.name}</strong></span>
+                    <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)} title={getTip('Status: Sent & Waiting')}>{row.status} ({row.dueDays}d window)</span>
+                  </div>
+                  <button
+                    type="button"
+                    title={ACTION_TIPS.confirmDeletedRow}
+                    data-testid={`data_brokers.confirm_del_${row.id}`}
+                    {...stylex.props(fossStyles.btn)}
+                    onClick={() => setState((s) => ({ ...s, trackerStatuses: { ...s.trackerStatuses, [row.id]: 'done' } }))}
+                  >
+                    Confirm Deleted
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+
+          {chaseResults.ran ? (
+            <div {...stylex.props(fossStyles.surfaceCard)}>
+              <strong>Chase Overdue Results ({chaseResults.reminders.length} reminder(s), {chaseResults.complaints.length} complaint(s))</strong>
+              {chaseResults.reminders.length === 0 && chaseResults.complaints.length === 0 ? (
+                <span {...stylex.props(fossStyles.muted)}>No requests have passed their statutory deadline yet.</span>
+              ) : null}
+              {chaseResults.reminders.map((rem) => (
+                <div key={rem.ref} {...stylex.props(fossStyles.surfaceCard)}>
+                  <div {...stylex.props(fossStyles.rowBetween)}>
+                    <strong>Reminder: {rem.broker} ({rem.ref})</strong>
+                    <button
+                      type="button"
+                      title={ACTION_TIPS.queueReminder}
+                      data-testid={`data_brokers.queue_reminder_${rem.ref}`}
+                      {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                      onClick={() => void callApi('data_brokers_queue_reminder', { ref: rem.ref }, { silent: true })}
+                    >
+                      Queue to Send
+                    </button>
+                  </div>
+                  <span {...stylex.props(fossStyles.muted)}>{rem.subject || rem.form || ''}</span>
+                  <span {...stylex.props(fossStyles.muted)}>{rem.body}</span>
+                </div>
+              ))}
+              {chaseResults.complaints.map((cmp) => (
+                <div key={cmp.ref} {...stylex.props(fossStyles.surfaceCard)}>
+                  <strong>Complaint Ready: {cmp.broker} ({cmp.ref})</strong>
+                  <span {...stylex.props(fossStyles.muted)}><strong>Regulator:</strong> {cmp.regulator}</span>
+                  <span {...stylex.props(fossStyles.muted)}><strong>How to file:</strong> {cmp.how}</span>
+                  <span {...stylex.props(fossStyles.muted)}><strong>Include:</strong> {cmp.include}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <strong>Check Replies &amp; Teach Classifier</strong>
+            {replyNotice ? <span {...stylex.props(fossStyles.muted)}>{replyNotice}</span> : null}
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <select
+                title={ACTION_TIPS.overrideReply}
+                data-testid="data_brokers.manual_ref_select"
+                aria-label="Select tracked broker reply to classify"
+                value={overrideSelections.__manual_ref || trackerRows[0]?.id || ''}
+                onChange={(e) => setOverrideSelections((prev) => ({ ...prev, __manual_ref: e.target.value }))}
+                {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+              >
+                {trackerRows.map((r) => (
+                  <option key={`mr-${r.id}`} value={r.id}>{r.name} ({r.status})</option>
+                ))}
+              </select>
+              <select
+                title={ACTION_TIPS.overrideReply}
+                data-testid="data_brokers.manual_kind_select"
+                aria-label="This reply means"
+                value={overrideSelections.__manual_kind || 'done'}
+                onChange={(e) => setOverrideSelections((prev) => ({ ...prev, __manual_kind: e.target.value }))}
+                {...stylex.props(fossStyles.input)}
+              >
+                <option value="done">Deleted (done)</option>
+                <option value="no_record">No Record</option>
+                <option value="click_link">Click a Link</option>
+                <option value="use_form">Use Our Form</option>
+                <option value="wants_id">Wants ID</option>
+                <option value="wants_details">Wants Details</option>
+                <option value="refused">Refused</option>
+                <option value="received">Receipt Only</option>
+              </select>
+              <button
+                type="button"
+                title={ACTION_TIPS.overrideReply}
+                data-testid="data_brokers.manual_override_btn"
+                disabled={!trackerRows.length}
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => {
+                  const targetRef = overrideSelections.__manual_ref || trackerRows[0]?.id || '';
+                  const chosenKind = overrideSelections.__manual_kind || 'done';
+                  if (!targetRef) return;
+                  const targetRow = trackerRows.find((r) => r.id === targetRef);
+                  const highlight = ['click_link', 'use_form', 'wants_id', 'unclear'].includes(chosenKind);
+                  setState((s) => ({
+                    ...s,
+                    trackerStatuses: { ...s.trackerStatuses, [targetRef]: chosenKind === 'received' ? 'acknowledged' : chosenKind },
+                  }));
+                  setReplyResults((prev) => [
+                    {
+                      ref: targetRef,
+                      broker: targetRow?.name || targetRef,
+                      kind: chosenKind,
+                      meaning: `Classified manually as '${chosenKind}'.`,
+                      next_action: highlight ? 'Action needed: review link, web form, or ID refusal step.' : 'Status recorded in Tracker.',
+                      highlight,
+                    },
+                    ...prev.filter((r) => r.ref !== targetRef),
+                  ]);
+                  void callApi('data_brokers_override_reply', { ref: targetRef, kind: chosenKind }, { silent: true });
+                }}
+              >
+                This Reply Means...
+              </button>
+            </div>
+            {replyResults.map((rep) => (
+              <div key={rep.ref} {...stylex.props(fossStyles.surfaceCard)}>
+                <div {...stylex.props(fossStyles.rowBetween)}>
+                  <span>
+                    <strong>{rep.broker}</strong> ({rep.ref}) {rep.highlight ? '[ACTION REQUIRED]' : ''} {rep.folder ? `[${rep.folder}]` : ''}
+                  </span>
+                  <div {...stylex.props(fossStyles.rowWrap)}>
+                    <select
+                      title={ACTION_TIPS.overrideReply}
+                      data-testid={`data_brokers.override_sel_${rep.ref}`}
+                      aria-label={`This reply means for ${rep.broker}`}
+                      value={overrideSelections[rep.ref] || rep.kind || 'done'}
+                      onChange={(e) => setOverrideSelections((prev) => ({ ...prev, [rep.ref]: e.target.value }))}
+                      {...stylex.props(fossStyles.input)}
+                    >
+                      <option value="done">Deleted (done)</option>
+                      <option value="no_record">No Record</option>
+                      <option value="click_link">Click a Link</option>
+                      <option value="use_form">Use Our Form</option>
+                      <option value="wants_id">Wants ID</option>
+                      <option value="wants_details">Wants Details</option>
+                      <option value="refused">Refused</option>
+                      <option value="received">Receipt Only</option>
+                    </select>
+                    <button
+                      type="button"
+                      title={ACTION_TIPS.overrideReply}
+                      data-testid={`data_brokers.override_btn_${rep.ref}`}
+                      {...stylex.props(fossStyles.btn)}
+                      onClick={() => void handleOverrideReply(rep.ref)}
+                    >
+                      Apply Meaning
+                    </button>
+                  </div>
+                </div>
+                <span {...stylex.props(fossStyles.muted)}>{rep.meaning}</span>
+                <span {...stylex.props(fossStyles.muted)}><strong>Next action:</strong> {rep.next_action}</span>
               </div>
-            ))
-          )}
+            ))}
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <select
+                title={ACTION_TIPS.teachReply}
+                data-testid="data_brokers.teach_kind_select"
+                aria-label="Teach rule classification"
+                value={teachKind}
+                onChange={(e) => setTeachKind(e.target.value)}
+                {...stylex.props(fossStyles.input)}
+              >
+                <option value="done">Teach: Deleted</option>
+                <option value="no_record">Teach: No Record</option>
+                <option value="click_link">Teach: Click Link</option>
+                <option value="use_form">Teach: Use Web Form</option>
+                <option value="wants_id">Teach: Demands ID</option>
+                <option value="refused">Teach: Refused</option>
+                <option value="received">Teach: Receipt</option>
+              </select>
+              <input
+                type="text"
+                title={ACTION_TIPS.teachReply}
+                data-testid="data_brokers.teach_phrase_input"
+                aria-label="Phrase from reply (2-12 words)"
+                value={teachPhrase}
+                onChange={(e) => setTeachPhrase(e.target.value)}
+                placeholder="Paste 2-12 words from reply (no emails/numbers/links)..."
+                {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+              />
+              <button
+                type="button"
+                title={ACTION_TIPS.teachReply}
+                data-testid="data_brokers.teach_reply_btn"
+                {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                onClick={() => void handleTeachReply()}
+              >
+                Teach Rule
+              </button>
+            </div>
+            {state.learnedRules.length > 0 ? (
+              <span {...stylex.props(fossStyles.muted)}>Learned local rules: {state.learnedRules.join(' | ')}</span>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

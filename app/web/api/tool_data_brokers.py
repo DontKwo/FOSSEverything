@@ -86,12 +86,14 @@ class DataBrokersApiMixin:
 
     @api_method
     def data_brokers_toggle_skip(self, params: dict[str, Any]) -> dict[str, Any]:
-        # Skip or unskip a broker for deletion requests.
+        # Skip or unskip a broker for deletion requests, optionally deleting unsent drafts.
         require(params, "broker_key")
         skip_val = params.get("skip")
+        del_val = params.get("delete_unsent_drafts")
         res = _load_data_brokers_engine().toggle_broker_skip(
             str(params["broker_key"]),
             None if skip_val is None else bool(skip_val),
+            None if del_val is None else bool(del_val),
         )
         return ok(**res)
 
@@ -121,10 +123,23 @@ class DataBrokersApiMixin:
 
     @api_method
     def data_brokers_list_requests(self, params: dict[str, Any]) -> dict[str, Any]:
-        # Return drafted, sent, replied, and confirmed deletion requests.
+        # Return drafted, sent, acknowledged, answered, replied, and confirmed requests with counts and sorting.
         res = _load_data_brokers_engine().list_requests(
             status=str(params.get("status", "all")),
             query=str(params.get("query", "")),
+            sort_by=str(params.get("sort_by", "created")),
+            sort_dir=str(params.get("sort_dir", "desc")),
+        )
+        return ok(**res)
+
+    @api_method
+    def data_brokers_bulk_mark_sent(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Mark selected drafted requests or all unsent drafts as sent and start deadlines.
+        raw_refs = params.get("refs")
+        refs = [str(r) for r in raw_refs] if isinstance(raw_refs, list) else None
+        res = _load_data_brokers_engine().bulk_mark_sent(
+            refs=refs,
+            all_drafts=bool(params.get("all_drafts", False)),
         )
         return ok(**res)
 
@@ -163,6 +178,7 @@ class DataBrokersApiMixin:
             password=str(params.get("password", "")),
             delay_seconds=float(params["delay_seconds"]) if "delay_seconds" in params and params["delay_seconds"] is not None else None,
             daily_batch_limit=int(params["daily_batch_limit"]) if "daily_batch_limit" in params and params["daily_batch_limit"] is not None else None,
+            again_days=int(params["again_days"]) if "again_days" in params and params["again_days"] is not None else None,
         )
         return ok(**res)
 
@@ -230,6 +246,31 @@ class DataBrokersApiMixin:
         if not params.get("confirm"):
             return fail("Parameter 'confirm' is required to generate overdue chase drafts.", code="ParamError")
         return ok(**_load_data_brokers_engine().generate_chases())
+
+    @api_method
+    def data_brokers_queue_reminder(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Queue an overdue reminder letter for sending.
+        require(params, "ref")
+        return ok(**_load_data_brokers_engine().queue_reminder(ref=str(params["ref"])))
+
+    @api_method
+    def data_brokers_override_reply(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Manually set the classification of a reply ("This reply means...") and update request state.
+        require(params, "ref", "kind")
+        return ok(**_load_data_brokers_engine().override_reply(
+            ref=str(params["ref"]),
+            kind=str(params["kind"]),
+            note=str(params.get("note", "")),
+        ))
+
+    @api_method
+    def data_brokers_teach_reply(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Add a local classifier phrase rule (2-12 words) for future inbox scans.
+        require(params, "kind", "phrase")
+        return ok(**_load_data_brokers_engine().teach_reply(
+            kind=str(params["kind"]),
+            phrase=str(params["phrase"]),
+        ))
 
     @api_method
     def data_brokers_export_report(self, params: dict[str, Any]) -> dict[str, Any]:

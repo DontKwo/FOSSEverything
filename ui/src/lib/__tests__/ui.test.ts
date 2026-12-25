@@ -231,4 +231,29 @@ describe('Browser client engines across tools', () => {
     expect(seen.has('Large')).toBe(true);
     expect(seen.has('Standard')).toBe(true);
   });
+
+  it('migrates Phase 7 trackerStatuses, learnedRules, and configurable againDays defaults', () => {
+    const migrated = migrateSavedBrowserState({
+      name: 'Morgan User',
+      email: 'morgan@example.org',
+      place: 'california',
+      mailSettings: {
+        smtpHost: '',
+        smtpPort: 587,
+        smtpTls: 'starttls',
+        imapHost: '',
+        imapPort: 993,
+        imapTls: 'ssl',
+        rememberPassword: false,
+        delaySeconds: 2,
+        dailyBatchEnabled: false,
+        dailyBatchLimit: 100,
+        againDays: 90,
+      },
+      learnedRules: ['done: purged from database'],
+    });
+    expect(migrated.mailSettings.againDays).toBe(90);
+    expect(migrated.learnedRules).toEqual(['done: purged from database']);
+    expect(migrated.trackerStatuses).toEqual({});
+  });
 });

@@ -181,16 +181,45 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw):
     return {'ref': ref, 'broker': broker['name'], 'kind': 'stranger', 'answer': None, 'meaning': 'A reply came from ' + (sender or 'an unknown address') + ', which is not the broker\'s own address, so I changed nothing. Read it yourself; if it is theirs, paste it with "reply".'}
 
 
+def _candidate_mailboxes(box):
+    """FOSSEverything: list INBOX, Spam/Junk, and All Mail folders cleanly (read-only)."""
+    folders = ['INBOX']
+    list_fn = getattr(box, 'list', None)
+    if callable(list_fn):
+        try:
+            status, raw_list = list_fn()
+            if status == 'OK' and raw_list:
+                for line in raw_list:
+                    decoded = line.decode('utf-8', 'replace') if isinstance(line, bytes) else str(line)
+                    if '\\Noselect' in decoded or '\\Trash' in decoded:
+                        continue
+                    match = re.search(r'"([^"]+)"\s*$|([^\s"]+)\s*$', decoded)
+                    if not match:
+                        continue
+                    name = (match.group(1) or match.group(2) or '').strip()
+                    low = name.lower()
+                    attrs = decoded.split(')', 1)[0].lower() if ')' in decoded else ''
+                    if name and name not in folders and (
+                        '\\junk' in attrs or '\\all' in attrs
+                        or any(k in low for k in ('spam', 'junk', 'bulk', 'all mail'))
+                    ):
+                        folders.append(name)
+                return folders
+        except Exception:
+            pass
+    for fallback in ('Spam', 'Junk', '[Gmail]/Spam', '[Gmail]/All Mail'):
+        if fallback not in folders:
+            folders.append(fallback)
+    return folders
+
+
 def inbox(state, password=None, connect=None):
     """Read the brokers' replies straight from your own mailbox, the way a mail app does: this computer to your
     provider, nobody in between. It only looks, it changes nothing there, and it asks only for mail about your requests:
     mail whose subject carries one of your references, bounces, whose copy of your letter carries one, and mail from the
     domain of a broker with an open request, when no other open request shares that domain, since many brokers write
-    back without the reference; all of it from the day the letter went out. It asks the server once for the list and
-    once for the senders and subjects, and downloads only the messages it reads. A reply is acted on only when it comes from the broker's
-    own mail domain and names the request, or is a bounce that names the address the letter goes to now and says the
-    letter failed. Mail from the broker's domain that does not name the request, such as a receipt from a company you
-    are also a customer of, is listed for you to read and changes nothing."""
+    back without the reference; all of it from the day the letter went out. It searches INBOX, Spam/Junk, and All Mail
+    read-only and deduplicates by Message-ID."""
     profile, out, seen = person.need_profile(state), [], set(state.get('read', []))
     host, port, implicit = imap_connect_config(profile, tls_mode=os.environ.get('FDB_IMAP_TLS', ''))
     mine = {address.lower() for address in person.own_emails(profile)}
@@ -203,41 +232,42 @@ def inbox(state, password=None, connect=None):
     try:
         with reach(connect or imaplib.IMAP4_SSL, host, port=port, implicit=implicit) as box:
             box.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
-            box.select('INBOX', readonly=True)
-            # One search for everything since the first letter went out, and three header lines of each; the matching is
-            # done here. Two requests to the server however many letters are out, and a message read before is not
-            # downloaded again. Nothing that came before a letter is an answer to it.
             first = min((r['sent_at'] for r in sent.values()), default=0)
-            numbers = (box.search(None, 'SINCE', imap_day(first))[1][0] or b'').split() if sent else []
-            wanted = []
-            for start in range(0, len(numbers), 500):
-                for item in box.fetch(b','.join(numbers[start:start + 500]), '(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])')[1]:
-                    if not isinstance(item, tuple):  # a server may slip another message's flag change in
-                        continue
-                    try:  # header lines no parser takes are passed over, and the rest still looked at
-                        head, arrived = email.message_from_bytes(item[1], policy=email.policy.default), imaplib.Internaldate2tuple(item[0])
-                        sender, number = addresses.sender(head['From']), item[0].split()[0]
-                        if (head['Message-ID'] or '').strip() in seen or sender in mine:
-                            continue
-                        # Most precise first: a reference in the subject, then a bounce, whose copy of the letter carries one,
-                        # then the domain of a broker with an open request that no other open request shares, since many
-                        # brokers write back without the reference, from the day before its letter went out.
-                        ref = next((r for r in re.findall(r'req-[0-9a-f]{8}', str(head['Subject']).lower()) if r in sent), None)
-                        refs = [r for r in domains.get(addresses.plain_domain(sender), []) if not arrived or time.mktime(arrived) >= sent[r]['sent_at'] - clock.DAY]
-                    except Exception:
-                        continue
-                    if ref or sender.split('@')[0] in DAEMONS or len(refs) == 1:
-                        wanted.append((ref, number, 'subject') if ref else (None, number, 'bounce') if not refs else (refs[0], number, 'domain'))
-            for ref, number, how in wanted:
-                raw = next((item[1] for item in box.fetch(number, '(BODY.PEEK[])')[1] if isinstance(item, tuple)), None)
-                if raw is None:  # a server may send no body: try again next time
-                    continue
+            for mailbox in _candidate_mailboxes(box):
                 try:
-                    found = read_message(state, profile, sent, mine, seen, ref, how, raw)
-                except Exception as problem:  # one odd message never stops the rest, nor every run after it
-                    found = unreadable(state, sent, seen, ref, raw, problem)
-                if found:
-                    out.append(found)
+                    sel = box.select(mailbox, readonly=True)
+                    if isinstance(sel, tuple) and sel[0] != 'OK':
+                        continue
+                except imaplib.IMAP4.error:
+                    continue
+                numbers = (box.search(None, 'SINCE', imap_day(first))[1][0] or b'').split() if sent else []
+                wanted = []
+                for start in range(0, len(numbers), 500):
+                    for item in box.fetch(b','.join(numbers[start:start + 500]), '(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])')[1]:
+                        if not isinstance(item, tuple):  # a server may slip another message's flag change in
+                            continue
+                        try:  # header lines no parser takes are passed over, and the rest still looked at
+                            head, arrived = email.message_from_bytes(item[1], policy=email.policy.default), imaplib.Internaldate2tuple(item[0])
+                            sender, number = addresses.sender(head['From']), item[0].split()[0]
+                            if (head['Message-ID'] or '').strip() in seen or sender in mine:
+                                continue
+                            ref = next((r for r in re.findall(r'req-[0-9a-f]{8}', str(head['Subject']).lower()) if r in sent), None)
+                            refs = [r for r in domains.get(addresses.plain_domain(sender), []) if not arrived or time.mktime(arrived) >= sent[r]['sent_at'] - clock.DAY]
+                        except Exception:
+                            continue
+                        if ref or sender.split('@')[0] in DAEMONS or len(refs) == 1:
+                            wanted.append((ref, number, 'subject') if ref else (None, number, 'bounce') if not refs else (refs[0], number, 'domain'))
+                for ref, number, how in wanted:
+                    raw = next((item[1] for item in box.fetch(number, '(BODY.PEEK[])')[1] if isinstance(item, tuple)), None)
+                    if raw is None:  # a server may send no body: try again next time
+                        continue
+                    try:
+                        found = read_message(state, profile, sent, mine, seen, ref, how, raw)
+                    except Exception as problem:  # one odd message never stops the rest, nor every run after it
+                        found = unreadable(state, sent, seen, ref, raw, problem)
+                    if found:
+                        found['folder'] = mailbox
+                        out.append(found)
     except imaplib.IMAP4.error as problem:
         raise errors.Oops('Your mailbox said no (' + str(problem)[:120] + '). It wants an app password, and mail-app access (IMAP) switched on in your email settings.')
     state['read'] = sorted(seen)
