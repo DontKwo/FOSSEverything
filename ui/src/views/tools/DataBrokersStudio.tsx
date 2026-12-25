@@ -77,6 +77,7 @@ interface CatalogData {
   regional_tips?: Record<string, string[]>;
   provider_guides?: MailProviderGuide[];
   keyring_warning?: string;
+  tooltips?: Record<string, string>;
   brokers: BrokerEntry[];
 }
 
@@ -133,7 +134,50 @@ const TABS: readonly WorkspaceTab[] = [
   { id: 'directory', label: 'Brokers Directory' },
   { id: 'letters', label: 'Letters & Export' },
   { id: 'tracker', label: 'Tracker' },
+  { id: 'help', label: 'Help & Glossary' },
 ];
+
+const GLOSSARY_ENTRIES: readonly { term: string; meaning: string }[] = [
+  { term: 'Burner / Reply-only mailbox', meaning: 'A dedicated inbox used solely for privacy requests. When tagged Reply-only, it appears in From/Reply-To but is never listed as a search identifier.' },
+  { term: 'B2B work-contact brokers', meaning: 'Companies selling workplace directories (work email, title, company phone). Excluded unless you explicitly opt in.' },
+  { term: 'Jurisdiction', meaning: 'Your location determines which statutory section, response deadline (30, 45, or 90 days), and regulator complaint route your letters quote.' },
+  { term: 'App password', meaning: 'A 16-character per-app login code generated in Gmail, Yahoo, or iCloud security settings after enabling 2-step verification.' },
+  { term: 'SMTP & IMAP', meaning: 'SMTP sends mail through your provider (port 587 STARTTLS or 465 SSL). IMAP reads replies in read-only mode (port 993 SSL or 143 STARTTLS).' },
+  { term: 'Registry', meaning: 'Official public data broker lists maintained by California CPPA, Oregon DFR, Texas SOS, and Vermont SOS.' },
+  { term: 'Skip / Draft / Mark Sent', meaning: 'Skip hides a broker from batches; Draft builds local request text without sending; Mark Sent starts the deadline clock after you send manually.' },
+  { term: 'Chase Overdue / Confirm Deleted', meaning: 'Chase Overdue builds reminders or regulator complaints once deadlines pass; Confirm Deleted marks a broker complete.' },
+  { term: 'Status labels', meaning: 'Draft (not sent), Web Form Waiting (open URL manually), Sent & Waiting (clock running), Acknowledged (auto-receipt), Answered (reply sent), ID Wall / Refused Twice (ready to escalate), Bounced (dead email), Deleted / No Record (closed).' },
+];
+
+const ACTION_GUIDE_ENTRIES: readonly { tab: string; button: string; network: string; effect: string }[] = [
+  { tab: 'Setup Wizard', button: 'Test Connection (No Send)', network: 'Uses network (Desktop SMTP + IMAP login only)', effect: 'Logs in to verify credentials, issues IMAP read-only select and SMTP NOOP, and disconnects without sending mail.' },
+  { tab: 'Profile & Law', button: 'Save & Validate Profile', network: 'Local only (no network)', effect: 'Validates search identifiers, updates local state, and redrafts unsent local requests.' },
+  { tab: 'Brokers Directory', button: 'Draft Letter / Skip / Search', network: 'Local only (no network)', effect: 'Filters your bundled or cached broker catalog and creates local request drafts or exclusions.' },
+  { tab: 'Brokers Directory', button: 'Refresh Registries (Desktop)', network: 'Uses network (explicit confirmation)', effect: 'Downloads official public CSV registries (such as California CPPA) and merges updated privacy contacts.' },
+  { tab: 'Letters & Export', button: 'Copy Letter / Export .eml ZIP / Mark Sent', network: 'Local only (no network)', effect: 'Writes .eml files or updates local tracker state; Open in Email Client hands off a mailto draft to your OS mail app.' },
+  { tab: 'Letters & Export', button: 'Send Batch via SMTP (Desktop)', network: 'Uses network (user password)', effect: 'Sends your drafted removal emails with your chosen search identifiers through your configured mail provider.' },
+  { tab: 'Tracker', button: 'Check Replies (Desktop IMAP) / Chase Overdue / Export', network: 'Check Replies uses network (IMAP read-only); others local only', effect: 'Scans replies matching open requests without sending or deleting mail; Chase Overdue generates local reminders and complaint summaries.' },
+];
+
+const ACTION_TIPS: Record<string, string> = {
+  saveProfile: 'Validate and save your search profile locally, and refresh unsent local drafts.',
+  searchBrokers: 'Filter brokers by company name or privacy email using local search only.',
+  directoryMeta: 'Shows broker privacy contact email or web form channel.',
+  letterTarget: 'Selected recipient address and request channel.',
+  copyLetter: 'Copy subject and body locally to clipboard with no network request.',
+  openMailto: 'Open this letter in your system email client as an unsent compose window.',
+  exportEmlZip: 'Download a local ZIP of up to 50 .eml draft files with no network request.',
+  letterBody: 'Exact email subject and body that will be sent.',
+  exportBackup: 'Download a local JSON backup of your profile, settings, and sent or skipped lists.',
+};
+
+function HelpBadge({ tip }: { tip: string }): React.ReactElement {
+  return (
+    <span {...stylex.props(fossStyles.badge)} title={tip} aria-label={tip}>
+      ?
+    </span>
+  );
+}
 
 const LEGACY_PLACE_ALIASES: Record<string, string> = {
   ca: 'california',
@@ -496,6 +540,7 @@ export default function DataBrokersStudio(): React.ReactElement {
   };
 
   const preview = activeBroker ? buildLetter(activeBroker) : null;
+  const getTip = (key: string): string => catalog?.tooltips?.[key] || '';
 
   return (
     <ToolWorkspace toolId="data_brokers" tabs={TABS} activeTab={tab} onTabChange={setTab}>
@@ -525,7 +570,7 @@ export default function DataBrokersStudio(): React.ReactElement {
 
           {wizardStep === 0 ? (
             <span {...stylex.props(fossStyles.muted)}>
-              This tool drafts deletion and opt-out requests tailored to registered and evidence-backed data brokers, sends them only when you trigger a send or export, tracks 30/45/90-day statutory deadlines, and prepares follow-up reminders or regulator complaints locally on your computer.
+              Complete setup in order: 1) Configure a burner mailbox and test login, 2) Pick your state or country to preview exact citations, 3) Save your search identifiers, then export or send batches and track deadlines.
             </span>
           ) : null}
 
@@ -962,13 +1007,14 @@ export default function DataBrokersStudio(): React.ReactElement {
               </div>
             ))}
             <div {...stylex.props(fossStyles.rowWrap)}>
-              <select value={state.place} onChange={(e) => setState({ ...state, place: e.target.value })} aria-label="Privacy jurisdiction" {...stylex.props(fossStyles.input, fossStyles.inputGrow)} data-testid="data_brokers.place_select">
+              <select title={getTip('Privacy jurisdiction')} value={state.place} onChange={(e) => setState({ ...state, place: e.target.value })} aria-label="Privacy jurisdiction" {...stylex.props(fossStyles.input, fossStyles.inputGrow)} data-testid="data_brokers.place_select">
                 {catalog
                   ? Object.entries(catalog.places).map(([id, [label]]) => (
                       <option key={id} value={id}>{label}</option>
                     ))
                   : null}
               </select>
+              <HelpBadge tip={getTip('Privacy jurisdiction')} />
             </div>
           </div>
 
@@ -1062,7 +1108,7 @@ export default function DataBrokersStudio(): React.ReactElement {
               </label>
             </div>
             <div {...stylex.props(fossStyles.rowBetween)}>
-              <button type="button" data-testid="data_brokers.save_profile_btn" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} onClick={() => void handleSaveProfile()}>
+              <button type="button" title={ACTION_TIPS.saveProfile} data-testid="data_brokers.save_profile_btn" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} onClick={() => void handleSaveProfile()}>
                 Save &amp; Validate Profile
               </button>
               <span {...stylex.props(fossStyles.muted)}>
@@ -1119,14 +1165,17 @@ export default function DataBrokersStudio(): React.ReactElement {
 
       {tab === 'directory' ? (
         <div {...stylex.props(fossStyles.sectionStack)}>
-          <input type="text" data-testid="data_brokers.search_input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Search ${catalog?.brokers.length || 0} brokers by name or email...`} aria-label="Filter brokers" {...stylex.props(fossStyles.input, fossStyles.inputFull)} />
+          <div {...stylex.props(fossStyles.rowWrap)}>
+            <input type="text" title={ACTION_TIPS.searchBrokers} data-testid="data_brokers.search_input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Search ${catalog?.brokers.length || 0} brokers by name or email...`} aria-label="Filter brokers" {...stylex.props(fossStyles.input, fossStyles.inputGrow)} />
+            <HelpBadge tip={ACTION_TIPS.searchBrokers} />
+          </div>
           <div {...stylex.props(fossStyles.surfaceCard)}>
             {filteredBrokers.slice(0, 60).map((b) => (
               <div key={b.id} {...stylex.props(fossStyles.rowBetween)}>
-                <span><strong>{b.name}</strong> {b.email ? `(${b.email})` : b.form ? '[Web Form]' : ''}</span>
+                <span title={ACTION_TIPS.directoryMeta}><strong>{b.name}</strong> {b.email ? `(${b.email})` : b.form ? '[Web Form]' : ''}</span>
                 <div {...stylex.props(fossStyles.rowWrap)}>
-                  <button type="button" data-testid={`data_brokers.draft_${b.id}`} {...stylex.props(fossStyles.btn)} onClick={() => { setSelectedBrokerId(b.id); setTab('letters'); }}>Draft Letter</button>
-                  <button type="button" data-testid={`data_brokers.skip_${b.id}`} {...stylex.props(fossStyles.btn)} onClick={() => setState((s) => ({ ...s, skippedIds: Array.from(new Set([...s.skippedIds, b.id])) }))}>Skip</button>
+                  <button type="button" title={getTip('Draft letter')} data-testid={`data_brokers.draft_${b.id}`} {...stylex.props(fossStyles.btn)} onClick={() => { setSelectedBrokerId(b.id); setTab('letters'); }}>Draft Letter</button>
+                  <button type="button" title={getTip('Skip broker')} data-testid={`data_brokers.skip_${b.id}`} {...stylex.props(fossStyles.btn)} onClick={() => setState((s) => ({ ...s, skippedIds: Array.from(new Set([...s.skippedIds, b.id])) }))}>Skip</button>
                 </div>
               </div>
             ))}
@@ -1137,31 +1186,34 @@ export default function DataBrokersStudio(): React.ReactElement {
       {tab === 'letters' && activeBroker && preview ? (
         <div {...stylex.props(fossStyles.surfaceCard)}>
           <div {...stylex.props(fossStyles.rowBetween)}>
-            <strong>To: {activeBroker.name} ({activeBroker.email || activeBroker.form || 'see URL'})</strong>
+            <strong title={ACTION_TIPS.letterTarget}>To: {activeBroker.name} ({activeBroker.email || activeBroker.form || 'see URL'})</strong>
             <div {...stylex.props(fossStyles.rowWrap)}>
-              <button type="button" data-testid="data_brokers.copy_btn" {...stylex.props(fossStyles.btn)} onClick={() => void callApi('copy_to_clipboard', { text: `${preview.subject}\n\n${preview.body}` })}>Copy Letter</button>
+              <button type="button" title={ACTION_TIPS.copyLetter} data-testid="data_brokers.copy_btn" {...stylex.props(fossStyles.btn)} onClick={() => void callApi('copy_to_clipboard', { text: `${preview.subject}\n\n${preview.body}` })}>Copy Letter</button>
               {activeBroker.email ? (
-                <a data-testid="data_brokers.mailto_link" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} href={`mailto:${encodeURIComponent(activeBroker.email)}?subject=${encodeURIComponent(preview.subject)}&body=${encodeURIComponent(preview.body)}`}>
+                <a title={ACTION_TIPS.openMailto} data-testid="data_brokers.mailto_link" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} href={`mailto:${encodeURIComponent(activeBroker.email)}?subject=${encodeURIComponent(preview.subject)}&body=${encodeURIComponent(preview.body)}`}>
                   Open in Email Client
                 </a>
               ) : null}
-              <button type="button" data-testid="data_brokers.mark_sent_btn" {...stylex.props(fossStyles.btn)} onClick={() => setState((s) => ({ ...s, sentIds: Array.from(new Set([...s.sentIds, activeBroker.id])) }))}>
+              <button type="button" title={getTip('Mark Sent')} data-testid="data_brokers.mark_sent_btn" {...stylex.props(fossStyles.btn)} onClick={() => setState((s) => ({ ...s, sentIds: Array.from(new Set([...s.sentIds, activeBroker.id])) }))}>
                 Mark Sent
               </button>
-              <button type="button" {...stylex.props(fossStyles.btn)} data-testid="data_brokers.summary_btn" onClick={() => void downloadEmlBatch()}>
+              <button type="button" title={ACTION_TIPS.exportEmlZip} {...stylex.props(fossStyles.btn)} data-testid="data_brokers.summary_btn" onClick={() => void downloadEmlBatch()}>
                 Export First 50 .eml ZIP
               </button>
             </div>
           </div>
-          <textarea readOnly value={`Subject: ${preview.subject}\n\n${preview.body}`} {...stylex.props(fossStyles.codeArea)} aria-label="Letter preview" data-testid="data_brokers.output" />
+          <textarea readOnly title={ACTION_TIPS.letterBody} value={`Subject: ${preview.subject}\n\n${preview.body}`} {...stylex.props(fossStyles.codeArea)} aria-label="Letter preview" data-testid="data_brokers.output" />
         </div>
       ) : null}
 
       {tab === 'tracker' ? (
         <div {...stylex.props(fossStyles.surfaceCard)}>
           <div {...stylex.props(fossStyles.rowBetween)}>
-            <strong>Tracked Sent Requests ({state.sentIds.length})</strong>
-            <button type="button" data-testid="data_brokers.backup_btn" {...stylex.props(fossStyles.btn)} onClick={() => downloadText(JSON.stringify(state, null, 2), 'data_brokers_backup.json', 'application/json')}>Export Backup JSON</button>
+            <span {...stylex.props(fossStyles.rowWrap)}>
+              <strong>Tracked Sent Requests ({state.sentIds.length})</strong>
+              <HelpBadge tip={getTip('Status: Sent & Waiting')} />
+            </span>
+            <button type="button" title={ACTION_TIPS.exportBackup} data-testid="data_brokers.backup_btn" {...stylex.props(fossStyles.btn)} onClick={() => downloadText(JSON.stringify(state, null, 2), 'data_brokers_backup.json', 'application/json')}>Export Backup JSON</button>
           </div>
           {state.sentIds.length === 0 ? (
             <span {...stylex.props(fossStyles.muted)}>Mark drafted letters as Sent in Letters &amp; Export to track follow-up deadlines.</span>
@@ -1169,10 +1221,31 @@ export default function DataBrokersStudio(): React.ReactElement {
             state.sentIds.map((id) => (
               <div key={id} {...stylex.props(fossStyles.rowBetween)}>
                 <span>{catalog?.brokers.find((b) => b.id === id)?.name || id}</span>
-                <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)}>Waiting ({deadlineDays}d window)</span>
+                <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)} title={getTip('Status: Sent & Waiting')}>Waiting ({deadlineDays}d window)</span>
               </div>
             ))
           )}
+        </div>
+      ) : null}
+
+      {tab === 'help' ? (
+        <div {...stylex.props(fossStyles.sectionStack)}>
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <strong>Plain-Language Glossary</strong>
+            {GLOSSARY_ENTRIES.map((g) => (
+              <span key={g.term} {...stylex.props(fossStyles.muted)}>
+                <strong>{g.term}:</strong> {g.meaning}
+              </span>
+            ))}
+          </div>
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <strong>What Happens When I Click This (Network Disclosure Per Button)</strong>
+            {ACTION_GUIDE_ENTRIES.map((a) => (
+              <span key={a.button} {...stylex.props(fossStyles.muted)}>
+                <strong>[{a.tab}] {a.button}</strong> ({a.network}): {a.effect}
+              </span>
+            ))}
+          </div>
         </div>
       ) : null}
     </ToolWorkspace>

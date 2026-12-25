@@ -968,6 +968,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var imapBtn = window.FOSS.dom.el("button", {
+      title: "Check Mailbox Replies over read-only IMAP (uses network, never saves password to disk)",
       className: "btn btn-secondary btn-sm",
       type: "button",
       "data-testid": "data_brokers-imap-btn",
@@ -1010,6 +1011,7 @@ window.FOSS = window.FOSS || {};
     });
 
     var exportCsvBtn = window.FOSS.dom.el("button", {
+      title: "Export Tracker Log CSV locally (no network)",
       className: "btn btn-ghost btn-sm",
       type: "button",
       "data-testid": "data_brokers-export-csv-btn",
@@ -1100,12 +1102,12 @@ window.FOSS = window.FOSS || {};
         tableHost.appendChild(window.FOSS.dom.el("table", { className: "table" }, [
           window.FOSS.dom.el("thead", {}, [
             window.FOSS.dom.el("tr", {}, [
-              window.FOSS.dom.el("th", { text: "Ref" }),
-              window.FOSS.dom.el("th", { text: "Broker" }),
-              window.FOSS.dom.el("th", { text: "Status" }),
-              window.FOSS.dom.el("th", { text: "Sent" }),
-              window.FOSS.dom.el("th", { text: "Due" }),
-              window.FOSS.dom.el("th", { text: "Actions" })
+              window.FOSS.dom.el("th", { text: "Ref", title: "Unique request reference ID included in subject lines and replies" }),
+              window.FOSS.dom.el("th", { text: "Broker", title: "Data broker or platform recipient" }),
+              window.FOSS.dom.el("th", { text: "Status", title: "Draft, Web Form, Sent & Waiting, Acknowledged, Answered, Refused, Bounced, No Record, or Deleted" }),
+              window.FOSS.dom.el("th", { text: "Sent", title: "Date sent or recorded manually" }),
+              window.FOSS.dom.el("th", { text: "Due", title: "Statutory response deadline based on selected jurisdiction" }),
+              window.FOSS.dom.el("th", { text: "Actions", title: "Mark Sent or Confirm Deleted manually" })
             ])
           ]),
           window.FOSS.dom.el("tbody", {}, trs)
@@ -1116,6 +1118,34 @@ window.FOSS = window.FOSS || {};
     filterSelect.addEventListener("change", loadRequests);
     searchInput.addEventListener("input", loadRequests);
     loadRequests();
+  }
+
+  function renderHelpTab(panel) {
+    panel.replaceChildren();
+    panel.setAttribute("data-testid", "data_brokers-help-page");
+    var glossaryItems = [
+      ["Burner / Reply-only mailbox", "A dedicated inbox used solely for replies. Never listed in broker search details."],
+      ["B2B work-contact brokers", "Brokers selling workplace contact info. Off by default unless toggled on."],
+      ["Jurisdiction", "Sets your cited statute, response deadline (30, 45, or 90 days), and complaint authority."],
+      ["App password", "Provider security password for SMTP sending and read-only IMAP checking (Gmail, Yahoo, iCloud)."],
+      ["SMTP & IMAP", "SMTP sends outgoing mail (port 587 STARTTLS or 465 SSL). IMAP scans replies read-only (port 993 SSL)."],
+      ["Registry", "Public California CPPA, Oregon DFR, Texas SOS, and Vermont SOS broker lists."],
+      ["Skip / Draft / Mark Sent", "Skip excludes a broker; Draft saves locally without sending; Mark Sent starts the deadline clock."],
+      ["Chase Overdue / Confirm Deleted", "Chase Overdue drafts reminders or complaints past deadline; Confirm Deleted marks complete."],
+      ["Statuses", "Draft, Web Form Waiting, Sent & Waiting, Acknowledged, Answered, ID Wall, Refused Twice, Bounced, No Record, Deleted."]
+    ];
+    var card = window.FOSS.dom.el("div", { className: "card card-compact flex-col gap-2" }, [
+      window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Help Glossary & Network Action Matrix" }),
+      window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Local only: Save Profile, Generate Drafts, Chase Overdue, Mark Sent, Confirm Deleted, Export CSV, and Build Send/Forms HTML." }),
+      window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Uses network only when clicked: Test Connection (SMTP/IMAP login only), Send via SMTP (sends drafted letters), Check Replies IMAP (read-only inbox fetch), Refresh Registries (downloads public CPPA CSV)." })
+    ]);
+    glossaryItems.forEach(function (pair) {
+      card.appendChild(window.FOSS.dom.el("div", { className: "text-xs" }, [
+        window.FOSS.dom.el("strong", { text: pair[0] + ": " }),
+        window.FOSS.dom.el("span", { className: "text-muted", text: pair[1] })
+      ]));
+    });
+    panel.appendChild(card);
   }
 
   window.FOSS.router.register({
@@ -1129,7 +1159,8 @@ window.FOSS = window.FOSS || {};
       { id: "profile", label: "Profile & Law", aliases: ["main"], render: renderProfileTab },
       { id: "brokers", label: "Brokers Directory", render: renderBrokersTab },
       { id: "letters", label: "Letters & Send", render: renderLettersTab },
-      { id: "tracker", label: "Tracker & Replies", render: renderTrackerTab }
+      { id: "tracker", label: "Tracker & Replies", render: renderTrackerTab },
+      { id: "help", label: "Help & Glossary", render: renderHelpTab }
     ]
   });
 })();

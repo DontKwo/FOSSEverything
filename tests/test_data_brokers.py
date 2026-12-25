@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
+from app.core.tooltips import TOOLTIP_DICTIONARY, tooltip_search
 from app.features.data_brokers import engine
 from app.features.data_brokers.vendor import (
     errors as fdb_errors,
@@ -352,3 +353,50 @@ def test_phase3_wizard_mail_settings_and_connection_test(tmp_path: Path, monkeyp
     assert {"gmail", "yahoo", "icloud", "outlook"} <= set(guides.keys())
     assert guides["outlook"]["supported"] is False
     assert guides["gmail"]["source_url"].startswith("https://support.google.com/")
+
+
+def test_phase4_help_tooltips_registered_and_searchable() -> None:
+    """All Data Broker glossary terms, actions, and statuses are registered and searchable in tooltips."""
+    required_queries = [
+        "burner",
+        "b2b",
+        "jurisdiction",
+        "app password",
+        "smtp",
+        "imap",
+        "registry",
+        "skip",
+        "draft",
+        "mark sent",
+        "chase overdue",
+        "confirm deleted",
+        "status",
+    ]
+    for q in required_queries:
+        matches = tooltip_search(q)
+        assert matches, f"tooltip_search('{q}') returned no matches"
+    for required_key in (
+        "Burner mailbox",
+        "B2B work-contact brokers",
+        "Privacy jurisdiction",
+        "App password",
+        "SMTP mail sending",
+        "IMAP reply checking",
+        "Public data broker registry",
+        "Skip broker",
+        "Draft letter",
+        "Mark Sent",
+        "Chase Overdue",
+        "Confirm Deleted",
+        "Status: Draft",
+        "Status: Web Form Waiting",
+        "Status: Sent & Waiting",
+        "Status: Acknowledged",
+        "Status: Answered",
+        "Status: ID Wall",
+        "Status: Refused Twice",
+        "Status: Bounced",
+        "Status: Deleted",
+        "Status: No Record",
+    ):
+        assert required_key in TOOLTIP_DICTIONARY

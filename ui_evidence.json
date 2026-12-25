@@ -3648,7 +3648,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.provider_link.dyn_558",
+      "control_id": "data_brokers.provider_link.dyn_603",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -3857,7 +3857,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.name_input.dyn_754",
+      "control_id": "data_brokers.name_input.dyn_799",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -3876,7 +3876,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.name_kind.dyn_766",
+      "control_id": "data_brokers.name_kind.dyn_811",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -3895,7 +3895,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.name_include.dyn_781",
+      "control_id": "data_brokers.name_include.dyn_826",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -3924,7 +3924,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.name_remove.dyn_793",
+      "control_id": "data_brokers.name_remove.dyn_838",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -3943,7 +3943,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.email_input.dyn_821",
+      "control_id": "data_brokers.email_input.dyn_866",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -3962,7 +3962,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.email_role.dyn_833",
+      "control_id": "data_brokers.email_role.dyn_878",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -3981,7 +3981,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.email_include.dyn_851",
+      "control_id": "data_brokers.email_include.dyn_896",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4010,7 +4010,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.email_remove.dyn_864",
+      "control_id": "data_brokers.email_remove.dyn_909",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4029,7 +4029,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.city_input.dyn_891",
+      "control_id": "data_brokers.city_input.dyn_936",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -4048,7 +4048,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.region_input.dyn_903",
+      "control_id": "data_brokers.region_input.dyn_948",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -4067,7 +4067,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.loc_country.dyn_915",
+      "control_id": "data_brokers.loc_country.dyn_960",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -4086,7 +4086,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.loc_kind.dyn_927",
+      "control_id": "data_brokers.loc_kind.dyn_972",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4105,7 +4105,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.loc_include.dyn_941",
+      "control_id": "data_brokers.loc_include.dyn_986",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4134,7 +4134,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.loc_remove.dyn_953",
+      "control_id": "data_brokers.loc_remove.dyn_998",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4151,7 +4151,7 @@
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 423,
       "screen_state_id": "default",
-      "source_hash": "2133e46600627214"
+      "source_hash": "5f3c02075802082c"
     },
     {
       "control_id": "data_brokers.add_phone_btn",
@@ -4173,7 +4173,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.phone_input.dyn_990",
+      "control_id": "data_brokers.phone_input.dyn_1036",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -4192,7 +4192,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.phone_include.dyn_1003",
+      "control_id": "data_brokers.phone_include.dyn_1049",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4211,7 +4211,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.phone_remove.dyn_1014",
+      "control_id": "data_brokers.phone_remove.dyn_1060",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4268,7 +4268,7 @@
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 435,
       "screen_state_id": "default",
-      "source_hash": "729f8cb9bd889e1a"
+      "source_hash": "3e58e6f68af8321a"
     },
     {
       "control_id": "data_brokers.disclosure_preview",
@@ -4337,7 +4337,7 @@
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 442,
       "screen_state_id": "default",
-      "source_hash": "e5fbba9fcf1dbc7c"
+      "source_hash": "d32ab892ddba6605"
     },
     {
       "control_id": "data_brokers.skip_ca-1175",
@@ -4349,14 +4349,14 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.skip.dyn_1129",
+      "control_id": "data_brokers.skip.dyn_1178",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 444,
       "screen_state_id": "default",
-      "source_hash": "e5cc685a7159dcb0"
+      "source_hash": "15812bdf5034f7a6"
     },
     {
       "control_id": "data_brokers.draft_ca-1175",
@@ -4368,14 +4368,14 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.draft.dyn_1128",
+      "control_id": "data_brokers.draft.dyn_1177",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 446,
       "screen_state_id": "default",
-      "source_hash": "28d656d03ecaaa63"
+      "source_hash": "1b96cc2059a7e5bf"
     },
     {
       "control_id": "data_brokers.copy_btn",
@@ -4385,7 +4385,7 @@
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 447,
       "screen_state_id": "default",
-      "source_hash": "262e226d4a6717ec"
+      "source_hash": "c6cfe038ad2cfbaf"
     },
     {
       "control_id": "data_brokers.mailto_link",
@@ -4395,7 +4395,7 @@
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 448,
       "screen_state_id": "default",
-      "source_hash": "0f7fbb34a1b90bb1"
+      "source_hash": "aba303b3ccd2a9be"
     },
     {
       "control_id": "data_brokers.mark_sent_btn",
@@ -4405,7 +4405,7 @@
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 449,
       "screen_state_id": "default",
-      "source_hash": "0d1ea7d8561af074"
+      "source_hash": "c1642935210fe1f6"
     },
     {
       "control_id": "data_brokers.summary_btn",
@@ -4415,7 +4415,7 @@
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 450,
       "screen_state_id": "default",
-      "source_hash": "aa56884466ad74a8"
+      "source_hash": "b4c277cdbe8432e3"
     },
     {
       "control_id": "data_brokers.output",
@@ -4425,7 +4425,7 @@
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 451,
       "screen_state_id": "default",
-      "source_hash": "93a1b71accc7b219"
+      "source_hash": "f4cf4c00806845c0"
     },
     {
       "control_id": "workspace.tab.tracker",
@@ -4454,7 +4454,26 @@
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 454,
       "screen_state_id": "default",
-      "source_hash": "21416ae11e11c50b"
+      "source_hash": "2f8d4796abc5fae1"
+    },
+    {
+      "control_id": "workspace.tab.help",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
+      "sequence_number": 455,
+      "screen_state_id": "default"
+    },
+    {
+      "control_id": "workspace.tab.dyn_51",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
+      "sequence_number": 456,
+      "screen_state_id": "default",
+      "source_hash": "6203698fe63d055f"
     },
     {
       "control_id": "topbar.settings_btn",
@@ -4462,7 +4481,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 455,
+      "sequence_number": 457,
       "screen_state_id": "default",
       "source_hash": "96f6c4127a7e0ec3"
     },
@@ -4472,31 +4491,12 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 456,
+      "sequence_number": 458,
       "screen_state_id": "default",
       "source_hash": "7cefeaf1ebcf3bad"
     },
     {
       "control_id": "settings.theme.light",
-      "input_kind": "mouse",
-      "trusted": true,
-      "control_state": "enabled",
-      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 457,
-      "screen_state_id": "default"
-    },
-    {
-      "control_id": "settings.theme.dyn_81",
-      "input_kind": "mouse",
-      "trusted": true,
-      "control_state": "enabled",
-      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 458,
-      "screen_state_id": "default",
-      "source_hash": "dc71457f6c6fa9f1"
-    },
-    {
-      "control_id": "settings.theme.dark",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4515,12 +4515,31 @@
       "source_hash": "dc71457f6c6fa9f1"
     },
     {
+      "control_id": "settings.theme.dark",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
+      "sequence_number": 461,
+      "screen_state_id": "default"
+    },
+    {
+      "control_id": "settings.theme.dyn_81",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
+      "sequence_number": 462,
+      "screen_state_id": "default",
+      "source_hash": "dc71457f6c6fa9f1"
+    },
+    {
       "control_id": "settings.zoom_range",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 461,
+      "sequence_number": 463,
       "screen_state_id": "default",
       "source_hash": "2d3a1bbf1acb9af0"
     },
@@ -4530,7 +4549,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 462,
+      "sequence_number": 464,
       "screen_state_id": "default"
     },
     {
@@ -4539,7 +4558,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 463,
+      "sequence_number": 465,
       "screen_state_id": "default",
       "source_hash": "e349f2f796623590"
     },
@@ -4549,7 +4568,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 464,
+      "sequence_number": 466,
       "screen_state_id": "default"
     },
     {
@@ -4558,28 +4577,9 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 465,
-      "screen_state_id": "default",
-      "source_hash": "4be0535c899d6b56"
-    },
-    {
-      "control_id": "settings.hide_pdf",
-      "input_kind": "mouse",
-      "trusted": true,
-      "control_state": "enabled",
-      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 466,
-      "screen_state_id": "default"
-    },
-    {
-      "control_id": "settings.hide.dyn_108",
-      "input_kind": "mouse",
-      "trusted": true,
-      "control_state": "enabled",
-      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 467,
       "screen_state_id": "default",
-      "source_hash": "1186a287b66ce6ab"
+      "source_hash": "4be0535c899d6b56"
     },
     {
       "control_id": "settings.hide_pdf",
@@ -4601,7 +4601,7 @@
       "source_hash": "1186a287b66ce6ab"
     },
     {
-      "control_id": "settings.nav_defaults",
+      "control_id": "settings.hide_pdf",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4610,12 +4610,31 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "settings.nav.dyn_58",
+      "control_id": "settings.hide.dyn_108",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 471,
+      "screen_state_id": "default",
+      "source_hash": "1186a287b66ce6ab"
+    },
+    {
+      "control_id": "settings.nav_defaults",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
+      "sequence_number": 472,
+      "screen_state_id": "default"
+    },
+    {
+      "control_id": "settings.nav.dyn_58",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
+      "sequence_number": 473,
       "screen_state_id": "default",
       "source_hash": "e349f2f796623590"
     },
@@ -4625,7 +4644,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 472,
+      "sequence_number": 474,
       "screen_state_id": "default"
     },
     {
@@ -4634,7 +4653,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 473,
+      "sequence_number": 475,
       "screen_state_id": "default",
       "source_hash": "4c9b69863dc362b8"
     },
@@ -4644,7 +4663,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 474,
+      "sequence_number": 476,
       "screen_state_id": "default"
     },
     {
@@ -4653,7 +4672,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 475,
+      "sequence_number": 477,
       "screen_state_id": "default",
       "source_hash": "e349f2f796623590"
     },
@@ -4663,7 +4682,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 476,
+      "sequence_number": 478,
       "screen_state_id": "default",
       "source_hash": "7f60d9ad40e080cf"
     },
@@ -4673,7 +4692,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 477,
+      "sequence_number": 479,
       "screen_state_id": "default",
       "source_hash": "695c179c84160a0a"
     },
@@ -4683,7 +4702,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 478,
+      "sequence_number": 480,
       "screen_state_id": "default"
     },
     {
@@ -4692,7 +4711,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 479,
+      "sequence_number": 481,
       "screen_state_id": "default",
       "source_hash": "e349f2f796623590"
     },
@@ -4702,7 +4721,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 480,
+      "sequence_number": 482,
       "screen_state_id": "default"
     },
     {
@@ -4711,7 +4730,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 481,
+      "sequence_number": 483,
       "screen_state_id": "default",
       "source_hash": "6b86c1f9095b3f33"
     },
@@ -4721,7 +4740,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 482,
+      "sequence_number": 484,
       "screen_state_id": "default"
     },
     {
@@ -4730,7 +4749,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 483,
+      "sequence_number": 485,
       "screen_state_id": "default",
       "source_hash": "e349f2f796623590"
     },
@@ -4740,29 +4759,9 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 484,
-      "screen_state_id": "default",
-      "source_hash": "5644dfececd9ef37"
-    },
-    {
-      "control_id": "settings.reset_btn",
-      "input_kind": "mouse",
-      "trusted": true,
-      "control_state": "enabled",
-      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 485,
-      "screen_state_id": "default",
-      "source_hash": "8f6cc061ff8d4acc"
-    },
-    {
-      "control_id": "confirm.cancel",
-      "input_kind": "mouse",
-      "trusted": true,
-      "control_state": "enabled",
-      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 486,
       "screen_state_id": "default",
-      "source_hash": "549b26a63a87fc79"
+      "source_hash": "5644dfececd9ef37"
     },
     {
       "control_id": "settings.reset_btn",
@@ -4775,12 +4774,32 @@
       "source_hash": "8f6cc061ff8d4acc"
     },
     {
-      "control_id": "dialog.close",
+      "control_id": "confirm.cancel",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
       "sequence_number": 488,
+      "screen_state_id": "default",
+      "source_hash": "549b26a63a87fc79"
+    },
+    {
+      "control_id": "settings.reset_btn",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
+      "sequence_number": 489,
+      "screen_state_id": "default",
+      "source_hash": "8f6cc061ff8d4acc"
+    },
+    {
+      "control_id": "dialog.close",
+      "input_kind": "mouse",
+      "trusted": true,
+      "control_state": "enabled",
+      "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
+      "sequence_number": 490,
       "screen_state_id": "default",
       "source_hash": "5a42d266605aec1a"
     },
@@ -4790,7 +4809,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 489,
+      "sequence_number": 491,
       "screen_state_id": "default",
       "source_hash": "70956e1b58256718"
     },
@@ -4800,7 +4819,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 490,
+      "sequence_number": 492,
       "screen_state_id": "default",
       "source_hash": "70956e1b58256718"
     },
@@ -4810,7 +4829,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 491,
+      "sequence_number": 493,
       "screen_state_id": "default",
       "source_hash": "45e46ee5c03031da"
     },
@@ -4820,7 +4839,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 492,
+      "sequence_number": 494,
       "screen_state_id": "default",
       "source_hash": "cdc28cf9e1bb266d"
     },
@@ -4830,7 +4849,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 493,
+      "sequence_number": 495,
       "screen_state_id": "default"
     },
     {
@@ -4839,7 +4858,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 494,
+      "sequence_number": 496,
       "screen_state_id": "default",
       "source_hash": "b760f863770f3b36"
     },
@@ -4849,7 +4868,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 495,
+      "sequence_number": 497,
       "screen_state_id": "default"
     },
     {
@@ -4858,7 +4877,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 496,
+      "sequence_number": 498,
       "screen_state_id": "default",
       "source_hash": "4c83d56692c193fd"
     },
@@ -4868,7 +4887,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 497,
+      "sequence_number": 499,
       "screen_state_id": "default",
       "source_hash": "c83363f69dc885bf"
     },
@@ -4878,7 +4897,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 498,
+      "sequence_number": 500,
       "screen_state_id": "default",
       "source_hash": "20e95c8568cfab68"
     },
@@ -4888,7 +4907,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 499,
+      "sequence_number": 501,
       "screen_state_id": "default"
     },
     {
@@ -4897,7 +4916,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 500,
+      "sequence_number": 502,
       "screen_state_id": "default",
       "source_hash": "4c83d56692c193fd"
     },
@@ -4907,7 +4926,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 501,
+      "sequence_number": 503,
       "screen_state_id": "default"
     },
     {
@@ -4916,7 +4935,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 502,
+      "sequence_number": 504,
       "screen_state_id": "default",
       "source_hash": "6203698fe63d055f"
     },
@@ -4926,7 +4945,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 503,
+      "sequence_number": 505,
       "screen_state_id": "default",
       "source_hash": "7718b776a88c1318"
     },
@@ -4936,7 +4955,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 504,
+      "sequence_number": 506,
       "screen_state_id": "default"
     },
     {
@@ -4945,7 +4964,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 505,
+      "sequence_number": 507,
       "screen_state_id": "default",
       "source_hash": "4c83d56692c193fd"
     },
@@ -4955,7 +4974,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 506,
+      "sequence_number": 508,
       "screen_state_id": "default",
       "source_hash": "c83363f69dc885bf"
     },
@@ -4965,7 +4984,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 507,
+      "sequence_number": 509,
       "screen_state_id": "default",
       "source_hash": "a81d33f14d1798d0"
     },
@@ -4975,7 +4994,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 508,
+      "sequence_number": 510,
       "screen_state_id": "default"
     },
     {
@@ -4984,7 +5003,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 509,
+      "sequence_number": 511,
       "screen_state_id": "default",
       "source_hash": "4c83d56692c193fd"
     },
@@ -4994,7 +5013,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 510,
+      "sequence_number": 512,
       "screen_state_id": "default",
       "source_hash": "266a001dcb8d51fe"
     },
@@ -5004,7 +5023,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 511,
+      "sequence_number": 513,
       "screen_state_id": "default"
     },
     {
@@ -5013,7 +5032,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 512,
+      "sequence_number": 514,
       "screen_state_id": "default",
       "source_hash": "4c83d56692c193fd"
     },
@@ -5023,7 +5042,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 513,
+      "sequence_number": 515,
       "screen_state_id": "default",
       "source_hash": "6f916bc45e69cdf9"
     },
@@ -5033,7 +5052,7 @@
       "trusted": true,
       "control_state": "enabled",
       "test_node_id": "tests/ui/test_browser_full_e2e.py::test_all_24_tools_and_settings_in_pure_browser",
-      "sequence_number": 514,
+      "sequence_number": 516,
       "screen_state_id": "default",
       "source_hash": "bac7f427b40949de"
     }
@@ -5041,91 +5060,91 @@
   "latency_samples": [
     {
       "action": "nav.pdf",
-      "latency_ms": 95.87
+      "latency_ms": 186.63
     },
     {
       "action": "model3d.watertight_btn",
-      "latency_ms": 187.99
+      "latency_ms": 152.46
     },
     {
       "action": "browser_api_hash_0",
-      "latency_ms": 2.47
+      "latency_ms": 2.88
     },
     {
       "action": "browser_api_hash_1",
-      "latency_ms": 1.8
+      "latency_ms": 2.93
     },
     {
       "action": "browser_api_hash_2",
-      "latency_ms": 1.75
+      "latency_ms": 4.15
     },
     {
       "action": "browser_api_hash_3",
-      "latency_ms": 1.96
+      "latency_ms": 3.16
     },
     {
       "action": "browser_api_hash_4",
-      "latency_ms": 1.94
+      "latency_ms": 2.46
     },
     {
       "action": "browser_api_hash_5",
-      "latency_ms": 35.49
+      "latency_ms": 2.06
     },
     {
       "action": "browser_api_hash_6",
-      "latency_ms": 2.18
+      "latency_ms": 2.23
     },
     {
       "action": "browser_api_hash_7",
-      "latency_ms": 1.77
+      "latency_ms": 5.05
     },
     {
       "action": "browser_api_hash_8",
-      "latency_ms": 1.68
+      "latency_ms": 6.71
     },
     {
       "action": "browser_api_hash_9",
-      "latency_ms": 1.69
+      "latency_ms": 5.05
     },
     {
       "action": "browser_api_hash_10",
-      "latency_ms": 1.62
+      "latency_ms": 3.22
     },
     {
       "action": "browser_api_hash_11",
-      "latency_ms": 1.71
+      "latency_ms": 3.15
     },
     {
       "action": "browser_api_hash_12",
-      "latency_ms": 7.1
+      "latency_ms": 3.16
     },
     {
       "action": "browser_api_hash_13",
-      "latency_ms": 7.01
+      "latency_ms": 4.56
     },
     {
       "action": "browser_api_hash_14",
-      "latency_ms": 2.09
+      "latency_ms": 4.3
     },
     {
       "action": "browser_api_hash_15",
-      "latency_ms": 2.0
+      "latency_ms": 4.25
     },
     {
       "action": "browser_api_hash_16",
-      "latency_ms": 1.7
+      "latency_ms": 2.58
     },
     {
       "action": "browser_api_hash_17",
-      "latency_ms": 1.41
+      "latency_ms": 2.43
     },
     {
       "action": "browser_api_hash_18",
-      "latency_ms": 1.4
+      "latency_ms": 2.13
     },
     {
       "action": "browser_api_hash_19",
-      "latency_ms": 1.33
+      "latency_ms": 2.68
     }
   ]
 }

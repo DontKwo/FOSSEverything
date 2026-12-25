@@ -729,6 +729,7 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     _record_interaction(interactions, "data_brokers.output", "mouse", "enabled", manifest_ids)
     _act_click(page, interactions, "workspace.tab.tracker", manifest_ids)
     _act_click(page, interactions, "data_brokers.backup_btn", manifest_ids)
+    _act_click(page, interactions, "workspace.tab.help", manifest_ids)
 
     # Settings View (all 7 tabs!)
     _act_click(page, interactions, "topbar.settings_btn", manifest_ids)
@@ -768,6 +769,7 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     page.wait_for_selector('[data-testid="home.view"]')
 
     # Real interactive browser API latency samples (>= 20 samples total)
+    page.evaluate("() => window.FOSS.api('encoding_hash_text', { text: 'warmup' })")
     for idx in range(20):
         t_start = time.perf_counter()
         res = page.evaluate(f"() => window.FOSS.api('encoding_hash_text', {{ text: 'sample-{idx}' }})")
