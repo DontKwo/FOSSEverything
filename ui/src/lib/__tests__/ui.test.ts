@@ -28,6 +28,7 @@ import {
   sliceMeshByPlane,
 } from '../browser/model3dEngine';
 import { exportPlaylistText, parsePlaylistText } from '../browser/mediaPlaylistPdfSvg';
+import { buildDisclosureDetails, migrateSavedBrowserState } from '../../views/tools/DataBrokersStudio';
 
 describe('FOSSEverything Astryx UI catalog and theme invariants', () => {
   it('registers all 24 unique studios across 7 categories', () => {
@@ -134,5 +135,41 @@ describe('Browser client engines across tools', () => {
       expect(/^\d{4}-\d{2}-\d{2}$/.test(meta.last_verified)).toBe(true);
       expect(meta.deletion_statute.length).toBeGreaterThan(3);
     }
+  });
+
+  it('migrates legacy Data Brokers browser state and excludes reply-only burner emails from search details', () => {
+    const migrated = migrateSavedBrowserState({
+      name: 'Alex Legacy',
+      email: 'alex@example.org',
+      city: 'Austin',
+      region: 'TX',
+      place: 'va',
+    });
+    expect(migrated.stateVersion).toBe(2);
+    expect(migrated.place).toBe('virginia');
+    expect(migrated.names).toEqual([{ value: 'Alex Legacy', kind: 'legal', include: true }]);
+
+    const disc = buildDisclosureDetails({
+      ...migrated,
+      names: [
+        { value: 'Alex Legacy', kind: 'legal', include: true },
+        { value: 'Secret Alias', kind: 'alias', include: false },
+      ],
+      emails: [
+        { value: 'burner@example.org', role: 'reply_only', include: true },
+        { value: 'real@example.org', role: 'search', include: true },
+      ],
+      phones: [{ value: '+1-555-0101', include: false }],
+      streetAddress: '999 Private Ave',
+      includeStreetAddress: false,
+      dateOfBirth: '1985-05-05',
+      includeDateOfBirth: true,
+    });
+    expect(disc.searchEmails).toEqual(['real@example.org']);
+    expect(disc.text).toContain('Email address: real@example.org');
+    expect(disc.text).not.toContain('+1-555-0101');
+    expect(disc.text).not.toContain('999 Private Ave');
+    expect(disc.text).toContain('Date of birth: 1985-05-05');
+    expect(disc.replyNote).toContain('burner@example.org');
   });
 });

@@ -52,6 +52,31 @@ interface CatalogData {
   brokers: BrokerEntry[];
 }
 
+interface NameIdentifier {
+  value: string;
+  kind: 'legal' | 'alias' | 'former';
+  include: boolean;
+}
+
+interface EmailIdentifier {
+  value: string;
+  role: 'search' | 'reply_only';
+  include: boolean;
+}
+
+interface LocationIdentifier {
+  city: string;
+  region: string;
+  country: string;
+  kind: 'current' | 'past';
+  include: boolean;
+}
+
+interface PhoneIdentifier {
+  value: string;
+  include: boolean;
+}
+
 interface SavedState {
   stateVersion?: number;
   name: string;
@@ -60,6 +85,14 @@ interface SavedState {
   region: string;
   country: string;
   place: string;
+  names: NameIdentifier[];
+  emails: EmailIdentifier[];
+  locations: LocationIdentifier[];
+  phones: PhoneIdentifier[];
+  streetAddress: string;
+  includeStreetAddress: boolean;
+  dateOfBirth: string;
+  includeDateOfBirth: boolean;
   sentIds: string[];
   skippedIds: string[];
 }
@@ -95,30 +128,132 @@ const LEGACY_PLACE_ALIASES: Record<string, string> = {
   ri: 'rhode_island',
 };
 
-function migrateSavedBrowserState(raw: Partial<SavedState> | null): SavedState {
+export function migrateSavedBrowserState(raw: Partial<SavedState> | null): SavedState {
   const base: SavedState = {
-    stateVersion: 1,
+    stateVersion: 2,
     name: '',
     email: '',
     city: '',
     region: '',
     country: 'United States',
     place: 'us_other',
+    names: [{ value: '', kind: 'legal', include: true }],
+    emails: [{ value: '', role: 'search', include: true }],
+    locations: [{ city: '', region: '', country: 'United States', kind: 'current', include: true }],
+    phones: [],
+    streetAddress: '',
+    includeStreetAddress: false,
+    dateOfBirth: '',
+    includeDateOfBirth: false,
     sentIds: [],
     skippedIds: [],
   };
   if (!raw || typeof raw !== 'object') return base;
   const rawPlace = String(raw.place || 'us_other').trim().toLowerCase();
+  const names: NameIdentifier[] = Array.isArray(raw.names) && raw.names.length > 0
+    ? raw.names.map((n) => ({
+        value: String(n?.value || ''),
+        kind: n?.kind === 'alias' || n?.kind === 'former' ? n.kind : 'legal',
+        include: n?.include !== false,
+      }))
+    : [{ value: String(raw.name || ''), kind: 'legal', include: true }];
+  const emails: EmailIdentifier[] = Array.isArray(raw.emails) && raw.emails.length > 0
+    ? raw.emails.map((em) => {
+        const role = em?.role === 'reply_only' ? 'reply_only' : 'search';
+        return { value: String(em?.value || ''), role, include: role === 'reply_only' ? false : em?.include !== false };
+      })
+    : [{ value: String(raw.email || ''), role: 'search', include: true }];
+  const locations: LocationIdentifier[] = Array.isArray(raw.locations) && raw.locations.length > 0
+    ? raw.locations.map((loc) => ({
+        city: String(loc?.city || ''),
+        region: String(loc?.region || ''),
+        country: String(loc?.country ?? 'United States'),
+        kind: loc?.kind === 'past' ? 'past' : 'current',
+        include: loc?.include !== false,
+      }))
+    : [{ city: String(raw.city || ''), region: String(raw.region || ''), country: String(raw.country ?? 'United States'), kind: 'current', include: true }];
+  const phones: PhoneIdentifier[] = Array.isArray(raw.phones)
+    ? raw.phones.map((p) => ({ value: String(p?.value || ''), include: Boolean(p?.include) }))
+    : [];
+  const streetAddress = String(raw.streetAddress || '');
+  const dateOfBirth = String(raw.dateOfBirth || '');
   return {
-    stateVersion: Math.max(1, Number(raw.stateVersion || 0)),
-    name: String(raw.name || ''),
-    email: String(raw.email || ''),
-    city: String(raw.city || ''),
-    region: String(raw.region || ''),
-    country: String(raw.country ?? 'United States'),
+    stateVersion: Math.max(2, Number(raw.stateVersion || 0)),
+    name: names[0]?.value || String(raw.name || ''),
+    email: emails[0]?.value || String(raw.email || ''),
+    city: locations[0]?.city || String(raw.city || ''),
+    region: locations[0]?.region || String(raw.region || ''),
+    country: locations[0]?.country || String(raw.country ?? 'United States'),
     place: LEGACY_PLACE_ALIASES[rawPlace] || rawPlace || 'us_other',
+    names,
+    emails,
+    locations,
+    phones,
+    streetAddress,
+    includeStreetAddress: Boolean(streetAddress && raw.includeStreetAddress),
+    dateOfBirth,
+    includeDateOfBirth: Boolean(dateOfBirth && raw.includeDateOfBirth),
     sentIds: Array.isArray(raw.sentIds) ? raw.sentIds : [],
     skippedIds: Array.isArray(raw.skippedIds) ? raw.skippedIds : [],
+  };
+}
+
+export interface DisclosureDetails {
+  lines: string[];
+  replyNote: string;
+  searchEmails: string[];
+  searchIdentifierCount: number;
+  text: string;
+}
+
+export function buildDisclosureDetails(state: SavedState): DisclosureDetails {
+  const lines: string[] = [];
+  const incNames = state.names.filter((n) => n.include && n.value.trim());
+  for (const n of incNames) {
+    const label = n.kind === 'legal' ? 'Full legal name' : n.kind === 'former' ? 'Former name' : 'Also known as / Alias';
+    lines.push(`  ${label}: ${n.value.trim()}`);
+  }
+  const searchEmails = state.emails.filter((e) => e.role !== 'reply_only' && e.include && e.value.trim()).map((e) => e.value.trim());
+  if (searchEmails[0]) lines.push(`  Email address: ${searchEmails[0]}`);
+  for (const addr of searchEmails.slice(1)) {
+    lines.push(`  Other email address: ${addr}`);
+  }
+  const incPhones = state.phones.filter((p) => p.include && p.value.trim()).map((p) => p.value.trim());
+  for (const ph of incPhones) {
+    lines.push(`  Phone number: ${ph}`);
+  }
+  const incLocs = state.locations.filter((loc) => loc.include && (loc.city.trim() || loc.region.trim() || loc.country.trim()));
+  for (const loc of incLocs) {
+    const formatted = [loc.city.trim(), loc.region.trim(), loc.country.trim()].filter(Boolean).join(', ');
+    if (formatted) {
+      const prefix = loc.kind === 'past' ? 'Past location (no street address)' : 'Location (no street address)';
+      lines.push(`  ${prefix}: ${formatted}`);
+    }
+  }
+  if (state.includeStreetAddress && state.streetAddress.trim()) {
+    lines.push(`  Street address: ${state.streetAddress.trim()}`);
+  }
+  if (state.includeDateOfBirth && state.dateOfBirth.trim()) {
+    lines.push(`  Date of birth: ${state.dateOfBirth.trim()}`);
+  }
+  const replyOnlyEmail = state.emails.find((e) => e.role === 'reply_only' && e.value.trim())?.value.trim() || '';
+  const replyNote = replyOnlyEmail
+    ? `I am writing from ${replyOnlyEmail}, an address I use only for privacy requests. It is not in your records; please do not add it to them or link it to me, and use it only to reply to this request.`
+    : '';
+  const searchIdentifierCount =
+    incNames.length +
+    searchEmails.length +
+    incPhones.length +
+    incLocs.length +
+    (state.includeStreetAddress && state.streetAddress.trim() ? 1 : 0);
+  const parts = [`Details, provided only so that you can locate my records:\n${lines.length ? lines.join('\n') : '  [No search identifiers selected]'}`];
+  if (replyNote) parts.push(replyNote);
+  return {
+    lines,
+    replyNote,
+    searchEmails,
+    searchIdentifierCount,
+    text: parts.join('\n\n'),
   };
 }
 
@@ -183,10 +318,56 @@ export default function DataBrokersStudio(): React.ReactElement {
     [catalog, selectedBrokerId, filteredBrokers],
   );
 
+  const disclosure = useMemo(() => buildDisclosureDetails(state), [state]);
+  const [profileNotice, setProfileNotice] = useState<string>('');
+
+  const syncPrimaryFields = (next: SavedState): SavedState => ({
+    ...next,
+    name: next.names[0]?.value || '',
+    email: next.emails.find((e) => e.role === 'reply_only')?.value || next.emails[0]?.value || '',
+    city: next.locations[0]?.city || '',
+    region: next.locations[0]?.region || '',
+    country: next.locations[0]?.country || 'United States',
+  });
+
+  const handleSaveProfile = async (): Promise<void> => {
+    if (disclosure.searchIdentifierCount === 0) {
+      setProfileNotice('Validation error: include at least one search identifier (name, search email, phone, or location). Reply-only emails cannot be listed as search identifiers.');
+      return;
+    }
+    const validEmails = state.emails.filter((e) => e.value.trim());
+    if (validEmails.length === 0) {
+      setProfileNotice('Validation error: enter at least one valid email address.');
+      return;
+    }
+    const res = await callApi('data_brokers_save_profile', {
+      name: state.name,
+      email: state.email,
+      city: state.city,
+      region: state.region,
+      country: state.country,
+      place: state.place,
+      names: state.names,
+      emails: state.emails,
+      locations: state.locations,
+      phones: state.phones,
+      street_address: state.streetAddress,
+      include_street_address: state.includeStreetAddress,
+      date_of_birth: state.dateOfBirth,
+      include_date_of_birth: state.includeDateOfBirth,
+    }, { silent: true });
+    if (res.desktop_only) {
+      setProfileNotice('Profile validated and saved locally in browser storage.');
+    } else if (res.ok === false) {
+      setProfileNotice(res.error || 'Could not save profile.');
+    } else {
+      setProfileNotice(`Profile saved cleanly (${String(res.redrafted_count ?? 0)} unsent drafts updated).`);
+    }
+  };
+
   const buildLetter = (b: BrokerEntry): { subject: string; body: string } => {
-    const sender = state.name || '[Your Name]';
+    const sender = state.names.find((n) => n.kind === 'legal' && n.value.trim())?.value.trim() || state.name.trim() || '[Your Name]';
     const ref = `FOSS-${b.id.toUpperCase().slice(0, 8)}`;
-    const loc = [state.city, state.region, state.country].filter(Boolean).join(', ');
     const subject = `${lawTitle} from ${sender} [${ref}]`;
     const isPlatform = b.id.startsWith('app-');
     const parts = [
@@ -195,7 +376,7 @@ export default function DataBrokersStudio(): React.ReactElement {
       lawBody,
       ...(!isPlatform && registryNote ? [registryNote] : []),
       'Please locate only records matching me and the details below, delete matching personal information, and opt me out of sale or sharing.',
-      `Details:\n  Full name: ${sender}\n  Email: ${state.email || '[your-email@example.com]'}${loc ? `\n  Location: ${loc}` : ''}`,
+      disclosure.text,
       `Please confirm completion within ${deadlineDays} days. Reference ${ref}.`,
       sender,
     ];
@@ -230,12 +411,229 @@ export default function DataBrokersStudio(): React.ReactElement {
       {tab === 'profile' ? (
         <div {...stylex.props(fossStyles.sectionStack)}>
           <div {...stylex.props(fossStyles.surfaceCard)}>
-            <div {...stylex.props(fossStyles.rowWrap)}>
-              <input type="text" data-testid="data_brokers.name_input" value={state.name} onChange={(e) => setState({ ...state, name: e.target.value })} placeholder="Full legal name" aria-label="Full Name" {...stylex.props(fossStyles.input)} />
-              <input type="email" data-testid="data_brokers.email_input" value={state.email} onChange={(e) => setState({ ...state, email: e.target.value })} placeholder="Email to search / reply" aria-label="Email Address" {...stylex.props(fossStyles.input)} />
-              <input type="text" data-testid="data_brokers.city_input" value={state.city} onChange={(e) => setState({ ...state, city: e.target.value })} placeholder="City (optional)" aria-label="City" {...stylex.props(fossStyles.input)} />
-              <input type="text" data-testid="data_brokers.region_input" value={state.region} onChange={(e) => setState({ ...state, region: e.target.value })} placeholder="State / Region" aria-label="State or Region" {...stylex.props(fossStyles.input)} />
+            <div {...stylex.props(fossStyles.rowBetween)}>
+              <strong>Names (Legal Name, Aliases &amp; Former Names)</strong>
+              <button
+                type="button"
+                data-testid="data_brokers.add_name_btn"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => setState((s) => syncPrimaryFields({ ...s, names: [...s.names, { value: '', kind: 'alias', include: true }] }))}
+              >
+                Add Alias / Former Name
+              </button>
             </div>
+            {state.names.map((n, idx) => (
+              <div key={`name-${idx}`} {...stylex.props(fossStyles.rowWrap)}>
+                <input
+                  type="text"
+                  data-testid={`data_brokers.name_input_${idx}`}
+                  value={n.value}
+                  onChange={(e) => setState((s) => {
+                    const next = s.names.map((item, i) => (i === idx ? { ...item, value: e.target.value } : item));
+                    return syncPrimaryFields({ ...s, names: next });
+                  })}
+                  placeholder={idx === 0 ? 'Full legal name' : 'Alias or former name'}
+                  aria-label={idx === 0 ? 'Full Name' : `Additional name ${idx + 1}`}
+                  {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+                />
+                <select
+                  data-testid={`data_brokers.name_kind_${idx}`}
+                  value={n.kind}
+                  aria-label={`Name type ${idx + 1}`}
+                  onChange={(e) => setState((s) => ({
+                    ...s,
+                    names: s.names.map((item, i) => (i === idx ? { ...item, kind: e.target.value as NameIdentifier['kind'] } : item)),
+                  }))}
+                  {...stylex.props(fossStyles.input)}
+                >
+                  <option value="legal">Legal Name</option>
+                  <option value="alias">Alias / Nickname</option>
+                  <option value="former">Former / Maiden Name</option>
+                </select>
+                <label {...stylex.props(fossStyles.rowWrap)}>
+                  <input
+                    type="checkbox"
+                    data-testid={`data_brokers.name_include_${idx}`}
+                    checked={n.include}
+                    onChange={(e) => setState((s) => ({
+                      ...s,
+                      names: s.names.map((item, i) => (i === idx ? { ...item, include: e.target.checked } : item)),
+                    }))}
+                  />
+                  <span>Include in letters</span>
+                </label>
+                {state.names.length > 1 ? (
+                  <button
+                    type="button"
+                    data-testid={`data_brokers.name_remove_${idx}`}
+                    {...stylex.props(fossStyles.btn)}
+                    onClick={() => setState((s) => syncPrimaryFields({ ...s, names: s.names.filter((_, i) => i !== idx) }))}
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            ))}
+          </div>
+
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <div {...stylex.props(fossStyles.rowBetween)}>
+              <strong>Email Addresses (Unlimited)</strong>
+              <button
+                type="button"
+                data-testid="data_brokers.add_email_btn"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => setState((s) => syncPrimaryFields({ ...s, emails: [...s.emails, { value: '', role: 'search', include: true }] }))}
+              >
+                Add Email Address
+              </button>
+            </div>
+            <span {...stylex.props(fossStyles.muted)}>Privacy trade-off: adding searchable emails improves record matching across old accounts, while tagging an inbox &quot;Reply-only / Burner&quot; keeps it strictly out of search lists so brokers cannot harvest it.</span>
+            {state.emails.map((em, idx) => (
+              <div key={`email-${idx}`} {...stylex.props(fossStyles.rowWrap)}>
+                <input
+                  type="email"
+                  data-testid={`data_brokers.email_input_${idx}`}
+                  value={em.value}
+                  onChange={(e) => setState((s) => {
+                    const next = s.emails.map((item, i) => (i === idx ? { ...item, value: e.target.value } : item));
+                    return syncPrimaryFields({ ...s, emails: next });
+                  })}
+                  placeholder={em.role === 'reply_only' ? 'burner-replies@example.com' : 'email-to-search@example.com'}
+                  aria-label={idx === 0 ? 'Email Address' : `Email address ${idx + 1}`}
+                  {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+                />
+                <select
+                  data-testid={`data_brokers.email_role_${idx}`}
+                  value={em.role}
+                  aria-label={`Email role ${idx + 1}`}
+                  onChange={(e) => setState((s) => {
+                    const role: EmailIdentifier['role'] = e.target.value === 'reply_only' ? 'reply_only' : 'search';
+                    const next = s.emails.map((item, i) => (i === idx ? { ...item, role, include: role === 'reply_only' ? false : true } : item));
+                    return syncPrimaryFields({ ...s, emails: next });
+                  })}
+                  {...stylex.props(fossStyles.input)}
+                >
+                  <option value="search">Search for this</option>
+                  <option value="reply_only">Reply-only / Burner (never search)</option>
+                </select>
+                {em.role === 'reply_only' ? (
+                  <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)}>Reply-only (excluded from lookup)</span>
+                ) : (
+                  <label {...stylex.props(fossStyles.rowWrap)}>
+                    <input
+                      type="checkbox"
+                      data-testid={`data_brokers.email_include_${idx}`}
+                      checked={em.include}
+                      onChange={(e) => setState((s) => ({
+                        ...s,
+                        emails: s.emails.map((item, i) => (i === idx ? { ...item, include: e.target.checked } : item)),
+                      }))}
+                    />
+                    <span>Include in letters</span>
+                  </label>
+                )}
+                {state.emails.length > 1 ? (
+                  <button
+                    type="button"
+                    data-testid={`data_brokers.email_remove_${idx}`}
+                    {...stylex.props(fossStyles.btn)}
+                    onClick={() => setState((s) => syncPrimaryFields({ ...s, emails: s.emails.filter((_, i) => i !== idx) }))}
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            ))}
+          </div>
+
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <div {...stylex.props(fossStyles.rowBetween)}>
+              <strong>Locations &amp; Jurisdiction</strong>
+              <button
+                type="button"
+                data-testid="data_brokers.add_location_btn"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => setState((s) => syncPrimaryFields({ ...s, locations: [...s.locations, { city: '', region: '', country: 'United States', kind: 'past', include: true }] }))}
+              >
+                Add Past / Other Location
+              </button>
+            </div>
+            {state.locations.map((loc, idx) => (
+              <div key={`loc-${idx}`} {...stylex.props(fossStyles.rowWrap)}>
+                <input
+                  type="text"
+                  data-testid={`data_brokers.city_input_${idx}`}
+                  value={loc.city}
+                  onChange={(e) => setState((s) => {
+                    const next = s.locations.map((item, i) => (i === idx ? { ...item, city: e.target.value } : item));
+                    return syncPrimaryFields({ ...s, locations: next });
+                  })}
+                  placeholder="City (optional)"
+                  aria-label={idx === 0 ? 'City' : `City ${idx + 1}`}
+                  {...stylex.props(fossStyles.input)}
+                />
+                <input
+                  type="text"
+                  data-testid={`data_brokers.region_input_${idx}`}
+                  value={loc.region}
+                  onChange={(e) => setState((s) => {
+                    const next = s.locations.map((item, i) => (i === idx ? { ...item, region: e.target.value } : item));
+                    return syncPrimaryFields({ ...s, locations: next });
+                  })}
+                  placeholder="State / Region"
+                  aria-label={idx === 0 ? 'State or Region' : `Region ${idx + 1}`}
+                  {...stylex.props(fossStyles.input)}
+                />
+                <input
+                  type="text"
+                  data-testid={`data_brokers.loc_country_${idx}`}
+                  value={loc.country}
+                  onChange={(e) => setState((s) => {
+                    const next = s.locations.map((item, i) => (i === idx ? { ...item, country: e.target.value } : item));
+                    return syncPrimaryFields({ ...s, locations: next });
+                  })}
+                  placeholder="Country"
+                  aria-label={`Country ${idx + 1}`}
+                  {...stylex.props(fossStyles.input)}
+                />
+                <select
+                  data-testid={`data_brokers.loc_kind_${idx}`}
+                  value={loc.kind}
+                  aria-label={`Location timeline ${idx + 1}`}
+                  onChange={(e) => setState((s) => ({
+                    ...s,
+                    locations: s.locations.map((item, i) => (i === idx ? { ...item, kind: e.target.value === 'past' ? 'past' : 'current' } : item)),
+                  }))}
+                  {...stylex.props(fossStyles.input)}
+                >
+                  <option value="current">Current</option>
+                  <option value="past">Past location</option>
+                </select>
+                <label {...stylex.props(fossStyles.rowWrap)}>
+                  <input
+                    type="checkbox"
+                    data-testid={`data_brokers.loc_include_${idx}`}
+                    checked={loc.include}
+                    onChange={(e) => setState((s) => ({
+                      ...s,
+                      locations: s.locations.map((item, i) => (i === idx ? { ...item, include: e.target.checked } : item)),
+                    }))}
+                  />
+                  <span>Include in letters</span>
+                </label>
+                {state.locations.length > 1 ? (
+                  <button
+                    type="button"
+                    data-testid={`data_brokers.loc_remove_${idx}`}
+                    {...stylex.props(fossStyles.btn)}
+                    onClick={() => setState((s) => syncPrimaryFields({ ...s, locations: s.locations.filter((_, i) => i !== idx) }))}
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            ))}
             <div {...stylex.props(fossStyles.rowWrap)}>
               <select value={state.place} onChange={(e) => setState({ ...state, place: e.target.value })} aria-label="Privacy jurisdiction" {...stylex.props(fossStyles.input, fossStyles.inputGrow)} data-testid="data_brokers.place_select">
                 {catalog
@@ -245,7 +643,112 @@ export default function DataBrokersStudio(): React.ReactElement {
                   : null}
               </select>
             </div>
-            <p {...stylex.props(fossStyles.muted)}>Local-only notice: Your profile never leaves this browser unless you open an email client or submit a form yourself. Not legal advice.</p>
+          </div>
+
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <div {...stylex.props(fossStyles.rowBetween)}>
+              <strong>Opt-In Extra Identifiers (Higher Matching vs More Exposure)</strong>
+              <button
+                type="button"
+                data-testid="data_brokers.add_phone_btn"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => setState((s) => ({ ...s, phones: [...s.phones, { value: '', include: false }] }))}
+              >
+                Add Phone Number
+              </button>
+            </div>
+            <span {...stylex.props(fossStyles.muted)}>Privacy trade-off: phone numbers, street addresses, and dates of birth help disambiguate common names, but hand sensitive personal records to every recipient. All stay excluded unless explicitly checked.</span>
+            {state.phones.map((ph, idx) => (
+              <div key={`phone-${idx}`} {...stylex.props(fossStyles.rowWrap)}>
+                <input
+                  type="tel"
+                  data-testid={`data_brokers.phone_input_${idx}`}
+                  value={ph.value}
+                  onChange={(e) => setState((s) => ({
+                    ...s,
+                    phones: s.phones.map((item, i) => (i === idx ? { ...item, value: e.target.value } : item)),
+                  }))}
+                  placeholder="Optional phone number"
+                  aria-label={`Phone number ${idx + 1}`}
+                  {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+                />
+                <label {...stylex.props(fossStyles.rowWrap)}>
+                  <input
+                    type="checkbox"
+                    data-testid={`data_brokers.phone_include_${idx}`}
+                    checked={ph.include}
+                    onChange={(e) => setState((s) => ({
+                      ...s,
+                      phones: s.phones.map((item, i) => (i === idx ? { ...item, include: e.target.checked } : item)),
+                    }))}
+                  />
+                  <span>Include in letters</span>
+                </label>
+                <button
+                  type="button"
+                  data-testid={`data_brokers.phone_remove_${idx}`}
+                  {...stylex.props(fossStyles.btn)}
+                  onClick={() => setState((s) => ({ ...s, phones: s.phones.filter((_, i) => i !== idx) }))}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <input
+                type="text"
+                data-testid="data_brokers.street_input"
+                value={state.streetAddress}
+                onChange={(e) => setState((s) => ({ ...s, streetAddress: e.target.value }))}
+                placeholder="Opt-in street address (kept out unless checked)"
+                aria-label="Street address opt-in"
+                {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+              />
+              <label {...stylex.props(fossStyles.rowWrap)}>
+                <input
+                  type="checkbox"
+                  data-testid="data_brokers.include_street_chk"
+                  checked={state.includeStreetAddress}
+                  onChange={(e) => setState((s) => ({ ...s, includeStreetAddress: e.target.checked }))}
+                />
+                <span>Include street address in letters</span>
+              </label>
+            </div>
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <input
+                type="text"
+                data-testid="data_brokers.dob_input"
+                value={state.dateOfBirth}
+                onChange={(e) => setState((s) => ({ ...s, dateOfBirth: e.target.value }))}
+                placeholder="Opt-in date of birth YYYY-MM-DD (kept out unless checked)"
+                aria-label="Date of birth opt-in"
+                {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+              />
+              <label {...stylex.props(fossStyles.rowWrap)}>
+                <input
+                  type="checkbox"
+                  data-testid="data_brokers.include_dob_chk"
+                  checked={state.includeDateOfBirth}
+                  onChange={(e) => setState((s) => ({ ...s, includeDateOfBirth: e.target.checked }))}
+                />
+                <span>Include date of birth in letters</span>
+              </label>
+            </div>
+            <div {...stylex.props(fossStyles.rowBetween)}>
+              <button type="button" data-testid="data_brokers.save_profile_btn" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} onClick={() => void handleSaveProfile()}>
+                Save &amp; Validate Profile
+              </button>
+              <span {...stylex.props(fossStyles.muted)}>
+                {disclosure.searchIdentifierCount === 0
+                  ? 'Validation warning: select at least one search identifier to include in letters.'
+                  : profileNotice || `Ready: ${disclosure.searchIdentifierCount} included search identifier(s).`}
+              </span>
+            </div>
+          </div>
+
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <strong>Live Letter Identifier Disclosure Preview (Exactly What Will Be Sent)</strong>
+            <textarea readOnly data-testid="data_brokers.disclosure_preview" value={disclosure.text} {...stylex.props(fossStyles.codeArea)} aria-label="Live letter identifier disclosure preview" />
           </div>
 
           {lawMeta ? (

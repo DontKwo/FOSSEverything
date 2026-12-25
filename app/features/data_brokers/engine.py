@@ -23,6 +23,7 @@ from app.features.data_brokers.vendor import (
     replies as fdb_replies,
     roster as fdb_roster,
     storage as fdb_storage,
+    templates as fdb_templates,
     tracker as fdb_tracker,
 )
 from app.system.jobs import get_current_job_ctx
@@ -136,21 +137,50 @@ def get_state_summary() -> dict[str, Any]:
         "law_text": fdb_laws.LAW_TEXT.get(law_code, ""),
         "deadline_days": fdb_laws.DEADLINE_DAYS.get(law_code, 30),
         "law_metadata": meta,
+        "disclosure_preview": preview_disclosure(profile or {}),
         "regional_tips": tips,
         "jurisdictions": get_jurisdictions(),
         "smtp_help": fdb_outbound.SMTP_HELP,
     }
 
 
+def preview_disclosure(profile_data: dict[str, Any]) -> dict[str, Any]:
+    """Return exact identifier lines and reply-only note that will be disclosed in drafted letters."""
+    norm = fdb_person.normalize_profile(profile_data)
+    if not norm:
+        return {"lines": [], "reply_note": "", "text": "", "search_count": 0}
+    lines = fdb_templates.details(norm)
+    note = fdb_person.reply_only_note(norm)
+    text_parts = ["Details, provided only so that you can locate my records:\n" + "\n".join(lines)]
+    if note:
+        text_parts.append(note)
+    search_count = len(fdb_person.included_names(norm)) + len(fdb_person.lookup_emails(norm)) + len(fdb_person.included_phones(norm)) + len(fdb_person.included_locations(norm)) + (1 if norm.get("include_street_address") else 0)
+    return {
+        "lines": lines,
+        "reply_note": note,
+        "text": "\n\n".join(text_parts),
+        "lookup_emails": fdb_person.lookup_emails(norm),
+        "search_count": search_count,
+    }
+
+
 def save_profile(
-    name: str,
-    email: str,
+    name: str = "",
+    email: str = "",
     city: str = "",
     region: str = "",
     country: str = "",
     place: str = "us_other",
     email2: str = "",
     reply_only: bool = False,
+    names: list[dict[str, Any]] | None = None,
+    emails: list[dict[str, Any]] | None = None,
+    locations: list[dict[str, Any]] | None = None,
+    phones: list[dict[str, Any]] | None = None,
+    street_address: str = "",
+    include_street_address: bool = False,
+    date_of_birth: str = "",
+    include_date_of_birth: bool = False,
 ) -> dict[str, Any]:
     """Validate and save user profile, redrafting any unsent drafts."""
     with fdb_storage.one_at_a_time():
@@ -166,10 +196,18 @@ def save_profile(
             place=place,
             email2=email2,
             reply_only=bool(reply_only),
+            names=names,
+            emails=emails,
+            locations=locations,
+            phones=phones,
+            street_address=street_address,
+            include_street_address=bool(include_street_address),
+            date_of_birth=date_of_birth,
+            include_date_of_birth=bool(include_date_of_birth),
         )
         redrafted = fdb_tracker.redraft(state) if state.get("requests") else []
         fdb_storage.save(state)
-    return {"profile": profile, "redrafted_count": len(redrafted)}
+    return {"profile": profile, "redrafted_count": len(redrafted), "disclosure_preview": preview_disclosure(profile)}
 
 
 def list_brokers(

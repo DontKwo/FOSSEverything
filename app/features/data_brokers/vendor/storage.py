@@ -49,11 +49,13 @@ def home():
 
 
 # FOSSEverything: Schema migration so existing users' state.json upgrades cleanly without data loss.
-STATE_VERSION = 1
+STATE_VERSION = 2
 
 
 def migrate_state(state):
     """Migrate older state.json layouts to the current schema cleanly and idempotently."""
+    from . import person  # local import avoids circular dependency at module load
+
     if not isinstance(state, dict):
         return {'state_version': STATE_VERSION, 'profile': None, 'brokers': {}, 'requests': {}}
     for key, empty in (('profile', None), ('brokers', {}), ('requests', {}), ('skip', []), ('mail', []), ('read', []), ('learned', [])):
@@ -67,6 +69,7 @@ def migrate_state(state):
                    'ia': 'iowa', 'ne': 'nebraska', 'nh': 'new_hampshire', 'nj': 'new_jersey', 'tn': 'tennessee',
                    'mn': 'minnesota', 'md': 'maryland', 'in': 'indiana', 'ky': 'kentucky', 'ri': 'rhode_island'}
         profile['place'] = aliases.get(place_val, place_val)
+        state['profile'] = person.normalize_profile(profile)
     for req in state.get('requests', {}).values():
         if isinstance(req, dict):
             req.setdefault('answers', [])

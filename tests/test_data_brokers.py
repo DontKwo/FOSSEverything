@@ -9,7 +9,13 @@ from unittest.mock import patch
 import pytest
 
 from app.features.data_brokers import engine
-from app.features.data_brokers.vendor import laws, storage as fdb_storage, templates
+from app.features.data_brokers.vendor import (
+    errors as fdb_errors,
+    laws,
+    person as fdb_person,
+    storage as fdb_storage,
+    templates,
+)
 from app.web.api import WebApi
 
 
@@ -180,10 +186,72 @@ def test_state_json_migration_preserves_legacy_data(tmp_path: Path, monkeypatch:
     (home / "state.json").write_text(json.dumps(legacy), encoding="utf-8")
 
     migrated = fdb_storage.load()
-    assert migrated["state_version"] >= 1
+    assert migrated["state_version"] >= 2
     assert migrated["profile"]["place"] == "california"
+    assert migrated["profile"]["names"] == [{"value": "Legacy User", "kind": "legal", "include": True}]
+    assert migrated["profile"]["emails"] == [{"value": "legacy@example.com", "role": "search", "include": True}]
     assert migrated["skip"] == []
     assert migrated["mail"] == []
     assert migrated["requests"]["req-deadbeef"]["state"] == "sent"
     assert migrated["requests"]["req-deadbeef"]["answers"] == []
     assert migrated["requests"]["req-deadbeef"]["log"] == []
+
+
+def test_phase2_richer_profile_lists_and_burner_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Multi-identifier lists render selected fields only, exclude reply-only burners, and enforce >=1 search ID."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    res = engine.save_profile(
+        place="california",
+        names=[
+            {"value": "Jane Doe", "kind": "legal", "include": True},
+            {"value": "Jane Smith", "kind": "former", "include": True},
+            {"value": "Hidden Alias", "kind": "alias", "include": False},
+        ],
+        emails=[
+            {"value": "burner@privacy.example", "role": "reply_only", "include": True},
+            {"value": "old1@example.org", "role": "search", "include": True},
+            {"value": "old2@example.org", "role": "search", "include": True},
+            {"value": "skipme@example.org", "role": "search", "include": False},
+        ],
+        locations=[
+            {"city": "Austin", "region": "TX", "country": "US", "kind": "current", "include": True},
+            {"city": "Chicago", "region": "IL", "country": "US", "kind": "past", "include": True},
+        ],
+        phones=[
+            {"value": "+1-555-0100", "include": True},
+            {"value": "+1-555-0199", "include": False},
+        ],
+        street_address="123 Secret Ln",
+        include_street_address=False,
+        date_of_birth="1990-01-02",
+        include_date_of_birth=True,
+    )
+    prof = res["profile"]
+    assert fdb_person.lookup_emails(prof) == ["old1@example.org", "old2@example.org"]
+
+    letter = templates.first_letter(prof, {"name": "Test Broker"}, "ccpa", "req-01020304")[1]
+    assert "Full legal name: Jane Doe" in letter
+    assert "Former name: Jane Smith" in letter
+    assert "Hidden Alias" not in letter
+    assert "Email address: old1@example.org" in letter
+    assert "Other email address: old2@example.org" in letter
+    assert "skipme@example.org" not in letter
+    assert "Phone number: +1-555-0100" in letter
+    assert "+1-555-0199" not in letter
+    assert "Past location (no street address): Chicago, IL, US" in letter
+    assert "123 Secret Ln" not in letter
+    assert "Date of birth: 1990-01-02" in letter
+    # Burner email appears ONLY in the reply-only instruction note, never under Details
+    details_block = letter.split("Details, provided only so that you can locate my records:\n")[1].split("\n\nI am writing from")[0]
+    assert "burner@privacy.example" not in details_block
+    assert "I am writing from burner@privacy.example" in letter
+
+    # Reject zero search identifiers (e.g. only reply_only email and all other search IDs unchecked)
+    with pytest.raises(fdb_errors.Oops):
+        engine.save_profile(
+            place="california",
+            names=[{"value": "Jane Doe", "kind": "legal", "include": False}],
+            emails=[{"value": "burner@privacy.example", "role": "reply_only"}],
+            locations=[],
+            phones=[],
+        )

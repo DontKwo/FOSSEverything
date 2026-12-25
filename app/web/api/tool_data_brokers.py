@@ -24,19 +24,35 @@ class DataBrokersApiMixin:
 
     @api_method
     def data_brokers_save_profile(self, params: dict[str, Any]) -> dict[str, Any]:
-        # Validate and store user details locally for deletion letter drafting.
-        require(params, "name", "email")
+        # Validate and store user details (single or multi-identifier lists) locally for deletion letter drafting.
+        has_lists = isinstance(params.get("names"), list) or isinstance(params.get("emails"), list)
+        if not has_lists:
+            require(params, "name", "email")
         res = _load_data_brokers_engine().save_profile(
-            name=str(params["name"]),
-            email=str(params["email"]),
+            name=str(params.get("name", "")),
+            email=str(params.get("email", "")),
             city=str(params.get("city", "")),
             region=str(params.get("region", "")),
             country=str(params.get("country", "")),
             place=str(params.get("place", "us_other")),
             email2=str(params.get("email2", "")),
             reply_only=bool(params.get("reply_only", False)),
+            names=params.get("names") if isinstance(params.get("names"), list) else None,
+            emails=params.get("emails") if isinstance(params.get("emails"), list) else None,
+            locations=params.get("locations") if isinstance(params.get("locations"), list) else None,
+            phones=params.get("phones") if isinstance(params.get("phones"), list) else None,
+            street_address=str(params.get("street_address", "")),
+            include_street_address=bool(params.get("include_street_address", False)),
+            date_of_birth=str(params.get("date_of_birth", "")),
+            include_date_of_birth=bool(params.get("include_date_of_birth", False)),
         )
         return ok(**res)
+
+    @api_method
+    def data_brokers_preview_profile(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Return live disclosure preview for a draft profile payload without modifying saved state.
+        preview = _load_data_brokers_engine().preview_disclosure(params)
+        return ok(**preview)
 
     @api_method
     def data_brokers_list_brokers(self, params: dict[str, Any]) -> dict[str, Any]:

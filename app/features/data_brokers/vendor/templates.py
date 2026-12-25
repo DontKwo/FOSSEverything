@@ -3,13 +3,41 @@
 from . import clock, errors, laws, person
 
 
+def _format_location(loc):
+    return ', '.join(loc[key] for key in ('city', 'region', 'country') if loc.get(key))
+
+
 def details(profile):
-    location = where(profile)
-    emails = person.lookup_emails(profile)
-    return ['  Full legal name: ' + profile['name'], '  Email address: ' + emails[0]] + ['  Other email address: ' + address for address in emails[1:]] + ['  Location (no street address): ' + location] * bool(location)
+    """FOSSEverything: Phase 2 formats every selected identifier while keeping reply-only emails excluded."""
+    norm = person.normalize_profile(profile) or profile
+    lines = []
+    for item in person.included_names(norm):
+        kind = item.get('kind', 'legal')
+        label = 'Full legal name' if kind == 'legal' else 'Former name' if kind == 'former' else 'Also known as / Alias'
+        lines.append(f"  {label}: {item['value']}")
+    emails = person.lookup_emails(norm)
+    if emails:
+        lines.append('  Email address: ' + emails[0])
+        for address in emails[1:]:
+            lines.append('  Other email address: ' + address)
+    for phone in person.included_phones(norm):
+        lines.append('  Phone number: ' + phone)
+    for loc in person.included_locations(norm):
+        formatted = _format_location(loc)
+        if formatted:
+            prefix = 'Past location (no street address)' if loc.get('kind') == 'past' else 'Location (no street address)'
+            lines.append(f'  {prefix}: {formatted}')
+    if norm.get('include_street_address') and norm.get('street_address'):
+        lines.append('  Street address: ' + norm['street_address'])
+    if norm.get('include_date_of_birth') and norm.get('date_of_birth'):
+        lines.append('  Date of birth: ' + norm['date_of_birth'])
+    return lines
 
 
 def where(profile):
+    locs = person.included_locations(profile)
+    if locs:
+        return _format_location(locs[0])
     return ', '.join(profile[key] for key in ('city', 'region', 'country') if profile.get(key))
 
 

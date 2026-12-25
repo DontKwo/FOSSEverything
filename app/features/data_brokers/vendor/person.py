@@ -5,33 +5,200 @@ import re
 from . import errors, laws
 
 
-def set_profile(state, name, email, city, region, country, place, email2='', reply_only=False):
-    """reply_only: `email` is a mailbox made only for these requests, so no broker can hold it. Letters then give
-    brokers only `email2` to find you by, and ask them not to add the new address to your records."""
-    name = ' '.join(name.split()) if isinstance(name, str) else ''
-    email, email2, reply_only = str(email).strip(), str(email2 or '').strip(), reply_only is True
-    checks = [(any(c.isalpha() for c in name), 'Enter your full legal name as you use it.'), (all(re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', address) for address in (email, email2 or email)), 'That does not look like an email address.'),
-              (email2.lower() != email.lower(), 'The other email has to be different from the first one.'), (place in laws.PLACES, 'Where you live must be one of: ' + ', '.join(laws.PLACES)),
-              (email2 or not reply_only, 'An address used only for privacy requests needs the address brokers know as the other email, so they can find you.')]
-    if not all(fine for fine, _ in checks):
-        raise errors.Oops(next(why for fine, why in checks if not fine))
-    state['profile'] = {'name': name, 'email': email, **({'email2': email2} if email2 else {}), 'city': str(city).strip(), 'region': str(region).strip(), 'country': str(country).strip(), 'place': place, **({'reply_only': True} if reply_only else {})}
+# FOSSEverything: Phase 2 multi-identifier list normalization & validation with backward compatibility.
+EMAIL_RE = re.compile(r'[^@\s]+@[^@\s]+\.[^@\s]+')
+
+
+def _clean_text(value):
+    return ' '.join(str(value or '').split())
+
+
+def normalize_profile(raw):
+    """Normalize a legacy single-value or new multi-identifier profile dict cleanly without mutating caller data."""
+    if not isinstance(raw, dict):
+        return None
+    names = []
+    if isinstance(raw.get('names'), list):
+        for item in raw['names']:
+            if isinstance(item, dict):
+                val = _clean_text(item.get('value'))
+                kind = str(item.get('kind') or 'legal').strip().lower()
+                if kind not in ('legal', 'alias', 'former'):
+                    kind = 'alias'
+                if val:
+                    names.append({'value': val, 'kind': kind, 'include': item.get('include', True) is not False})
+            elif isinstance(item, str) and _clean_text(item):
+                names.append({'value': _clean_text(item), 'kind': 'legal' if not names else 'alias', 'include': True})
+    if not names and _clean_text(raw.get('name')):
+        names.append({'value': _clean_text(raw.get('name')), 'kind': 'legal', 'include': True})
+
+    emails = []
+    seen_emails = set()
+    if isinstance(raw.get('emails'), list):
+        for item in raw['emails']:
+            if isinstance(item, dict):
+                val = str(item.get('value') or '').strip()
+                role = 'reply_only' if str(item.get('role') or '').strip().lower() in ('reply_only', 'burner') else 'search'
+                inc = False if role == 'reply_only' else (item.get('include', True) is not False)
+            elif isinstance(item, str):
+                val, role, inc = item.strip(), 'search', True
+            else:
+                continue
+            if val and val.lower() not in seen_emails:
+                seen_emails.add(val.lower())
+                emails.append({'value': val, 'role': role, 'include': inc})
+    if not emails:
+        p1 = str(raw.get('email') or '').strip()
+        p2 = str(raw.get('email2') or '').strip()
+        rep = raw.get('reply_only') is True
+        if p1:
+            seen_emails.add(p1.lower())
+            emails.append({'value': p1, 'role': 'reply_only' if rep else 'search', 'include': not rep})
+        if p2 and p2.lower() not in seen_emails:
+            seen_emails.add(p2.lower())
+            emails.append({'value': p2, 'role': 'search', 'include': True})
+
+    locations = []
+    if isinstance(raw.get('locations'), list):
+        for item in raw['locations']:
+            if isinstance(item, dict):
+                c, r, co = str(item.get('city') or '').strip(), str(item.get('region') or '').strip(), str(item.get('country') or '').strip()
+                kind = 'past' if str(item.get('kind') or '').strip().lower() == 'past' else 'current'
+                if c or r or co:
+                    locations.append({'city': c, 'region': r, 'country': co, 'kind': kind, 'include': item.get('include', True) is not False})
+    elif any(str(raw.get(k) or '').strip() for k in ('city', 'region', 'country')):
+        locations.append({'city': str(raw.get('city') or '').strip(), 'region': str(raw.get('region') or '').strip(), 'country': str(raw.get('country') or '').strip(), 'kind': 'current', 'include': True})
+
+    phones = []
+    if isinstance(raw.get('phones'), list):
+        for item in raw['phones']:
+            if isinstance(item, dict):
+                val = str(item.get('value') or '').strip()
+                if val:
+                    phones.append({'value': val, 'include': item.get('include', False) is True})
+            elif isinstance(item, str) and item.strip():
+                phones.append({'value': item.strip(), 'include': False})
+
+    street_address = str(raw.get('street_address') or '').strip()
+    include_street = bool(street_address) and raw.get('include_street_address') is True
+    date_of_birth = str(raw.get('date_of_birth') or '').strip()
+    include_dob = bool(date_of_birth) and raw.get('include_date_of_birth') is True
+    place = str(raw.get('place') or 'us_other').strip() or 'us_other'
+
+    primary_name = next((n['value'] for n in names if n['kind'] == 'legal'), names[0]['value'] if names else '')
+    reply_addrs = [e['value'] for e in emails if e['role'] == 'reply_only']
+    search_addrs = [e['value'] for e in emails if e['role'] != 'reply_only']
+    primary_email = reply_addrs[0] if reply_addrs else (emails[0]['value'] if emails else '')
+    secondary_email = search_addrs[0] if (reply_addrs and search_addrs) else (emails[1]['value'] if len(emails) > 1 and emails[1]['value'] != primary_email else '')
+    loc0 = locations[0] if locations else {}
+
+    out = {
+        'name': primary_name,
+        'email': primary_email,
+        'city': loc0.get('city', ''),
+        'region': loc0.get('region', ''),
+        'country': loc0.get('country', ''),
+        'place': place,
+        'names': names,
+        'emails': emails,
+        'locations': locations,
+        'phones': phones,
+        'street_address': street_address,
+        'include_street_address': include_street,
+        'date_of_birth': date_of_birth,
+        'include_date_of_birth': include_dob,
+    }
+    if secondary_email:
+        out['email2'] = secondary_email
+    if reply_addrs:
+        out['reply_only'] = True
+    return out
+
+
+def set_profile(state, name='', email='', city='', region='', country='', place='us_other', email2='', reply_only=False,
+                names=None, emails=None, locations=None, phones=None, street_address='', include_street_address=False,
+                date_of_birth='', include_date_of_birth=False):
+    """reply_only: `email` is a mailbox made only for these requests, so no broker can hold it. Letters then list
+    only `search` identifiers (never a `reply_only` address) and ask brokers not to add the reply address."""
+    candidate = {
+        'name': name,
+        'email': email,
+        'email2': email2,
+        'reply_only': reply_only is True,
+        'city': city,
+        'region': region,
+        'country': country,
+        'place': place,
+        'street_address': street_address,
+        'include_street_address': bool(include_street_address),
+        'date_of_birth': date_of_birth,
+        'include_date_of_birth': bool(include_date_of_birth),
+    }
+    if names is not None:
+        candidate['names'] = names
+    if emails is not None:
+        candidate['emails'] = emails
+    if locations is not None:
+        candidate['locations'] = locations
+    if phones is not None:
+        candidate['phones'] = phones
+
+    profile = normalize_profile(candidate)
+    if not profile['names'] or not any(c.isalpha() for n in profile['names'] for c in n['value']):
+        raise errors.Oops('Enter your full legal name as you use it.')
+    if not profile['emails']:
+        raise errors.Oops('That does not look like an email address.')
+    for entry in profile['emails']:
+        if not EMAIL_RE.fullmatch(entry['value']):
+            raise errors.Oops('That does not look like an email address.')
+    if email and email2 and str(email).strip().lower() == str(email2).strip().lower():
+        raise errors.Oops('The other email has to be different from the first one.')
+    if profile['place'] not in laws.PLACES:
+        raise errors.Oops('Where you live must be one of: ' + ', '.join(laws.PLACES))
+    has_search_email = bool(lookup_emails(profile))
+    has_any_search_id = bool(included_names(profile)) or has_search_email or bool(included_phones(profile)) or bool(included_locations(profile)) or bool(profile['include_street_address'])
+    if emails is None and email2 == '' and profile.get('reply_only') and not has_search_email:
+        raise errors.Oops('An address used only for privacy requests needs the address brokers know as the other email, so they can find you.')
+    if not has_any_search_id:
+        raise errors.Oops('Select at least one search identifier to include in letters (a name, search email, phone, or location).')
+    if profile.get('reply_only') and not (has_search_email or bool(included_names(profile))):
+        raise errors.Oops('A reply-only email needs at least one search identifier (name or search email) so brokers can match your records.')
+
+    state['profile'] = profile
     return state['profile']
 
 
 def own_emails(profile):
-    return [address for address in (profile.get('email'), profile.get('email2')) if address]
+    norm = normalize_profile(profile) or {}
+    return [e['value'] for e in norm.get('emails', [])]
+
+
+def included_names(profile):
+    norm = normalize_profile(profile) or {}
+    return [n for n in norm.get('names', []) if n.get('include', True) and n.get('value')]
+
+
+def included_locations(profile):
+    norm = normalize_profile(profile) or {}
+    return [loc for loc in norm.get('locations', []) if loc.get('include', True) and any(loc.get(k) for k in ('city', 'region', 'country'))]
+
+
+def included_phones(profile):
+    norm = normalize_profile(profile) or {}
+    return [p['value'] for p in norm.get('phones', []) if p.get('include') and p.get('value')]
 
 
 def lookup_emails(profile):
-    """The addresses a broker is given to find you by. A mailbox made only for these requests is never one of them:
+    """The addresses a broker is given to find you by. A mailbox tagged `reply_only` is NEVER one of them:
     no broker can hold it, and listing it would hand them a new address tied to your name."""
-    return [profile['email2']] if profile.get('reply_only') and profile.get('email2') else own_emails(profile)
+    norm = normalize_profile(profile) or {}
+    return [e['value'] for e in norm.get('emails', []) if e.get('role') != 'reply_only' and e.get('include', True)]
 
 
 def reply_only_note(profile):
-    return ('I am writing from ' + profile['email'] + ', an address I use only for privacy requests. It is not in your records; '
-            'please do not add it to them or link it to me, and use it only to reply to this request.') if profile.get('reply_only') else ''
+    norm = normalize_profile(profile) or {}
+    return ('I am writing from ' + norm['email'] + ', an address I use only for privacy requests. It is not in your records; '
+            'please do not add it to them or link it to me, and use it only to reply to this request.') if norm.get('reply_only') and norm.get('email') else ''
 
 
 DROP_TIP = ('You live in California, so use the state\'s own free service as well: DROP, at https://privacy.ca.gov/drop/ . One request there reaches every data broker '

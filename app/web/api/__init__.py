@@ -57,6 +57,7 @@ setattr(WebApi, "data_brokers_generate_letters", LazyMethod("data_brokers_genera
 setattr(WebApi, "data_brokers_list_brokers", LazyMethod("data_brokers_list_brokers", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
 setattr(WebApi, "data_brokers_list_requests", LazyMethod("data_brokers_list_requests", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
 setattr(WebApi, "data_brokers_mark_state", LazyMethod("data_brokers_mark_state", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_preview_profile", LazyMethod("data_brokers_preview_profile", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
 setattr(WebApi, "data_brokers_refresh_registry", LazyMethod("data_brokers_refresh_registry", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
 setattr(WebApi, "data_brokers_save_profile", LazyMethod("data_brokers_save_profile", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
 setattr(WebApi, "data_brokers_send_smtp", LazyMethod("data_brokers_send_smtp", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
