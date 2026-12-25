@@ -1514,6 +1514,81 @@ window.FOSS = window.FOSS || {};
       }
     });
 
+    var exportBackupBtn = window.FOSS.dom.el("button", {
+      title: "Export local JSON backup of state.json without passwords",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-export-backup-btn",
+      text: "Export Backup...",
+      onClick: function () {
+        window.FOSS.api("select_save_path", {
+          title: "Save Data Broker Backup JSON",
+          default_name: "data_brokers_backup",
+          file_types: [{ name: "JSON Backup (*.json)", extensions: ["json"] }]
+        }).then(function (sRes) {
+          if (!sRes || sRes.cancelled || !sRes.path) return;
+          window.FOSS.api("data_brokers_export_backup", { output_path: sRes.path }).then(function () {
+            window.FOSS.toast.show("Backup saved locally", "success");
+          });
+        });
+      }
+    });
+
+    var importBackupBtn = window.FOSS.dom.el("button", {
+      title: "Import a JSON backup file after confirmation",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-import-backup-btn",
+      text: "Import Backup...",
+      onClick: function () {
+        window.FOSS.api("select_file", {
+          title: "Select Data Broker Backup JSON",
+          file_types: [{ name: "JSON Backup (*.json)", extensions: ["json"] }]
+        }).then(function (fRes) {
+          if (!fRes || fRes.cancelled || !fRes.path) return;
+          window.FOSS.dialogs.confirm("Replace your current state.json with this backup file?").then(function (yes) {
+            if (!yes) return;
+            window.FOSS.api("data_brokers_import_backup", { file_path: fRes.path, confirm: true }).then(function (iRes) {
+              if (iRes.ok === false) {
+                window.FOSS.toast.show(iRes.error || "Import failed", "error");
+                return;
+              }
+              window.FOSS.toast.show("Backup imported (" + (iRes.requests_total || 0) + " requests)", "success");
+              loadRequests();
+            });
+          });
+        });
+      }
+    });
+
+    var deleteAllBtn = window.FOSS.dom.el("button", {
+      title: "Delete state.json, state.bak, and outbox folder permanently",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-delete-all-btn",
+      text: "Delete All My Data...",
+      onClick: function () {
+        window.FOSS.dialogs.confirm("Permanently delete state.json, state.bak, and the outbox folder? Export a backup first if needed.").then(function (yes) {
+          if (!yes) return;
+          window.FOSS.api("data_brokers_delete_all_data", { confirm: true }).then(function () {
+            window.FOSS.toast.show("Deleted local state.json and outbox files", "success");
+            loadRequests();
+          });
+        });
+      }
+    });
+
+    var safetyNoticeCard = window.FOSS.dom.el("div", {
+      className: "card card-compact text-xs text-muted",
+      "data-testid": "data_brokers-safety-notice",
+      text: "Data folder & permissions loading..."
+    });
+    fetchSummary().then(function (s) {
+      var ds = (s && s.data_safety) || {};
+      var files = (ds.personal_data_files || []).map(function (f) { return f.file + " (" + f.contains + ")"; }).join("; ");
+      safetyNoticeCard.textContent = "Data folder: " + (ds.data_dir || "(local profile folder)") + ". Personal files: " + files + ". " + (ds.windows_warning || "");
+    });
+
     var setupCard = window.FOSS.dom.el("div", {
       className: "card card-compact tool-setup-panel"
     }, [
@@ -1527,8 +1602,12 @@ window.FOSS = window.FOSS || {};
         markAllSentBtn,
         chaseBtn,
         imapBtn,
-        exportCsvBtn
-      ])
+        exportCsvBtn,
+        exportBackupBtn,
+        importBackupBtn,
+        deleteAllBtn
+      ]),
+      safetyNoticeCard
     ]);
 
     var tableHost = window.FOSS.dom.el("div", {
@@ -1805,8 +1884,15 @@ window.FOSS = window.FOSS || {};
       "data-testid": "data_brokers-forms-list"
     });
 
+    var whoGetsWhatBar = window.FOSS.dom.el("div", {
+      className: "card card-compact text-xs",
+      "data-testid": "data_brokers-forms-who-gets-what",
+      text: "Who gets what: Only your checked search identifiers below are pasted into web forms; any reply-only burner email stays excluded."
+    });
+
     panel.appendChild(window.FOSS.dom.el("div", { className: "tool-stack-workbench" }, [
       statusBar,
+      whoGetsWhatBar,
       window.FOSS.dom.el("div", { className: "row-between flex-wrap" }, [
         window.FOSS.dom.el("strong", { className: "text-sm", text: "One-Click Copy Profile Fields" }),
         bulkSubmitBtn

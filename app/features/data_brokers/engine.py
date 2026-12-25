@@ -9,6 +9,7 @@ import importlib.util
 import json
 import logging
 import os
+import shutil
 import threading
 from pathlib import Path
 from typing import Any
@@ -267,6 +268,7 @@ def get_state_summary() -> dict[str, Any]:
         "jurisdictions": get_jurisdictions(),
         "smtp_help": fdb_outbound.SMTP_HELP,
         "registry_sources": _get_registry_sources(state),
+        "data_safety": get_data_safety_info(),
         **_get_wizard_summary_fields(state),
     }
 
@@ -580,6 +582,104 @@ def test_mail_connection(
     smtp_res = fdb_outbound.test_smtp_connection(profile, pw, host_override=s_host, port_override=s_port, tls_mode=s_tls)
     imap_res = fdb_inbound.test_imap_connection(profile, pw, host_override=i_host, port_override=i_port, tls_mode=i_tls)
     return {"smtp": smtp_res, "imap": imap_res, "email": profile["email"]}
+
+
+def get_data_safety_info() -> dict[str, Any]:
+    """Return exact local data storage path, files containing personal details, and Windows permission notice."""
+    home_dir = fdb_storage.home()
+    return {
+        "data_dir": str(home_dir),
+        "is_windows": os.name == "nt",
+        "personal_data_files": [
+            {"file": "state.json", "contains": "Search identifiers, request statuses, broker reply logs, non-secret mail settings"},
+            {"file": "state.bak", "contains": "Previous state.json snapshot written before save"},
+            {"file": "outbox/*.eml", "contains": "Locally drafted request and reminder email bodies"},
+            {"file": "outbox/send.html & outbox/forms.html", "contains": "Standalone browser send/form sheets with selected identifiers"},
+        ],
+        "windows_warning": (
+            "Windows permission notice: Windows does not isolate files via POSIX 0700/0600 permissions like macOS or Linux. "
+            "Standard OS user-account separation applies; do not sync this folder to shared cloud/SMB drives, and enable device encryption if sharing the PC."
+        ),
+    }
+
+
+def export_backup(output_path: str = "") -> dict[str, Any]:
+    """Export complete migrated state.json (minus any password secrets) as portable JSON backup."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+    clean = json.loads(json.dumps(state))
+    if isinstance(clean.get("mail_settings"), dict):
+        clean["mail_settings"].pop("password", None)
+        clean["mail_settings"].pop("smtp_password", None)
+    payload = json.dumps(clean, indent=2, ensure_ascii=False)
+    if output_path.strip():
+        out = Path(output_path.strip())
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(payload, encoding="utf-8")
+        fdb_storage.only_you(out, 0o600)
+        return {"output_path": str(out), "bytes": len(payload.encode("utf-8")), "backup_json": payload}
+    return {"output_path": "", "bytes": len(payload.encode("utf-8")), "backup_json": payload}
+
+
+def import_backup(
+    backup_json: str = "",
+    file_path: str = "",
+    confirm: bool = False,
+) -> dict[str, Any]:
+    """Validate and restore state.json from a JSON backup file or payload (requires confirm=True)."""
+    if not confirm:
+        raise fdb_errors.Oops("Confirmation is required before overwriting local Data Broker state with a backup.")
+    raw_text = backup_json
+    if file_path.strip():
+        p = Path(file_path.strip())
+        if not p.exists():
+            raise fdb_errors.Oops(f"Backup file not found: {p}")
+        raw_text = p.read_text(encoding="utf-8")
+    try:
+        parsed = json.loads(raw_text)
+    except ValueError as exc:
+        raise fdb_errors.Oops(f"Invalid backup JSON: {exc}") from None
+    if not isinstance(parsed, dict):
+        raise fdb_errors.Oops("Backup JSON must contain a top-level object.")
+    with fdb_storage.one_at_a_time():
+        migrated = fdb_storage.migrate_state(parsed)
+        _ensure_brokers_loaded(migrated)
+        fdb_storage.save(migrated)
+    return {
+        "imported": True,
+        "requests_total": len(migrated.get("requests", {})),
+        "brokers_total": len(migrated.get("brokers", {})),
+        "state_version": migrated.get("state_version"),
+    }
+
+
+def delete_all_data(confirm: bool = False) -> dict[str, Any]:
+    """Delete local state.json, state.bak, and outbox/ directory on explicit user confirmation."""
+    if not confirm:
+        raise fdb_errors.Oops("Explicit confirmation is required to delete all local Data Broker data.")
+    with fdb_storage.one_at_a_time():
+        home_dir = fdb_storage.home()
+        removed: list[str] = []
+        state_file = home_dir / "state.json"
+        if state_file.exists():
+            try:
+                old_state = json.loads(state_file.read_text(encoding="utf-8"))
+                acct = str(((old_state or {}).get("profile") or {}).get("email") or "").strip()
+                if acct:
+                    _os_keyring_delete(acct)
+            except Exception as exc:
+                logging.getLogger(__name__).debug("Skipping corrupted state cleanup lookup: %s", exc)
+        for fname in ("state.json", "state.bak", "state.tmp"):
+            target = home_dir / fname
+            if target.exists():
+                target.unlink()
+                removed.append(str(target))
+        outbox_dir = home_dir / "outbox"
+        if outbox_dir.exists():
+            shutil.rmtree(outbox_dir)
+            removed.append(str(outbox_dir))
+    return {"deleted": True, "removed": removed, "data_dir": str(home_dir)}
 
 
 def _get_wizard_summary_fields(state: dict[str, Any]) -> dict[str, Any]:

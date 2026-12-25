@@ -321,3 +321,28 @@ class DataBrokersApiMixin:
             file_path=str(params.get("file_path", "")),
             csv_text=str(params.get("csv_text", "")),
         ))
+
+    @api_method
+    def data_brokers_export_backup(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Export full local state.json backup cleanly without passwords.
+        return ok(**_load_data_brokers_engine().export_backup(
+            output_path=str(params.get("output_path", "")),
+        ))
+
+    @api_method
+    def data_brokers_import_backup(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Restore state.json from a backup JSON payload or file after user confirmation.
+        if not params.get("confirm"):
+            return fail("Confirmation is required before importing a backup.", code="ParamError")
+        return ok(**_load_data_brokers_engine().import_backup(
+            backup_json=str(params.get("backup_json", "")),
+            file_path=str(params.get("file_path", "")),
+            confirm=True,
+        ))
+
+    @api_method
+    def data_brokers_delete_all_data(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Delete state.json, state.bak, and outbox/ after explicit user confirmation.
+        if not params.get("confirm"):
+            return fail("Explicit confirmation is required to delete all saved Data Broker data.", code="ParamError")
+        return ok(**_load_data_brokers_engine().delete_all_data(confirm=True))

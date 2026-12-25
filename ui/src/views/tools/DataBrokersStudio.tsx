@@ -253,6 +253,8 @@ const ACTION_TIPS: Record<string, string> = {
   formDemandsId: 'Record that this form demanded a photo ID or government ID so you can escalate.',
   copyProfileField: 'Copy this single profile field locally to paste into a web form.',
   markFormsSubmitted: 'Record selected web forms as submitted and start their statutory deadlines.',
+  importBackup: 'Restore your profile, settings, and request tracker from a JSON backup after confirmation.',
+  deleteAllData: 'Delete all local Data Broker state and outbox files after confirmation.',
 };
 
 function HelpBadge({ tip }: { tip: string }): React.ReactElement {
@@ -524,6 +526,10 @@ export default function DataBrokersStudio(): React.ReactElement {
   const [selectedFormIds, setSelectedFormIds] = useState<Record<string, boolean>>({});
   const [formCheckResults, setFormCheckResults] = useState<Record<string, string>>({});
   const [formActionNotice, setFormActionNotice] = useState<string>('');
+  const [confirmDeleteAllOpen, setConfirmDeleteAllOpen] = useState<boolean>(false);
+  const [importBackupOpen, setImportBackupOpen] = useState<boolean>(false);
+  const [importBackupText, setImportBackupText] = useState<string>('');
+  const [safetyNotice, setSafetyNotice] = useState<string>('');
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const sentSet = useMemo(() => new Set(state.sentIds), [state.sentIds]);
@@ -1168,6 +1174,39 @@ export default function DataBrokersStudio(): React.ReactElement {
       trackerStatuses: { ...s.trackerStatuses, [b.id]: 'refused' },
     }));
     setFormActionNotice(nextMsg);
+  };
+
+  const handleImportBackupConfirm = async (): Promise<void> => {
+    try {
+      const parsed = JSON.parse(importBackupText) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object') {
+        setSafetyNotice('Invalid backup JSON: expected object.');
+        return;
+      }
+      const nextState = migrateSavedBrowserState(parsed as Partial<SavedState>);
+      setState(nextState);
+      setImportBackupOpen(false);
+      setImportBackupText('');
+      await callApi('data_brokers_import_backup', { backup_json: importBackupText, confirm: true }, { silent: true });
+      setSafetyNotice('Backup imported and migrated cleanly.');
+    } catch {
+      setSafetyNotice('Invalid JSON format in backup payload.');
+    }
+  };
+
+  const handleDeleteAllDataConfirm = async (): Promise<void> => {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setState(migrateSavedBrowserState(null));
+    setDraftedIds([]);
+    setReplyResults([]);
+    setChaseResults({ reminders: [], complaints: [], ran: false });
+    setConfirmDeleteAllOpen(false);
+    await callApi('data_brokers_delete_all_data', { confirm: true }, { silent: true });
+    setSafetyNotice('All saved personal details, drafts, and request records have been deleted.');
   };
 
   const preview = activeBroker ? buildLetter(activeBroker) : null;
@@ -2100,7 +2139,7 @@ export default function DataBrokersStudio(): React.ReactElement {
           {activeBroker && preview ? (
             <div {...stylex.props(fossStyles.surfaceCard)}>
               <div {...stylex.props(fossStyles.rowBetween)}>
-                <strong title={ACTION_TIPS.letterTarget}>To: {activeBroker.name} ({activeBroker.email || formUrlOf(activeBroker) || 'see URL'})</strong>
+                <strong title={ACTION_TIPS.letterTarget}>Who Gets What: {activeBroker.name} ({activeBroker.email || formUrlOf(activeBroker) || 'see URL'})</strong>
                 <div {...stylex.props(fossStyles.rowWrap)}>
                   <button type="button" title={ACTION_TIPS.copyLetter} data-testid="data_brokers.copy_btn" {...stylex.props(fossStyles.btn)} onClick={() => void callApi('copy_to_clipboard', { text: `${preview.subject}\n\n${preview.body}` })}>Copy Letter</button>
                   {activeBroker.email ? (
@@ -2113,6 +2152,9 @@ export default function DataBrokersStudio(): React.ReactElement {
                   </button>
                 </div>
               </div>
+              <span {...stylex.props(fossStyles.muted)}>
+                <strong>From:</strong> {fromEmail} | <strong>Disclosed identifiers:</strong> {disclosure.lines.map((l) => l.trim()).join('; ') || 'none selected'}
+              </span>
               <textarea readOnly title={ACTION_TIPS.letterBody} value={`Subject: ${preview.subject}\n\n${preview.body}`} {...stylex.props(fossStyles.codeArea)} aria-label="Letter preview" data-testid="data_brokers.output" />
             </div>
           ) : null}
@@ -2135,7 +2177,7 @@ export default function DataBrokersStudio(): React.ReactElement {
               </button>
             </div>
             <span {...stylex.props(fossStyles.muted)}>
-              This tool never auto-submits third-party web forms. Open each form manually, paste only the fields below, and solve any CAPTCHA yourself.
+              Who gets what: This tool never auto-submits third-party web forms. Only the checked search fields shown below are copied when you click a button; your reply-only burner email stays out.
             </span>
             {formActionNotice ? <span {...stylex.props(fossStyles.muted)}>{formActionNotice}</span> : null}
             <div {...stylex.props(fossStyles.rowWrap)}>
@@ -2227,8 +2269,38 @@ export default function DataBrokersStudio(): React.ReactElement {
                 <strong>Tracker, Deadlines &amp; Replies</strong>
                 <HelpBadge tip={getTip('Status: Sent & Waiting')} />
               </span>
-              <button type="button" title={ACTION_TIPS.exportBackup} data-testid="data_brokers.backup_btn" {...stylex.props(fossStyles.btn)} onClick={() => downloadText(JSON.stringify(state, null, 2), 'data_brokers_backup.json', 'application/json')}>Export Backup JSON</button>
+              <div {...stylex.props(fossStyles.rowWrap)}>
+                <button type="button" title={ACTION_TIPS.exportBackup} data-testid="data_brokers.backup_btn" {...stylex.props(fossStyles.btn)} onClick={() => downloadText(JSON.stringify(state, null, 2), 'data_brokers_backup.json', 'application/json')}>Export Backup JSON</button>
+                <button type="button" title={ACTION_TIPS.importBackup} data-testid="data_brokers.import_backup_btn" {...stylex.props(fossStyles.btn)} onClick={() => setImportBackupOpen((v) => !v)}>Import Backup JSON</button>
+                <button type="button" title={ACTION_TIPS.deleteAllData} data-testid="data_brokers.delete_all_btn" {...stylex.props(fossStyles.btn)} onClick={() => setConfirmDeleteAllOpen((v) => !v)}>Delete All My Data (Confirm Step)</button>
+              </div>
             </div>
+            {importBackupOpen ? (
+              <div {...stylex.props(fossStyles.sectionStack)}>
+                <textarea
+                  title={ACTION_TIPS.importBackup}
+                  data-testid="data_brokers.import_backup_textarea"
+                  aria-label="Paste backup JSON"
+                  placeholder="Paste exported data_brokers_backup.json contents here..."
+                  value={importBackupText}
+                  onChange={(e) => setImportBackupText(e.target.value)}
+                  {...stylex.props(fossStyles.codeArea)}
+                />
+                <div {...stylex.props(fossStyles.rowWrap)}>
+                  <button type="button" title={ACTION_TIPS.importBackup} data-testid="data_brokers.confirm_import_backup_btn" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} onClick={() => void handleImportBackupConfirm()}>Confirm Import Backup</button>
+                </div>
+              </div>
+            ) : null}
+            {confirmDeleteAllOpen ? (
+              <div {...stylex.props(fossStyles.rowBetween)}>
+                <span><strong>Permanent deletion:</strong> removes state.json, state.bak, the outbox folder, and local browser storage.</span>
+                <button type="button" title={ACTION_TIPS.deleteAllData} data-testid="data_brokers.confirm_delete_all_btn" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} onClick={() => void handleDeleteAllDataConfirm()}>Confirm: Delete All My Data</button>
+              </div>
+            ) : null}
+            {safetyNotice ? <span {...stylex.props(fossStyles.muted)}>{safetyNotice}</span> : null}
+            <span {...stylex.props(fossStyles.muted)}>
+              Local files holding personal data: state.json, state.bak, outbox/*.eml, outbox/send.html, outbox/forms.html (inside your user app-data folder, or browser localStorage in Web Demo). Windows permission notice: Windows does not isolate files via POSIX 0700/0600 modes like macOS/Linux, so avoid syncing that folder to shared drives and use device encryption if sharing your PC.
+            </span>
             <div {...stylex.props(fossStyles.rowWrap)}>
               {(['all', 'draft', 'form', 'sent', 'overdue', 'done', 'no_record', 'refused'] as const).map((statusKey) => (
                 <button

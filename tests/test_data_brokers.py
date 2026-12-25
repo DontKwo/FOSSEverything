@@ -707,5 +707,40 @@ def test_phase8_forms_queue_check_form_id_wall_and_csv_import(
     assert any("Custom Oregon Test Broker" in b["name"] for b in found_custom)
 
 
+def test_phase9_backup_export_import_delete_all_and_safety_info(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Phase 9: Data safety path/Windows warnings, portable JSON backup export/import, and confirmed data wipe."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    engine.save_profile(name="Pat Example", email="pat@example.org", place="california")
+    engine.save_mail_settings(password="secret-pw", remember_password=False)
+    gen = engine.generate_letters(limit=2, match="Acxiom")
+    assert gen["created"] >= 1
+
+    safety = engine.get_data_safety_info()
+    assert str(tmp_path / "fdb") in safety["data_dir"]
+    assert any(f["file"] == "state.json" for f in safety["personal_data_files"])
+    assert "Windows" in safety["windows_warning"]
+
+    exported = engine.export_backup()
+    assert "secret-pw" not in exported["backup_json"]
+    assert "Pat Example" in exported["backup_json"]
+
+    with pytest.raises(fdb_errors.Oops):
+        engine.delete_all_data(confirm=False)
+
+    wiped = engine.delete_all_data(confirm=True)
+    assert wiped["deleted"] is True
+    assert not (tmp_path / "fdb" / "state.json").exists()
+    assert not (tmp_path / "fdb" / "outbox").exists()
+
+    restored = engine.import_backup(backup_json=exported["backup_json"], confirm=True)
+    assert restored["imported"] is True
+    assert restored["requests_total"] == gen["created"]
+    assert engine.get_state_summary()["profile"]["name"] == "Pat Example"
+
+
+
 
 

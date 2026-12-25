@@ -824,6 +824,11 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     first_conf_del = page.locator('[data-testid^="data_brokers.confirm_del_"]').first
     _act_click(page, interactions, first_conf_del.get_attribute("data-testid") or "data_brokers.confirm_del_0", manifest_ids)
     _act_click(page, interactions, "data_brokers.backup_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.import_backup_btn", manifest_ids)
+    _act_fill(page, interactions, "data_brokers.import_backup_textarea", '{"name":"Pat Backup","email":"pat@example.org","place":"california"}', manifest_ids)
+    _act_click(page, interactions, "data_brokers.confirm_import_backup_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.delete_all_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.confirm_delete_all_btn", manifest_ids)
     _act_click(page, interactions, "workspace.tab.help", manifest_ids)
 
     # Settings View (all 7 tabs!)
