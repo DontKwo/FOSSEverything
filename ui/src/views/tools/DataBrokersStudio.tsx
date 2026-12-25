@@ -1219,6 +1219,7 @@ export default function DataBrokersStudio(): React.ReactElement {
         <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)}>Sent / Marked: {state.sentIds.length}</span>
         <span {...stylex.props(fossStyles.badge)}>Skipped: {state.skippedIds.length}</span>
         <span {...stylex.props(fossStyles.badge)}>Deadline: {deadlineDays} days</span>
+        <span {...stylex.props(fossStyles.muted)}>Not legal advice, results not guaranteed.</span>
         <button
           type="button"
           data-testid="data_brokers.rerun_setup_btn"

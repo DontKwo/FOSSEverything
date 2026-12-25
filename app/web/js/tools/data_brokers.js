@@ -21,7 +21,7 @@ window.FOSS = window.FOSS || {};
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted",
       "data-testid": "data_brokers-status",
-      text: "Local-first privacy workflow. All details stay on this device."
+      text: "Local-first privacy workflow. Not legal advice; broker compliance and deletion results are not guaranteed."
     });
 
     var errorBanner = window.FOSS.dom.el("div", {
@@ -1037,17 +1037,16 @@ window.FOSS = window.FOSS || {};
     var progressBar = window.FOSS.dom.el("progress", {
       max: "100",
       value: "0",
-      "data-testid": "data_brokers-send-progress",
-      style: "display: none;"
+      className: "hidden",
+      "data-testid": "data_brokers-send-progress"
     });
     var progressLabel = window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "" });
     var pauseBtn = window.FOSS.dom.el("button", {
       title: "Pause or resume active SMTP sending",
-      className: "btn btn-ghost btn-sm",
+      className: "btn btn-ghost btn-sm hidden",
       type: "button",
       "data-testid": "data_brokers-send-pause-btn",
       text: "Pause",
-      style: "display: none;",
       onClick: function () {
         var nextAct = pauseBtn.textContent === "Pause" ? "pause" : "resume";
         window.FOSS.api("data_brokers_send_control", { action: nextAct }).then(function (st) {
@@ -1057,11 +1056,10 @@ window.FOSS = window.FOSS || {};
     });
     var cancelSendBtn = window.FOSS.dom.el("button", {
       title: "Cancel remaining batch after current email completes",
-      className: "btn btn-ghost btn-sm",
+      className: "btn btn-ghost btn-sm hidden",
       type: "button",
       "data-testid": "data_brokers-send-cancel-btn",
       text: "Cancel",
-      style: "display: none;",
       onClick: function () {
         window.FOSS.api("data_brokers_send_control", { action: "cancel" }).then(function () {
           window.FOSS.toast.show("Stopping batch cleanly after current email...", "info");
@@ -1222,11 +1220,11 @@ window.FOSS = window.FOSS || {};
           confirmText: "Send Batch"
         }).then(function (confirmed) {
           if (!confirmed) return;
-          progressBar.style.display = "inline-block";
+          progressBar.classList.remove("hidden");
           progressBar.value = 5;
-          pauseBtn.style.display = "inline-block";
+          pauseBtn.classList.remove("hidden");
           pauseBtn.textContent = "Pause";
-          cancelSendBtn.style.display = "inline-block";
+          cancelSendBtn.classList.remove("hidden");
           progressLabel.textContent = "Sending...";
           var pollTimer = setInterval(function () {
             window.FOSS.api("data_brokers_send_control", { action: "status" }, { silent: true }).then(function (st) {
@@ -1248,9 +1246,9 @@ window.FOSS = window.FOSS || {};
             daily_limit: parseInt(dailyInput.value, 10) || 0
           }).then(function (res) {
             clearInterval(pollTimer);
-            progressBar.style.display = "none";
-            pauseBtn.style.display = "none";
-            cancelSendBtn.style.display = "none";
+            progressBar.classList.add("hidden");
+            pauseBtn.classList.add("hidden");
+            cancelSendBtn.classList.add("hidden");
             progressLabel.textContent = "";
             if (res.ok === false) {
               window.FOSS.toast.show(res.error || "SMTP send failed", "error");
@@ -1824,11 +1822,11 @@ window.FOSS = window.FOSS || {};
           window.FOSS.dom.el("thead", {}, [
             window.FOSS.dom.el("tr", {}, [
               window.FOSS.dom.el("th", { text: "Sel", title: "Select row for bulk actions" }),
-              window.FOSS.dom.el("th", { text: "Ref", title: "Sort by request reference", style: "cursor:pointer", onClick: function () { setSort("ref"); } }),
-              window.FOSS.dom.el("th", { text: "Broker", title: "Sort by broker name", style: "cursor:pointer", onClick: function () { setSort("broker_name"); } }),
-              window.FOSS.dom.el("th", { text: "Status", title: "Sort by request state", style: "cursor:pointer", onClick: function () { setSort("state"); } }),
-              window.FOSS.dom.el("th", { text: "Sent", title: "Sort by date sent", style: "cursor:pointer", onClick: function () { setSort("sent_at"); } }),
-              window.FOSS.dom.el("th", { text: "Due", title: "Sort by statutory deadline", style: "cursor:pointer", onClick: function () { setSort("due_at"); } }),
+              window.FOSS.dom.el("th", {}, [window.FOSS.dom.el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "Ref", title: "Sort by request reference", onClick: function () { setSort("ref"); } })]),
+              window.FOSS.dom.el("th", {}, [window.FOSS.dom.el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "Broker", title: "Sort by broker name", onClick: function () { setSort("broker_name"); } })]),
+              window.FOSS.dom.el("th", {}, [window.FOSS.dom.el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "Status", title: "Sort by request state", onClick: function () { setSort("state"); } })]),
+              window.FOSS.dom.el("th", {}, [window.FOSS.dom.el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "Sent", title: "Sort by date sent", onClick: function () { setSort("sent_at"); } })]),
+              window.FOSS.dom.el("th", {}, [window.FOSS.dom.el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "Due", title: "Sort by statutory deadline", onClick: function () { setSort("due_at"); } })]),
               window.FOSS.dom.el("th", { text: "Actions", title: "Mark Sent or Confirm Deleted manually" })
             ])
           ]),

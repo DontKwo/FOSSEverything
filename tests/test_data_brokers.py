@@ -741,6 +741,33 @@ def test_phase9_backup_export_import_delete_all_and_safety_info(
     assert engine.get_state_summary()["profile"]["name"] == "Pat Example"
 
 
+def test_phase10_docs_honesty_license_consistency_and_disclaimer() -> None:
+    """Docs disclose all user-triggered network actions accurately without false '100% offline', align MIT license, and show disclaimer."""
+    readme = Path("README.md").read_text(encoding="utf-8")
+    privacy = Path("PRIVACY.md").read_text(encoding="utf-8")
+    agents = Path("AGENTS.md").read_text(encoding="utf-8")
+    license_text = Path("LICENSE").read_text(encoding="utf-8")
+
+    for doc_name, content in (("README.md", readme), ("PRIVACY.md", privacy), ("AGENTS.md", agents)):
+        assert "100% offline" not in content.lower(), f"{doc_name} still claims '100% offline'"
+
+    assert "MIT License" in license_text
+    assert "MIT License" in readme
+    assert "MIT License" in agents
+
+    low_priv = privacy.lower()
+    for term in ("registry refresh", "smtp", "imap", "form", "links"):
+        assert term in low_priv, f"PRIVACY.md missing network disclosure term: {term}"
+
+    tsx_src = Path("ui/src/views/tools/DataBrokersStudio.tsx").read_text(encoding="utf-8").lower()
+    js_src = Path("app/web/js/tools/data_brokers.js").read_text(encoding="utf-8").lower()
+    assert "not legal advice" in tsx_src
+    assert "results not guaranteed" in tsx_src
+    assert "not legal advice" in js_src
+    assert "results are not guaranteed" in js_src
+
+
+
 
 
 

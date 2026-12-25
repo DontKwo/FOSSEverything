@@ -11,7 +11,7 @@ Some features connect to the network. Each one runs only when you start it. The 
 | Update check | When you ask for it in Settings, or at startup if you turn on automatic checks (off by default) | `api.github.com`, then GitHub release downloads (`SHA256SUMS.txt` verified) if you choose to install | The app version |
 | Background removal model download | The first time you use a background removal model that is not on disk yet | `github.com` (rembg release files) | Nothing about your images |
 | Sherlock Username Search | When you run a search | `data.sherlockproject.xyz` for the site list, then each site searched (several hundred) | The username you typed |
-| Data Broker Remover | Only when you explicitly ask to refresh public registries, check broker form URLs, or send/poll using your own mail server (drafting local letters and Send/Forms HTML pages is offline) | Public state registry endpoints or your configured SMTP/IMAP mail host | Your deleted-broker request emails (only if you trigger SMTP send) |
+| Data Broker Remover | Only when you explicitly trigger: (1) registry refresh (`cppa.ca.gov`), (2) SMTP sending, (3) read-only IMAP reply polling (INBOX, Spam/Junk, All Mail), (4) "See what this form asks for (uses network)" form checks, or (5) clicking browser/mailto links. Drafting letters, searching the bundled list, exports, and backups run locally with no network. | Official registry endpoint (`cppa.ca.gov`), your configured SMTP/IMAP mail host, or the broker's HTTPS form URL you choose to check/open | Selected search identifiers and removal/follow-up emails (when sending via SMTP or opening links/forms) |
 | Playlist online sync | When you connect Spotify or YouTube and import or export a playlist | `accounts.spotify.com`, `api.spotify.com`, Google sign-in and the YouTube Data API | Your sign-in (in your browser), playlist and track names |
 | Network Monitor | While the monitor is running | Your DNS resolver, for reverse lookups of addresses your computer already talks to | Those IP addresses |
 | Grammar check | When you run a grammar check | A LanguageTool process on your own computer. It needs Java and a local LanguageTool copy; the app does not download them | Nothing leaves your computer |
@@ -27,7 +27,7 @@ Audio and video playback uses a local stream server on `127.0.0.1` with a random
 | Settings, favourites and recent files | `~/.fosseverything/settings.json` |
 | Network Monitor history | `~/.fosseverything/network_monitor.db` (grows while the monitor runs; clear it inside the tool) |
 | Username Search site list and saved reports | `~/.fosseverything/sherlock/` and `~/.fosseverything/sherlock_reports/` |
-| Data Broker Remover state and drafted letters | `~/.fosseverything/data_brokers/` |
+| Data Broker Remover state, backups, and drafted letters | `~/.fosseverything/data_brokers/` (`state.json`, `state.bak`, `outbox/*.eml`, `outbox/send.html`, `outbox/forms.html`). Note: Windows POSIX permissions (`0700`/`0600`) do not isolate files like macOS/Linux; use OS account separation and device encryption. |
 | Spotify or YouTube sign-in tokens, only if you connect an account | inside `~/.fosseverything/` |
 | Background removal models | `~/.u2net/` |
 

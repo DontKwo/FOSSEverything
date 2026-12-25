@@ -8,7 +8,7 @@
 
 [![Release](https://img.shields.io/github/v/release/DontKwo/FOSSEverything?style=flat-square)](https://github.com/DontKwo/FOSSEverything/releases/latest) [![CI](https://img.shields.io/github/actions/workflow/status/DontKwo/FOSSEverything/ci.yml?branch=main&style=flat-square)](https://github.com/DontKwo/FOSSEverything/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/DontKwo/FOSSEverything?style=flat-square)](LICENSE) ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20%7C%20Web-informational?style=flat-square)
 
-Small file jobs often end with uploading a private file to a website you know nothing about. FOSSEverything does those jobs in one desktop app: merge and split PDFs, convert and compress files, read text from scans, edit images, vectorize graphics, trim audio and video, and open 3D models. Files are opened and saved on your own computer, with no account. Two tools go online by design and are marked "Uses network"; the [Privacy Statement](PRIVACY.md) lists every connection the app can make.
+Small file jobs often end with uploading a private file to a website you know nothing about. FOSSEverything does those jobs in one desktop app: merge and split PDFs, convert and compress files, read text from scans, edit images, vectorize graphics, trim audio and video, and open 3D models. Files are opened and saved locally on your own computer, with no account and no telemetry. Network-enabled tools and actions (Network Monitor, Sherlock Username Search, optional Playlist online sync, optional model downloads, Update Check, and the explicitly marked actions inside Data Broker Remover: registry refresh, SMTP sending, read-only IMAP reply checking, external form inspection, and opening browser/mail links) connect only when you trigger them; the [Privacy Statement](PRIVACY.md) lists every connection the app can make.
 
 ---
 
@@ -58,8 +58,8 @@ Browse release notes on [All Releases](https://github.com/DontKwo/FOSSEverything
 | Data & Text | Data Studio, Text & Word Studio, Encoding & Decoding, Unit Converter |
 | Utilities | QR & Barcode Studio |
 
-- **Architecture**: Lightweight Tauri v2 desktop binary (`foss-core` native Rust) with lazy Python worker (`app/worker.py`) for native C/ML/OS backends, plus shared Astryx React 19 + Rust/WASM engine running offline on GitHub Pages and Android APK.
-- Works offline across desktop, browser WebAssembly, and Android, apart from the two tools marked "Uses network" and optional AI model downloads (`~/.u2net`).
+- **Architecture**: Lightweight Tauri v2 desktop binary (`foss-core` native Rust) with lazy Python worker (`app/worker.py`) for native C/ML/OS backends, plus shared Astryx React 19 + Rust/WASM engine for local browser execution on GitHub Pages and Android APK.
+- Local files are processed on your device across desktop, browser WebAssembly, and Android, while optional features marked "Uses network" (such as Sherlock, Network Monitor, optional AI model downloads, Playlist sync, Update Check, and Data Broker Remover's registry refresh, SMTP/IMAP mail sync, form checks, and external links) connect only on explicit user action.
 - Seven WCAG AA color themes and interface scaling from 50% to 250%.
 - The Windows installer optionally adds Explorer context-menu entries, and the uninstaller removes them cleanly.
 
@@ -102,4 +102,4 @@ Free and open source. If you use this code in a project, or build on a modified 
 - **Official `main` Releases Only**: Download installers exclusively from [DontKwo/FOSSEverything Releases](https://github.com/DontKwo/FOSSEverything/releases/latest) (`main` branch). Never run forked builds unless you are sure they contain no malware; only official `main` releases are maintained by the author, and I make no promises.
 - **OS Security Warnings**: Windows SmartScreen and macOS Gatekeeper will likely warn that independently built executables are unrecognized or unsafe. Bypassing prompts is strictly at your own discretion using [Desktop Installation Guide](docs/INSTALLATION.md).
 - **File & System Modifications Disclaimer**: FOSSEverything transforms local files, metadata, and optional OS context-menu entries when requested. Provided "AS IS" under the [MIT License](LICENSE) with zero warranty or liability; keep backups and run batch operations at your own risk.
-- **Bundled Components**: The source code is MIT licensed. The installers also contain components under AGPL-3.0, GPL and LGPL terms (PyMuPDF, FFmpeg, mutagen, language-tool-python, CairoSVG). See [Third-Party Notices](THIRD_PARTY_NOTICES.md).
+- **License Consistency**: FOSSEverything source code (including the vendored `gary23w/f-ck_data_brokers` engine) is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 DontKwo`). Separate prebuilt desktop installers also bundle independent upstream executables and libraries under their own licenses (including GPL, LGPL, and third-party terms documented in [Third-Party Notices](THIRD_PARTY_NOTICES.md)).

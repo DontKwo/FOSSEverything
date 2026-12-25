@@ -3648,7 +3648,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.provider_link.dyn_1273",
+      "control_id": "data_brokers.provider_link.dyn_1274",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -3857,7 +3857,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.name_input.dyn_1469",
+      "control_id": "data_brokers.name_input.dyn_1470",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -3876,7 +3876,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.name_kind.dyn_1481",
+      "control_id": "data_brokers.name_kind.dyn_1482",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -3895,7 +3895,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.name_include.dyn_1496",
+      "control_id": "data_brokers.name_include.dyn_1497",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -3924,7 +3924,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.name_remove.dyn_1508",
+      "control_id": "data_brokers.name_remove.dyn_1509",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -3943,7 +3943,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.email_input.dyn_1536",
+      "control_id": "data_brokers.email_input.dyn_1537",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -3962,7 +3962,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.email_role.dyn_1548",
+      "control_id": "data_brokers.email_role.dyn_1549",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -3981,7 +3981,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.email_include.dyn_1566",
+      "control_id": "data_brokers.email_include.dyn_1567",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4010,7 +4010,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.email_remove.dyn_1579",
+      "control_id": "data_brokers.email_remove.dyn_1580",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4029,7 +4029,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.city_input.dyn_1606",
+      "control_id": "data_brokers.city_input.dyn_1607",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -4048,7 +4048,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.region_input.dyn_1618",
+      "control_id": "data_brokers.region_input.dyn_1619",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -4067,7 +4067,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.loc_country.dyn_1630",
+      "control_id": "data_brokers.loc_country.dyn_1631",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -4086,7 +4086,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.loc_kind.dyn_1642",
+      "control_id": "data_brokers.loc_kind.dyn_1643",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4105,7 +4105,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.loc_include.dyn_1656",
+      "control_id": "data_brokers.loc_include.dyn_1657",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4134,7 +4134,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.loc_remove.dyn_1668",
+      "control_id": "data_brokers.loc_remove.dyn_1669",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4173,7 +4173,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.phone_input.dyn_1706",
+      "control_id": "data_brokers.phone_input.dyn_1707",
       "input_kind": "keyboard",
       "trusted": true,
       "control_state": "enabled",
@@ -4192,7 +4192,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.phone_include.dyn_1719",
+      "control_id": "data_brokers.phone_include.dyn_1720",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4211,7 +4211,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.phone_remove.dyn_1730",
+      "control_id": "data_brokers.phone_remove.dyn_1731",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4469,7 +4469,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.select.dyn_1938",
+      "control_id": "data_brokers.select.dyn_1939",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4498,7 +4498,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.select.dyn_1938",
+      "control_id": "data_brokers.select.dyn_1939",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4527,7 +4527,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.select.dyn_1938",
+      "control_id": "data_brokers.select.dyn_1939",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4556,7 +4556,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.select.dyn_1938",
+      "control_id": "data_brokers.select.dyn_1939",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4586,7 +4586,7 @@
       "source_hash": "b1be149f87450178"
     },
     {
-      "control_id": "data_brokers.skip.dyn_1953",
+      "control_id": "data_brokers.skip.dyn_1954",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4605,7 +4605,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.select.dyn_1938",
+      "control_id": "data_brokers.select.dyn_1939",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4634,7 +4634,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.select.dyn_1938",
+      "control_id": "data_brokers.select.dyn_1939",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4664,7 +4664,7 @@
       "source_hash": "de240202fe2608ec"
     },
     {
-      "control_id": "data_brokers.skip.dyn_1953",
+      "control_id": "data_brokers.skip.dyn_1954",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4723,7 +4723,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.skip.dyn_1953",
+      "control_id": "data_brokers.skip.dyn_1954",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4742,7 +4742,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.draft.dyn_1952",
+      "control_id": "data_brokers.draft.dyn_1953",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4968,7 +4968,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.copy_field.dyn_2185",
+      "control_id": "data_brokers.copy_field.dyn_2186",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -4987,7 +4987,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.open_form.dyn_2216",
+      "control_id": "data_brokers.open_form.dyn_2217",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5006,7 +5006,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.copy_form_text.dyn_2226",
+      "control_id": "data_brokers.copy_form_text.dyn_2227",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5025,7 +5025,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.check_form.dyn_2235",
+      "control_id": "data_brokers.check_form.dyn_2236",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5044,7 +5044,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.form_id_wall.dyn_2244",
+      "control_id": "data_brokers.form_id_wall.dyn_2245",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5063,7 +5063,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.form_sel.dyn_2205",
+      "control_id": "data_brokers.form_sel.dyn_2206",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5111,7 +5111,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.chip.dyn_2306",
+      "control_id": "data_brokers.chip.dyn_2307",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5130,7 +5130,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.chip.dyn_2306",
+      "control_id": "data_brokers.chip.dyn_2307",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5149,7 +5149,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.chip.dyn_2306",
+      "control_id": "data_brokers.chip.dyn_2307",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5168,7 +5168,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.chip.dyn_2306",
+      "control_id": "data_brokers.chip.dyn_2307",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5187,7 +5187,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.chip.dyn_2306",
+      "control_id": "data_brokers.chip.dyn_2307",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5206,7 +5206,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.chip.dyn_2306",
+      "control_id": "data_brokers.chip.dyn_2307",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5225,7 +5225,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.chip.dyn_2306",
+      "control_id": "data_brokers.chip.dyn_2307",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5244,7 +5244,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.chip.dyn_2306",
+      "control_id": "data_brokers.chip.dyn_2307",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5313,7 +5313,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.tracker_sel.dyn_2405",
+      "control_id": "data_brokers.tracker_sel.dyn_2406",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5372,7 +5372,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.queue_reminder.dyn_2440",
+      "control_id": "data_brokers.queue_reminder.dyn_2441",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5431,7 +5431,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.override_sel.dyn_2538",
+      "control_id": "data_brokers.override_sel.dyn_2539",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5450,7 +5450,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.override_btn.dyn_2555",
+      "control_id": "data_brokers.override_btn.dyn_2556",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -5499,7 +5499,7 @@
       "screen_state_id": "default"
     },
     {
-      "control_id": "data_brokers.confirm_del.dyn_2416",
+      "control_id": "data_brokers.confirm_del.dyn_2417",
       "input_kind": "mouse",
       "trusted": true,
       "control_state": "enabled",
@@ -6172,91 +6172,91 @@
   "latency_samples": [
     {
       "action": "nav.pdf",
-      "latency_ms": 115.12
+      "latency_ms": 139.92
     },
     {
       "action": "model3d.watertight_btn",
-      "latency_ms": 280.11
+      "latency_ms": 173.74
     },
     {
       "action": "browser_api_hash_0",
-      "latency_ms": 7.96
+      "latency_ms": 4.85
     },
     {
       "action": "browser_api_hash_1",
-      "latency_ms": 5.47
+      "latency_ms": 3.14
     },
     {
       "action": "browser_api_hash_2",
-      "latency_ms": 15.96
+      "latency_ms": 4.63
     },
     {
       "action": "browser_api_hash_3",
-      "latency_ms": 5.05
+      "latency_ms": 2.98
     },
     {
       "action": "browser_api_hash_4",
-      "latency_ms": 4.38
+      "latency_ms": 2.29
     },
     {
       "action": "browser_api_hash_5",
-      "latency_ms": 8.61
+      "latency_ms": 4.61
     },
     {
       "action": "browser_api_hash_6",
-      "latency_ms": 8.67
+      "latency_ms": 3.5
     },
     {
       "action": "browser_api_hash_7",
-      "latency_ms": 7.67
+      "latency_ms": 8.54
     },
     {
       "action": "browser_api_hash_8",
-      "latency_ms": 7.73
+      "latency_ms": 4.5
     },
     {
       "action": "browser_api_hash_9",
-      "latency_ms": 4.4
+      "latency_ms": 3.67
     },
     {
       "action": "browser_api_hash_10",
-      "latency_ms": 3.51
-    },
-    {
-      "action": "browser_api_hash_11",
       "latency_ms": 2.55
     },
     {
+      "action": "browser_api_hash_11",
+      "latency_ms": 6.15
+    },
+    {
       "action": "browser_api_hash_12",
-      "latency_ms": 2.57
+      "latency_ms": 3.04
     },
     {
       "action": "browser_api_hash_13",
-      "latency_ms": 4.64
+      "latency_ms": 3.13
     },
     {
       "action": "browser_api_hash_14",
-      "latency_ms": 4.28
+      "latency_ms": 5.99
     },
     {
       "action": "browser_api_hash_15",
-      "latency_ms": 5.63
+      "latency_ms": 2.85
     },
     {
       "action": "browser_api_hash_16",
-      "latency_ms": 8.77
+      "latency_ms": 2.43
     },
     {
       "action": "browser_api_hash_17",
-      "latency_ms": 3.31
+      "latency_ms": 6.36
     },
     {
       "action": "browser_api_hash_18",
-      "latency_ms": 2.84
+      "latency_ms": 7.56
     },
     {
       "action": "browser_api_hash_19",
-      "latency_ms": 2.68
+      "latency_ms": 3.37
     }
   ]
 }
