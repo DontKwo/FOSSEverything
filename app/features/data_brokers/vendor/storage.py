@@ -70,7 +70,7 @@ def migrate_state(state):
 
     if not isinstance(state, dict):
         return {'state_version': STATE_VERSION, 'profile': None, 'brokers': {}, 'requests': {}, 'wizard_completed': False, 'mail_settings': dict(DEFAULT_MAIL_SETTINGS)}
-    for key, empty in (('profile', None), ('brokers', {}), ('requests', {}), ('skip', []), ('mail', []), ('read', []), ('learned', []), ('daily_send_log', {}), ('last_replies', [])):
+    for key, empty in (('profile', None), ('brokers', {}), ('requests', {}), ('skip', []), ('mail', []), ('read', []), ('learned', []), ('daily_send_log', {}), ('last_replies', []), ('registry_sources', {})):
         if key not in state or state[key] is None and empty is not None:
             state[key] = list(empty) if isinstance(empty, list) else dict(empty) if isinstance(empty, dict) else empty
     state['wizard_completed'] = bool(state.get('wizard_completed', False))

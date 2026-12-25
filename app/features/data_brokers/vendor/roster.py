@@ -31,11 +31,11 @@ def take(state, found):
     return {'in_registry': len(found), 'new': added, 'with_email': sum(1 for b in found.values() if b['email'])}
 
 
-def load_brokers(state):
-    """Get the broker list: live from every registry, with the copy shipped with this tool standing in for any
-    registry that cannot be reached."""
+def load_brokers(state, files=None):
+    """Get the broker list: live from every registry (or imported CSV files), with the copy shipped with this tool
+    standing in for any registry that cannot be reached."""
     shipped = json.loads(registry.BUNDLED_LIST.read_text(encoding='utf-8')) if registry.BUNDLED_LIST.exists() else {}
-    data, problems = registry.gather(shipped, conditional=False)
+    data, problems = registry.gather(shipped, conditional=False, files=files)
     found = registry.usable(data['brokers'])
     if not found:
         raise errors.Oops('Could not reach any registry and there is no bundled list. Check your connection and try again.')
@@ -46,7 +46,8 @@ def load_brokers(state):
     gone.update({key: '' for key in registry.corrections().get('left_out', {}) if key not in gone})
     dropped = forget(state, gone)
     unwanted_business(state)  # a company the list now marks as a seller of work contacts: its unsent first letter goes, unless turned on
-    return {**taken, 'dropped': dropped, 'from': where}
+    state['registry_sources'] = data.get('sources', {})
+    return {**taken, 'dropped': dropped, 'from': where, 'sources': data.get('sources', {}), 'problems': problems}
 
 
 def forget(state, gone):

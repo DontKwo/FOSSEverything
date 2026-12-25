@@ -17,6 +17,7 @@ from app.features.data_brokers.vendor import (
     addresses as fdb_addresses,
     clock as fdb_clock,
     errors as fdb_errors,
+    formcheck as fdb_formcheck,
     inbound as fdb_inbound,
     laws as fdb_laws,
     outbound as fdb_outbound,
@@ -138,6 +139,21 @@ def broker_priority_info(broker: dict[str, Any], registry_counts: dict[str, int]
     }
 
 
+@lru_cache(maxsize=1)
+def _bundled_registry_sources() -> dict[str, Any]:
+    if not fdb_registry.BUNDLED_LIST.exists():
+        return {}
+    shipped = json.loads(fdb_registry.BUNDLED_LIST.read_text(encoding="utf-8"))
+    return dict(shipped.get("sources") or {})
+
+
+def _get_registry_sources(state: dict[str, Any]) -> dict[str, Any]:
+    saved = state.get("registry_sources")
+    if isinstance(saved, dict) and saved:
+        return saved
+    return _bundled_registry_sources()
+
+
 def _ensure_brokers_loaded(state: dict[str, Any]) -> None:
     """Populate state['brokers'] from the bundled offline list if not yet loaded."""
     if state.get("brokers"):
@@ -250,6 +266,7 @@ def get_state_summary() -> dict[str, Any]:
         "regional_tips": tips,
         "jurisdictions": get_jurisdictions(),
         "smtp_help": fdb_outbound.SMTP_HELP,
+        "registry_sources": _get_registry_sources(state),
         **_get_wizard_summary_fields(state),
     }
 
@@ -1364,6 +1381,75 @@ def list_personas() -> list[dict[str, Any]]:
     return list(fdb_persona.everyone().values())
 
 
+def get_forms_queue() -> dict[str, Any]:
+    """Return active web-form requests with one-click copyable profile fields and inspected form results."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+    profile = state.get("profile") or {}
+    brokers = state.get("brokers", {})
+    names = fdb_person.included_names(profile) if profile else []
+    emails = fdb_person.lookup_emails(profile) if profile else []
+    locations = fdb_person.included_locations(profile) if profile else []
+    phones = fdb_person.included_phones(profile) if profile else []
+    primary_loc = locations[0] if locations else {}
+    copy_fields: list[dict[str, str]] = []
+    for idx, n in enumerate(names):
+        copy_fields.append({"label": f"Name ({n.get('kind', 'legal')})" if idx else "Name", "value": str(n.get("value") or "")})
+    for idx, em in enumerate(emails):
+        copy_fields.append({"label": f"Search Email #{idx + 1}" if idx else "Search Email", "value": em})
+    for idx, ph in enumerate(phones):
+        copy_fields.append({"label": f"Phone #{idx + 1}" if idx else "Phone", "value": ph})
+    if primary_loc:
+        if primary_loc.get("city"):
+            copy_fields.append({"label": "City", "value": str(primary_loc["city"])})
+        if primary_loc.get("region"):
+            copy_fields.append({"label": "State / Region", "value": str(primary_loc["region"])})
+        if primary_loc.get("country"):
+            copy_fields.append({"label": "Country", "value": str(primary_loc["country"])})
+    if profile.get("include_street_address") and profile.get("street_address"):
+        copy_fields.append({"label": "Street Address", "value": str(profile["street_address"])})
+    if profile.get("include_date_of_birth") and profile.get("date_of_birth"):
+        copy_fields.append({"label": "Date of Birth", "value": str(profile["date_of_birth"])})
+
+    forms: list[dict[str, Any]] = []
+    for ref, req in state.get("requests", {}).items():
+        if not fdb_records.form_waiting(req):
+            continue
+        broker = brokers.get(req.get("broker", ""), {})
+        form_url = fdb_formcheck.request_form(state, req) or ""
+        forms.append({
+            "ref": ref,
+            "broker_key": req.get("broker", ""),
+            "broker_name": broker.get("name", req.get("broker", "")),
+            "form_url": form_url,
+            "reminded": bool(req.get("reminded")),
+            "request_text": req.get("body", ""),
+            "form_check": req.get("form_check"),
+        })
+    return {"total": len(forms), "forms": forms, "profile_fields": [f for f in copy_fields if f["value"]]}
+
+
+def check_form_fields(ref: str, url: str = "") -> dict[str, Any]:
+    """Fetch a broker's form page over the network (explicitly user-triggered) and summarize requested fields."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        res = fdb_formcheck.form_check(state, ref, url=url)
+        fdb_storage.save(state)
+    return res
+
+
+def handle_form_demands_id(ref: str) -> dict[str, Any]:
+    """Record that a broker's form demanded government ID and switch/escalate cleanly."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        res = fdb_tracker.form_demands_id(state, ref)
+        fdb_storage.save(state)
+    return res
+
+
 def refresh_broker_registry(confirm: bool = False) -> dict[str, Any]:
     """Opt-in network refresh of public government data broker registries."""
     if not confirm:
@@ -1373,6 +1459,48 @@ def refresh_broker_registry(confirm: bool = False) -> dict[str, Any]:
         res = fdb_roster.load_brokers(state)
         fdb_storage.save(state)
     return res
+
+
+def import_registry_file(
+    source_key: str,
+    file_path: str = "",
+    csv_text: str = "",
+) -> dict[str, Any]:
+    """Import an official registry CSV file downloaded by the user (ca, or, or tx)."""
+    clean_key = str(source_key or "").strip().lower()
+    src = next((s for s in fdb_registry.SOURCES if s["key"] == clean_key), None)
+    if not src:
+        raise fdb_errors.Oops("Source must be 'ca', 'or', or 'tx'.")
+    if file_path.strip():
+        p = Path(file_path.strip())
+        if not p.exists():
+            raise fdb_errors.Oops(f"Registry file not found: {p}")
+        with fdb_storage.one_at_a_time():
+            state = fdb_storage.load()
+            _ensure_brokers_loaded(state)
+            res = fdb_roster.load_brokers(state, files={clean_key: str(p)})
+            fdb_storage.save(state)
+        return {"source_key": clean_key, **res}
+    if not csv_text.strip():
+        raise fdb_errors.Oops("Provide either a registry CSV file path or CSV contents.")
+    found = src["read"](csv_text)
+    if not found:
+        raise fdb_errors.Oops("No matching broker rows were parsed from that CSV file.")
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        taken = fdb_roster.take(state, found)
+        sources = dict(_get_registry_sources(state))
+        sources[clean_key] = {
+            **dict(sources.get(clean_key) or {}),
+            "name": src["name"],
+            "page": src["page"],
+            "brokers": len(found),
+            "captured": fdb_clock.day(fdb_clock.now()),
+        }
+        state["registry_sources"] = sources
+        fdb_storage.save(state)
+    return {"source_key": clean_key, **taken, "sources": sources, "problems": []}
 
 
 def export_report(output_path: str = "", fmt: str = "csv") -> dict[str, Any]:

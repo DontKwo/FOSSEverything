@@ -290,7 +290,7 @@ def check_form(url, broker, read=None):
     words = ['Made with ' + form['made_with'] + '.']
     if needs:
         words.append('It insists on: ' + ', '.join(needs) + '. Your letter did not give them ' + ('that' if len(needs) == 1 else 'those') + '. ' +
-                     ('A document or a photo of you is a wall: run "noid" for this request instead. ' if 'identity document' in needs or 'photo of you' in needs else '') +
+                     ('A document or a photo of you is a wall: click "Form demands ID" for this request instead. ' if 'identity document' in needs or 'photo of you' in needs else '') +
                      'You can leave it: your request by email stands.')
     else:
         words.append('It needs nothing your letter did not already give them.')

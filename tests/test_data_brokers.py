@@ -13,6 +13,7 @@ from app.features.data_brokers import engine
 from app.features.data_brokers.vendor import (
     clock as fdb_clock,
     errors as fdb_errors,
+    formcheck as fdb_formcheck,
     laws,
     pages as fdb_pages,
     person as fdb_person,
@@ -649,6 +650,62 @@ def test_phase7_chase_replies_imap_folders_override_teach_bulk_mark_sent_and_ski
     html_text = Path(send_page).read_text(encoding="utf-8")
     assert "sent all" not in html_text
     assert "Mark all drafts sent" in html_text
+
+
+def test_phase8_forms_queue_check_form_id_wall_and_csv_import(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Phase 8: Interactive forms queue, form field check, ID wall escalation, and CSV registry import."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    engine.save_profile(
+        name="Devon Example",
+        email="devon@example.org",
+        place="california",
+        emails=[
+            {"value": "devon@example.org", "role": "search", "include": True},
+            {"value": "devon.burner@example.org", "role": "reply_only", "include": False},
+        ],
+    )
+    forms_gen = engine.generate_letters(limit=2, forms=True)
+    assert forms_gen["created"] >= 1
+    q = engine.get_forms_queue()
+    assert q["total"] >= 1
+    first_form = q["forms"][0]
+    field_values = [f["value"] for f in q["profile_fields"]]
+    assert "devon@example.org" in field_values
+    assert "devon.burner@example.org" not in field_values
+
+    sample_html = (
+        '<form action="/submit">'
+        '<label for="e">Email Address *</label><input id="e" name="email" type="email" required>'
+        '<label for="idfile">Upload Photo ID *</label><input id="idfile" name="photo_id" type="file" required>'
+        '</form>'
+    )
+    with patch.object(fdb_formcheck, "read_page", return_value=sample_html):
+        checked = engine.check_form_fields(first_form["ref"], url="https://example.com/privacy-form")
+    assert "identity document" in checked["needs"]
+    assert "Form demands ID" in checked["meaning"]
+
+    escalated = engine.handle_form_demands_id(first_form["ref"])
+    assert escalated["kind"] == "wants_id"
+    assert escalated["meaning"]
+
+    # Import custom Oregon CSV file and verify per-source count & date
+    or_csv = tmp_path / "oregon_brokers.csv"
+    rows = ["License No.,Facility Name,Opt Out Email,Opt Out Website,Opt Out Other Methods"]
+    rows.append("DB-90001,Custom Oregon Test Broker LLC,privacy@custom-or-broker.example,https://custom-or-broker.example,https://custom-or-broker.example/optout")
+    for idx in range(55):
+        rows.append(f"DB-{91000 + idx},Oregon Sample Broker {idx} LLC,,https://or-{idx}.example,https://or-{idx}.example/privacy")
+    or_csv.write_text("\n".join(rows), encoding="utf-8")
+
+    imp = engine.import_registry_file("or", file_path=str(or_csv))
+    assert imp["source_key"] == "or"
+    assert imp["sources"]["or"]["brokers"] >= 55
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", imp["sources"]["or"]["captured"])
+    found_custom = engine.list_brokers(query="Custom Oregon Test Broker", only_applicable=False)["brokers"]
+    assert any("Custom Oregon Test Broker" in b["name"] for b in found_custom)
+
 
 
 

@@ -607,7 +607,7 @@ window.FOSS = window.FOSS || {};
       className: "btn btn-secondary btn-sm",
       type: "button",
       "data-testid": "data_brokers-refresh-registry-btn",
-      text: "Refresh Registries",
+      text: "Refresh Registries (uses network)",
       onClick: function () {
         window.FOSS.dialogs.confirm("Fetch latest public data broker list from California CPPA registry?").then(function (okGo) {
           if (!okGo) return;
@@ -617,11 +617,67 @@ window.FOSS = window.FOSS || {};
               window.FOSS.toast.show(res.error || "Refresh failed", "error");
               return;
             }
+            updateSourcesLine(res.sources || {});
             window.FOSS.toast.show("Broker directory updated", "success");
             loadBrokers();
           });
         });
       }
+    });
+
+    var importSrcSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm metadata-select-compact",
+      "data-testid": "data_brokers-import-source",
+      "aria-label": "Registry CSV source"
+    }, [
+      window.FOSS.dom.el("option", { value: "or", text: "Oregon DFR CSV" }),
+      window.FOSS.dom.el("option", { value: "tx", text: "Texas SOS CSV" }),
+      window.FOSS.dom.el("option", { value: "ca", text: "California CPPA CSV" })
+    ]);
+
+    var importRegBtn = window.FOSS.dom.el("button", {
+      title: "Import a downloaded California, Oregon, or Texas registry CSV file locally",
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-import-registry-btn",
+      text: "Import Registry File...",
+      onClick: function () {
+        window.FOSS.api("select_file", {
+          title: "Select Registry CSV File",
+          file_types: [{ name: "CSV Registry (*.csv)", extensions: ["csv"] }]
+        }).then(function (fRes) {
+          if (!fRes || fRes.cancelled || !fRes.path) return;
+          window.FOSS.api("data_brokers_import_registry", {
+            source_key: importSrcSelect.value,
+            file_path: fRes.path
+          }).then(function (iRes) {
+            if (iRes.ok === false) {
+              window.FOSS.toast.show(iRes.error || "Import failed", "error");
+              return;
+            }
+            updateSourcesLine(iRes.sources || {});
+            window.FOSS.toast.show("Imported " + (iRes.in_registry || 0) + " rows (" + (iRes.new || 0) + " new)", "success");
+            loadBrokers();
+          });
+        });
+      }
+    });
+
+    var sourcesBar = window.FOSS.dom.el("div", {
+      className: "text-xs text-muted",
+      "data-testid": "data_brokers-sources-bar",
+      text: "Registry sources: loading counts and capture dates..."
+    });
+
+    function updateSourcesLine(sourcesMap) {
+      var parts = Object.keys(sourcesMap || {}).map(function (k) {
+        var s = sourcesMap[k] || {};
+        return k.toUpperCase() + ": " + (s.brokers || 0) + " (" + (s.captured || "bundled") + ")";
+      });
+      sourcesBar.textContent = parts.length ? ("Registry sources: " + parts.join(" | ")) : "Registry sources: bundled";
+    }
+    fetchSummary().then(function (s) {
+      if (s && s.registry_sources) updateSourcesLine(s.registry_sources);
     });
 
     var setupCard = window.FOSS.dom.el("div", {
@@ -639,8 +695,11 @@ window.FOSS = window.FOSS || {};
         bulkDraftBtn,
         bulkSkipBtn,
         bulkUnskipBtn,
-        refreshRegBtn
-      ])
+        refreshRegBtn,
+        importSrcSelect,
+        importRegBtn
+      ]),
+      sourcesBar
     ]);
 
     var tableHost = window.FOSS.dom.el("div", {
@@ -1705,6 +1764,162 @@ window.FOSS = window.FOSS || {};
     loadRequests();
   }
 
+  function renderFormsTab(panel) {
+    panel.replaceChildren();
+    panel.setAttribute("data-testid", "data_brokers-forms-page");
+
+    var selectedRefs = {};
+    var statusBar = window.FOSS.dom.el("div", {
+      className: "text-xs text-muted",
+      "data-testid": "data_brokers-forms-status",
+      text: "Loading queued web-form requests..."
+    });
+
+    var copyStrip = window.FOSS.dom.el("div", {
+      className: "card card-compact row gap-2 flex-wrap",
+      "data-testid": "data_brokers-forms-copy-strip"
+    });
+
+    var bulkSubmitBtn = window.FOSS.dom.el("button", {
+      title: "Mark checked web-form requests as submitted",
+      className: "btn btn-primary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-forms-bulk-submit-btn",
+      text: "Mark Selected Submitted",
+      onClick: function () {
+        var refs = Object.keys(selectedRefs).filter(function (k) { return selectedRefs[k]; });
+        if (!refs.length) {
+          window.FOSS.toast.show("Check one or more forms first.", "info");
+          return;
+        }
+        window.FOSS.api("data_brokers_bulk_mark_sent", { refs: refs }).then(function (r) {
+          selectedRefs = {};
+          window.FOSS.toast.show("Marked " + (r.marked || 0) + " form(s) submitted", "success");
+          loadForms();
+        });
+      }
+    });
+
+    var listHost = window.FOSS.dom.el("div", {
+      className: "flex-col gap-2",
+      "data-testid": "data_brokers-forms-list"
+    });
+
+    panel.appendChild(window.FOSS.dom.el("div", { className: "tool-stack-workbench" }, [
+      statusBar,
+      window.FOSS.dom.el("div", { className: "row-between flex-wrap" }, [
+        window.FOSS.dom.el("strong", { className: "text-sm", text: "One-Click Copy Profile Fields" }),
+        bulkSubmitBtn
+      ]),
+      copyStrip,
+      listHost
+    ]));
+
+    function loadForms() {
+      window.FOSS.api("data_brokers_forms_queue", {}, { silent: true }).then(function (res) {
+        var forms = (res && res.forms) || [];
+        var fields = (res && res.profile_fields) || [];
+        statusBar.textContent = forms.length + " web-form request(s) ready to complete manually.";
+        copyStrip.replaceChildren();
+        fields.forEach(function (fld) {
+          copyStrip.appendChild(window.FOSS.dom.el("button", {
+            title: "Copy " + fld.label + ": " + fld.value,
+            className: "btn btn-secondary btn-sm",
+            type: "button",
+            text: "Copy " + fld.label,
+            onClick: function () {
+              window.FOSS.api("copy_to_clipboard", { text: fld.value }).then(function () {
+                window.FOSS.toast.show("Copied " + fld.label, "success");
+              });
+            }
+          }));
+        });
+
+        listHost.replaceChildren();
+        if (!forms.length) {
+          listHost.appendChild(window.FOSS.dom.el("div", {
+            className: "card card-compact text-xs text-muted",
+            text: "No web-form brokers queued yet. Use Generate Drafts (Web Form Sheets) or Send Everything Eligible."
+          }));
+          return;
+        }
+        forms.forEach(function (item) {
+          var chk = window.FOSS.dom.el("input", {
+            type: "checkbox",
+            checked: Boolean(selectedRefs[item.ref]),
+            "aria-label": "Select form " + item.broker_name
+          });
+          chk.addEventListener("change", function () { selectedRefs[item.ref] = chk.checked; });
+
+          var openBtn = window.FOSS.dom.el("button", {
+            title: "Open web form in browser",
+            className: "btn btn-primary btn-sm",
+            type: "button",
+            text: "Open Form",
+            onClick: function () { window.FOSS.api("open_url", { url: item.form_url }); }
+          });
+          var copyTextBtn = window.FOSS.dom.el("button", {
+            title: "Copy request text to paste into form",
+            className: "btn btn-secondary btn-sm",
+            type: "button",
+            text: "Copy Request Text",
+            onClick: function () {
+              window.FOSS.api("copy_to_clipboard", { text: item.request_text || "" }).then(function () {
+                window.FOSS.toast.show("Request text copied", "success");
+              });
+            }
+          });
+          var checkFormBtn = window.FOSS.dom.el("button", {
+            title: "Fetch and inspect what fields this form requests (uses network)",
+            className: "btn btn-secondary btn-sm",
+            type: "button",
+            text: "See what this form asks for (uses network)",
+            onClick: function () {
+              window.FOSS.api("data_brokers_check_form", { ref: item.ref }).then(function (cRes) {
+                if (cRes.ok === false) {
+                  window.FOSS.toast.show(cRes.error || "Could not check form", "error");
+                  return;
+                }
+                window.FOSS.toast.show(cRes.meaning || "Form checked", "info");
+                loadForms();
+              });
+            }
+          });
+          var idWallBtn = window.FOSS.dom.el("button", {
+            title: "Escalate if this form demands a photo ID or government ID",
+            className: "btn btn-ghost btn-sm",
+            type: "button",
+            text: "Form Demands ID",
+            onClick: function () {
+              window.FOSS.api("data_brokers_form_demands_id", { ref: item.ref }).then(function (idRes) {
+                if (idRes.ok === false) {
+                  window.FOSS.toast.show(idRes.error || "Failed", "error");
+                  return;
+                }
+                window.FOSS.toast.show(idRes.meaning || "Recorded ID wall", "info");
+                loadForms();
+              });
+            }
+          });
+          var card = window.FOSS.dom.el("div", { className: "card card-compact flex-col gap-1" }, [
+            window.FOSS.dom.el("div", { className: "row-between flex-wrap" }, [
+              window.FOSS.dom.el("div", { className: "row gap-2 items-center" }, [
+                chk,
+                window.FOSS.dom.el("strong", { className: "text-xs", text: item.broker_name + " (" + item.ref + ")" })
+              ]),
+              window.FOSS.dom.el("div", { className: "row gap-1 flex-wrap" }, [openBtn, copyTextBtn, checkFormBtn, idWallBtn])
+            ]),
+            window.FOSS.dom.el("div", { className: "text-xs font-mono text-muted", text: item.form_url }),
+            item.form_check ? window.FOSS.dom.el("div", { className: "text-xs", text: "Form inspection: " + (item.form_check.meaning || "") }) : null
+          ].filter(Boolean));
+          listHost.appendChild(card);
+        });
+      });
+    }
+
+    loadForms();
+  }
+
   function renderHelpTab(panel) {
     panel.replaceChildren();
     panel.setAttribute("data-testid", "data_brokers-help-page");
@@ -1744,6 +1959,7 @@ window.FOSS = window.FOSS || {};
       { id: "profile", label: "Profile & Law", aliases: ["main"], render: renderProfileTab },
       { id: "brokers", label: "Brokers Directory", render: renderBrokersTab },
       { id: "letters", label: "Letters & Send", render: renderLettersTab },
+      { id: "forms", label: "Forms Queue", render: renderFormsTab },
       { id: "tracker", label: "Tracker & Replies", render: renderTrackerTab },
       { id: "help", label: "Help & Glossary", render: renderHelpTab }
     ]

@@ -746,6 +746,9 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     page.wait_for_selector('[data-testid="data_brokers.skip_delete_drafts_btn"]')
     _act_click(page, interactions, "data_brokers.skip_delete_drafts_btn", manifest_ids)
     _act_fill(page, interactions, "data_brokers.search_input", "acxiom", manifest_ids)
+    _act_click(page, interactions, "data_brokers.refresh_registry_btn", manifest_ids)
+    _act_select(page, interactions, "data_brokers.import_source_select", "tx", manifest_ids)
+    _act_click(page, interactions, "data_brokers.import_registry_btn", manifest_ids)
     first_skip = page.locator('[data-testid^="data_brokers.skip_"]').first
     skip_id = first_skip.get_attribute("data-testid") or "data_brokers.skip_0"
     _act_click(page, interactions, skip_id, manifest_ids)
@@ -774,6 +777,21 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     _act_click(page, interactions, "data_brokers.mark_sent_btn", manifest_ids)
     _act_click(page, interactions, "data_brokers.summary_btn", manifest_ids)
     _record_interaction(interactions, "data_brokers.output", "mouse", "enabled", manifest_ids)
+    _act_click(page, interactions, "workspace.tab.forms", manifest_ids)
+    first_cf = page.locator('[data-testid^="data_brokers.copy_field_"]').first
+    if first_cf.count() > 0:
+        _act_click(page, interactions, first_cf.get_attribute("data-testid") or "data_brokers.copy_field_0", manifest_ids)
+    first_open_form = page.locator('[data-testid^="data_brokers.open_form_"]').first
+    _record_interaction(interactions, first_open_form.get_attribute("data-testid") or "data_brokers.open_form_0", "mouse", "enabled", manifest_ids)
+    first_cft = page.locator('[data-testid^="data_brokers.copy_form_text_"]').first
+    _act_click(page, interactions, first_cft.get_attribute("data-testid") or "data_brokers.copy_form_text_0", manifest_ids)
+    first_chkf = page.locator('[data-testid^="data_brokers.check_form_"]').first
+    _act_click(page, interactions, first_chkf.get_attribute("data-testid") or "data_brokers.check_form_0", manifest_ids)
+    first_idw = page.locator('[data-testid^="data_brokers.form_id_wall_"]').first
+    _act_click(page, interactions, first_idw.get_attribute("data-testid") or "data_brokers.form_id_wall_0", manifest_ids)
+    first_fsel = page.locator('[data-testid^="data_brokers.form_sel_"]').first
+    _act_click(page, interactions, first_fsel.get_attribute("data-testid") or "data_brokers.form_sel_0", manifest_ids)
+    _act_click(page, interactions, "data_brokers.forms_bulk_submit_btn", manifest_ids)
     _act_click(page, interactions, "workspace.tab.tracker", manifest_ids)
     for chip_key in ("draft", "form", "sent", "overdue", "done", "no_record", "refused", "all"):
         _act_click(page, interactions, f"data_brokers.chip_{chip_key}", manifest_ids)

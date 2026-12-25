@@ -33,6 +33,8 @@ interface BrokerEntry {
   name: string;
   email?: string;
   form?: string;
+  rights_url?: string;
+  website?: string;
   url?: string;
   only?: string[];
   regions?: string[];
@@ -87,6 +89,7 @@ interface CatalogData {
   provider_guides?: MailProviderGuide[];
   keyring_warning?: string;
   tooltips?: Record<string, string>;
+  registry_sources?: Record<string, { name?: string; page?: string; brokers?: number; captured?: string }>;
   brokers: BrokerEntry[];
 }
 
@@ -174,6 +177,7 @@ const TABS: readonly WorkspaceTab[] = [
   { id: 'profile', label: 'Profile & Law' },
   { id: 'directory', label: 'Brokers Directory' },
   { id: 'letters', label: 'Letters & Export' },
+  { id: 'forms', label: 'Forms Queue' },
   { id: 'tracker', label: 'Tracker' },
   { id: 'help', label: 'Help & Glossary' },
 ];
@@ -242,6 +246,13 @@ const ACTION_TIPS: Record<string, string> = {
   teachReply: 'Teach a short 2-12 word phrase rule so future mailbox scans classify similar replies automatically.',
   trackerSort: 'Click to sort tracker rows by this column.',
   confirmDeletedRow: 'Confirm the broker reported deletion completed.',
+  refreshRegistry: 'Download latest official California CPPA registry CSV over the network.',
+  importRegistry: 'Import a downloaded California, Oregon, or Texas registry CSV file locally.',
+  openForm: 'Open this broker privacy web form in a new tab so you can submit manually.',
+  checkForm: 'Fetch the web form page over the network and inspect what personal fields it requires.',
+  formDemandsId: 'Record that this form demanded a photo ID or government ID so you can escalate.',
+  copyProfileField: 'Copy this single profile field locally to paste into a web form.',
+  markFormsSubmitted: 'Record selected web forms as submitted and start their statutory deadlines.',
 };
 
 function HelpBadge({ tip }: { tip: string }): React.ReactElement {
@@ -465,6 +476,7 @@ export default function DataBrokersStudio(): React.ReactElement {
         ? raw.brokers
         : Object.entries(raw.brokers as Record<string, BrokerEntry>).map(([id, val]) => ({ ...val, id }));
       setCatalog({ ...raw, brokers: list });
+      if (raw.registry_sources) setRegistrySources(raw.registry_sources);
       if (list[0]) setSelectedBrokerId(list[0].id);
     });
   }, []);
@@ -506,6 +518,12 @@ export default function DataBrokersStudio(): React.ReactElement {
   const [overrideSelections, setOverrideSelections] = useState<Record<string, string>>({});
   const [teachKind, setTeachKind] = useState<string>('done');
   const [teachPhrase, setTeachPhrase] = useState<string>('');
+  const [importSource, setImportSource] = useState<'ca' | 'or' | 'tx'>('or');
+  const [registryStatusMsg, setRegistryStatusMsg] = useState<string>('');
+  const [registrySources, setRegistrySources] = useState<Record<string, { name?: string; page?: string; brokers?: number; captured?: string }>>({});
+  const [selectedFormIds, setSelectedFormIds] = useState<Record<string, boolean>>({});
+  const [formCheckResults, setFormCheckResults] = useState<Record<string, string>>({});
+  const [formActionNotice, setFormActionNotice] = useState<string>('');
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const sentSet = useMemo(() => new Set(state.sentIds), [state.sentIds]);
@@ -513,7 +531,8 @@ export default function DataBrokersStudio(): React.ReactElement {
   const draftedSet = useMemo(() => new Set(draftedIds), [draftedIds]);
   const queuedFormsSet = useMemo(() => new Set(state.queuedFormsIds), [state.queuedFormsIds]);
 
-  const brokerChannel = (b: BrokerEntry): 'email' | 'form' | 'site' => (b.email ? 'email' : (b.form ? 'form' : 'site'));
+  const formUrlOf = (b: BrokerEntry): string => b.form || b.rights_url || (b.email ? '' : (b.website || ''));
+  const brokerChannel = (b: BrokerEntry): 'email' | 'form' | 'site' => (b.email ? 'email' : (formUrlOf(b) ? 'form' : 'site'));
   const brokerStatus = (b: BrokerEntry): 'skipped' | 'sent' | 'form' | 'draft' | 'uncontacted' => {
     if (skippedSet.has(b.id)) return 'skipped';
     if (sentSet.has(b.id)) return 'sent';
@@ -522,19 +541,24 @@ export default function DataBrokersStudio(): React.ReactElement {
     return 'uncontacted';
   };
 
-  const filteredBrokers = useMemo(() => {
+  const applicableBrokers = useMemo(() => {
     if (!catalog) return [];
-    const q = search.trim().toLowerCase();
     const usSet = new Set(catalog.us_places || ['california', 'us_other']);
-    const list = catalog.brokers.filter((b) => {
-      if (q && !b.name.toLowerCase().includes(q) && !(b.email || '').toLowerCase().includes(q)) return false;
+    return catalog.brokers.filter((b) => {
       if (applicableOnly && b.only && b.only.length > 0) {
-        const matchesPlace = b.only.includes(state.place) || (usSet.has(state.place) && b.only.includes('us_other'));
-        if (!matchesPlace) return false;
+        return b.only.includes(state.place) || (usSet.has(state.place) && b.only.includes('us_other'));
       }
+      return true;
+    });
+  }, [catalog, applicableOnly, state.place]);
+
+  const filteredBrokers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = applicableBrokers.filter((b) => {
+      if (q && !b.name.toLowerCase().includes(q) && !(b.email || '').toLowerCase().includes(q)) return false;
       if (tierFilter !== 'all' && (b.priority || 'Standard') !== tierFilter) return false;
       if (channelFilter === 'email' && !b.email) return false;
-      if (channelFilter === 'form' && (Boolean(b.email) || !b.form)) return false;
+      if (channelFilter === 'form' && (Boolean(b.email) || !formUrlOf(b))) return false;
       if (channelFilter === 'platform' && !b.id.startsWith('app-')) return false;
       const st = brokerStatus(b);
       if (statusFilter !== 'all' && st !== statusFilter) return false;
@@ -553,7 +577,7 @@ export default function DataBrokersStudio(): React.ReactElement {
       return (a.priority_rank || 3) - (b.priority_rank || 3) || a.name.localeCompare(b.name);
     });
     return topNActive ? list.slice(0, Math.max(1, topNValue)) : list;
-  }, [catalog, search, applicableOnly, state.place, tierFilter, channelFilter, statusFilter, sortBy, topNActive, topNValue, sentSet, skippedSet, draftedSet, queuedFormsSet]);
+  }, [applicableBrokers, search, tierFilter, channelFilter, statusFilter, sortBy, topNActive, topNValue, sentSet, skippedSet, draftedSet, queuedFormsSet]);
 
   const activeBroker = useMemo(
     () => catalog?.brokers.find((b) => b.id === selectedBrokerId) ?? filteredBrokers[0] ?? null,
@@ -680,12 +704,12 @@ export default function DataBrokersStudio(): React.ReactElement {
   };
 
   const eligibleEmailBrokers = useMemo(
-    () => filteredBrokers.filter((b) => Boolean(b.email) && !sentSet.has(b.id) && !skippedSet.has(b.id)),
-    [filteredBrokers, sentSet, skippedSet],
+    () => applicableBrokers.filter((b) => Boolean(b.email) && !sentSet.has(b.id) && !skippedSet.has(b.id)),
+    [applicableBrokers, sentSet, skippedSet],
   );
   const eligibleFormBrokers = useMemo(
-    () => filteredBrokers.filter((b) => !b.email && Boolean(b.form) && !sentSet.has(b.id) && !skippedSet.has(b.id)),
-    [filteredBrokers, sentSet, skippedSet],
+    () => applicableBrokers.filter((b) => !b.email && Boolean(formUrlOf(b)) && !sentSet.has(b.id) && !skippedSet.has(b.id)),
+    [applicableBrokers, sentSet, skippedSet],
   );
   const downloadEmlBatch = async (): Promise<void> => {
     if (!catalog) return;
@@ -843,7 +867,7 @@ export default function DataBrokersStudio(): React.ReactElement {
       setDraftedIds((prev) => Array.from(new Set([...prev, ...chosen])));
       const formAdds = chosen.filter((id) => {
         const b = catalog?.brokers.find((item) => item.id === id);
-        return Boolean(b && !b.email && b.form);
+        return Boolean(b && !b.email && formUrlOf(b));
       });
       if (formAdds.length > 0) {
         setState((s) => ({ ...s, queuedFormsIds: Array.from(new Set([...s.queuedFormsIds, ...formAdds])) }));
@@ -893,7 +917,7 @@ export default function DataBrokersStudio(): React.ReactElement {
         id,
         name: b?.name || id,
         email: b?.email || '',
-        form: b?.form || '',
+        form: b ? formUrlOf(b) : '',
         status: st,
         dueDays: deadlineDays,
       };
@@ -1017,6 +1041,133 @@ export default function DataBrokersStudio(): React.ReactElement {
     setTeachPhrase('');
     setReplyNotice(`Learned local reply rule: ${rule}`);
     await callApi('data_brokers_teach_reply', { kind: teachKind, phrase: words.join(' ') }, { silent: true });
+  };
+
+  const handleRefreshRegistry = async (): Promise<void> => {
+    setRegistryStatusMsg('Fetching public registry updates...');
+    const res = await callApi('data_brokers_refresh_registry', { confirm: true }, { silent: true });
+    if (res.desktop_only) {
+      setRegistryStatusMsg('Live registry download uses the Desktop API or Import Registry File... below for local OR/TX/CA CSV uploads.');
+      return;
+    }
+    if (res.ok === false) {
+      setRegistryStatusMsg(res.error || 'Could not refresh registry.');
+      return;
+    }
+    if (res.sources && typeof res.sources === 'object') {
+      setRegistrySources(res.sources as Record<string, { name?: string; page?: string; brokers?: number; captured?: string }>);
+    }
+    setRegistryStatusMsg(`Registry refreshed: ${String(res.in_registry || 0)} entries (${String(res.new || 0)} new).`);
+  };
+
+  const handleImportRegistryFile = async (): Promise<void> => {
+    const pickRes = await callApi('select_file', {
+      title: 'Import Registry CSV File',
+      file_types: [{ name: 'CSV Registry (*.csv)', extensions: ['csv'] }],
+    }, { silent: true });
+    if (!pickRes.desktop_only) {
+      if (pickRes.cancelled || !pickRes.path) return;
+      const impRes = await callApi('data_brokers_import_registry', {
+        source_key: importSource,
+        file_path: String(pickRes.path),
+      }, { silent: true });
+      if (impRes.ok === false) {
+        setRegistryStatusMsg(impRes.error || 'Import failed.');
+        return;
+      }
+      if (impRes.sources && typeof impRes.sources === 'object') {
+        setRegistrySources(impRes.sources as Record<string, { name?: string; page?: string; brokers?: number; captured?: string }>);
+      }
+      setRegistryStatusMsg(`Imported ${String(impRes.in_registry || 0)} row(s) into ${importSource.toUpperCase()}.`);
+      return;
+    }
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.csv,text/csv';
+    picker.onchange = () => {
+      const f = picker.files?.[0];
+      if (!f) return;
+      void f.text().then((txt) => {
+        const lines = txt.split(/\r?\n/).filter((ln) => ln.trim().length > 0);
+        const count = Math.max(0, lines.length - 1);
+        const today = new Date().toISOString().slice(0, 10);
+        setRegistrySources((prev) => ({
+          ...prev,
+          [importSource]: { ...prev[importSource], brokers: count, captured: today },
+        }));
+        setRegistryStatusMsg(`Parsed ${count} row(s) from ${f.name} for ${importSource.toUpperCase()} (${today}).`);
+      });
+    };
+    picker.click();
+  };
+
+  const formsQueueBrokers = useMemo(() => {
+    const activeIds = new Set([...state.queuedFormsIds, ...eligibleFormBrokers.map((b) => b.id)]);
+    return applicableBrokers.filter((b) => activeIds.has(b.id) && !b.email && Boolean(formUrlOf(b)) && !sentSet.has(b.id) && !skippedSet.has(b.id));
+  }, [applicableBrokers, state.queuedFormsIds, eligibleFormBrokers, sentSet, skippedSet]);
+
+  const copyableProfileFields = useMemo(() => {
+    const out: { label: string; value: string }[] = [];
+    for (const n of state.names.filter((x) => x.include && x.value.trim())) {
+      out.push({ label: n.kind === 'legal' ? 'Name' : `Name (${n.kind})`, value: n.value.trim() });
+    }
+    const sEmails = state.emails.filter((e) => e.role !== 'reply_only' && e.include && e.value.trim());
+    sEmails.forEach((e, idx) => out.push({ label: idx === 0 ? 'Search Email' : `Email #${idx + 1}`, value: e.value.trim() }));
+    const locs = state.locations.filter((l) => l.include);
+    if (locs[0]?.city.trim()) out.push({ label: 'City', value: locs[0].city.trim() });
+    if (locs[0]?.region.trim()) out.push({ label: 'Region', value: locs[0].region.trim() });
+    if (locs[0]?.country.trim()) out.push({ label: 'Country', value: locs[0].country.trim() });
+    state.phones.filter((p) => p.include && p.value.trim()).forEach((p, idx) => out.push({ label: idx === 0 ? 'Phone' : `Phone #${idx + 1}`, value: p.value.trim() }));
+    if (state.includeStreetAddress && state.streetAddress.trim()) out.push({ label: 'Street Address', value: state.streetAddress.trim() });
+    if (state.includeDateOfBirth && state.dateOfBirth.trim()) out.push({ label: 'Date of Birth', value: state.dateOfBirth.trim() });
+    return out;
+  }, [state]);
+
+  const handleBulkSubmitForms = async (): Promise<void> => {
+    const chosen = Object.entries(selectedFormIds).filter(([, checked]) => checked).map(([id]) => id);
+    if (chosen.length === 0) return;
+    setState((s) => ({
+      ...s,
+      sentIds: Array.from(new Set([...s.sentIds, ...chosen])),
+      queuedFormsIds: s.queuedFormsIds.filter((id) => !chosen.includes(id)),
+    }));
+    setSelectedFormIds({});
+    setFormActionNotice(`Marked ${chosen.length} web form request(s) submitted.`);
+    await callApi('data_brokers_bulk_mark_sent', { refs: chosen }, { silent: true });
+  };
+
+  const handleCheckForm = async (b: BrokerEntry): Promise<void> => {
+    const targetUrl = formUrlOf(b);
+    const res = await callApi('data_brokers_check_form', { ref: b.id, url: targetUrl }, { silent: true });
+    if (res.desktop_only) {
+      setFormCheckResults((prev) => ({
+        ...prev,
+        [b.id]: 'Inspecting external forms over HTTPS requires Desktop runtime (never fetches from browser to avoid CORS leaks). Compare fields against your Copy Profile buttons above before submitting.',
+      }));
+      return;
+    }
+    if (res.ok === false) {
+      setFormCheckResults((prev) => ({ ...prev, [b.id]: res.error || 'Could not inspect form.' }));
+      return;
+    }
+    setFormCheckResults((prev) => ({ ...prev, [b.id]: String(res.meaning || 'Form inspected.') }));
+  };
+
+  const handleFormDemandsId = async (b: BrokerEntry): Promise<void> => {
+    const res = await callApi('data_brokers_form_demands_id', { ref: b.id }, { silent: true });
+    if (!res.desktop_only && res.ok !== false) {
+      setFormActionNotice(String(res.meaning || `Escalated ${b.name} ID wall.`));
+      return;
+    }
+    const regName = lawMeta?.regulator_name || 'your privacy regulator';
+    const nextMsg = b.email
+      ? `${b.name} form demanded ID. Refusing ID upload; switching back to written email removal notice.`
+      : `${b.name} form demanded ID and publishes no email. Recorded as ID Wall; escalate to ${regName}.`;
+    setState((s) => ({
+      ...s,
+      trackerStatuses: { ...s.trackerStatuses, [b.id]: 'refused' },
+    }));
+    setFormActionNotice(nextMsg);
   };
 
   const preview = activeBroker ? buildLetter(activeBroker) : null;
@@ -1701,6 +1852,30 @@ export default function DataBrokersStudio(): React.ReactElement {
               <button type="button" title={ACTION_TIPS.bulkUnskip} data-testid="data_brokers.bulk_unskip_btn" {...stylex.props(fossStyles.btn)} onClick={() => void handleBulkDirectoryAction('unskip')}>Bulk Unskip</button>
               <HelpBadge tip={ACTION_TIPS.searchBrokers} />
             </div>
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <button type="button" title={ACTION_TIPS.refreshRegistry} data-testid="data_brokers.refresh_registry_btn" {...stylex.props(fossStyles.btn)} onClick={() => void handleRefreshRegistry()}>
+                Refresh Registries (Uses Network)
+              </button>
+              <select
+                title={ACTION_TIPS.importRegistry}
+                data-testid="data_brokers.import_source_select"
+                aria-label="Registry CSV source"
+                value={importSource}
+                onChange={(e) => setImportSource((e.target.value as 'ca' | 'or' | 'tx') || 'or')}
+                {...stylex.props(fossStyles.input)}
+              >
+                <option value="or">Oregon DFR CSV</option>
+                <option value="tx">Texas SOS CSV</option>
+                <option value="ca">California CPPA CSV</option>
+              </select>
+              <button type="button" title={ACTION_TIPS.importRegistry} data-testid="data_brokers.import_registry_btn" {...stylex.props(fossStyles.btn)} onClick={() => void handleImportRegistryFile()}>
+                Import Registry File...
+              </button>
+            </div>
+            <span {...stylex.props(fossStyles.muted)} data-testid="data_brokers.registry_sources_summary">
+              {registryStatusMsg ? `${registryStatusMsg} | ` : ''}
+              {Object.entries(registrySources).map(([k, info]) => `${k.toUpperCase()}: ${info.brokers || 0} (${info.captured || 'bundled'})`).join(' | ') || 'Sources: bundled CA/OR/TX'}
+            </span>
             {skipDraftPrompt ? (
               <div {...stylex.props(fossStyles.rowBetween)}>
                 <span><strong>Skip confirmation:</strong> {skipDraftPrompt.length} broker(s) have already-written unsent drafts. Delete those unsent drafts too?</span>
@@ -1925,7 +2100,7 @@ export default function DataBrokersStudio(): React.ReactElement {
           {activeBroker && preview ? (
             <div {...stylex.props(fossStyles.surfaceCard)}>
               <div {...stylex.props(fossStyles.rowBetween)}>
-                <strong title={ACTION_TIPS.letterTarget}>To: {activeBroker.name} ({activeBroker.email || activeBroker.form || 'see URL'})</strong>
+                <strong title={ACTION_TIPS.letterTarget}>To: {activeBroker.name} ({activeBroker.email || formUrlOf(activeBroker) || 'see URL'})</strong>
                 <div {...stylex.props(fossStyles.rowWrap)}>
                   <button type="button" title={ACTION_TIPS.copyLetter} data-testid="data_brokers.copy_btn" {...stylex.props(fossStyles.btn)} onClick={() => void callApi('copy_to_clipboard', { text: `${preview.subject}\n\n${preview.body}` })}>Copy Letter</button>
                   {activeBroker.email ? (
@@ -1941,6 +2116,106 @@ export default function DataBrokersStudio(): React.ReactElement {
               <textarea readOnly title={ACTION_TIPS.letterBody} value={`Subject: ${preview.subject}\n\n${preview.body}`} {...stylex.props(fossStyles.codeArea)} aria-label="Letter preview" data-testid="data_brokers.output" />
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {tab === 'forms' ? (
+        <div {...stylex.props(fossStyles.sectionStack)}>
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <div {...stylex.props(fossStyles.rowBetween)}>
+              <strong>Interactive Web Forms Queue ({formsQueueBrokers.length} pending)</strong>
+              <button
+                type="button"
+                title={ACTION_TIPS.markFormsSubmitted}
+                data-testid="data_brokers.forms_bulk_submit_btn"
+                {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                onClick={() => void handleBulkSubmitForms()}
+              >
+                Mark Selected Submitted
+              </button>
+            </div>
+            <span {...stylex.props(fossStyles.muted)}>
+              This tool never auto-submits third-party web forms. Open each form manually, paste only the fields below, and solve any CAPTCHA yourself.
+            </span>
+            {formActionNotice ? <span {...stylex.props(fossStyles.muted)}>{formActionNotice}</span> : null}
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              {copyableProfileFields.map((fld, idx) => (
+                <button
+                  key={`${fld.label}-${idx}`}
+                  type="button"
+                  title={ACTION_TIPS.copyProfileField}
+                  data-testid={`data_brokers.copy_field_${idx}`}
+                  {...stylex.props(fossStyles.btn)}
+                  onClick={() => void callApi('copy_to_clipboard', { text: fld.value })}
+                >
+                  Copy {fld.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            {formsQueueBrokers.slice(0, 40).map((b) => {
+              const formBody = buildLetter(b).body;
+              return (
+                <div key={`fq-${b.id}`} {...stylex.props(fossStyles.surfaceCard)}>
+                  <div {...stylex.props(fossStyles.rowBetween)}>
+                    <div {...stylex.props(fossStyles.rowWrap)}>
+                      <input
+                        type="checkbox"
+                        title={ACTION_TIPS.bulkSelectRow}
+                        data-testid={`data_brokers.form_sel_${b.id}`}
+                        aria-label={`Select form for ${b.name}`}
+                        checked={Boolean(selectedFormIds[b.id])}
+                        onChange={(e) => setSelectedFormIds((prev) => ({ ...prev, [b.id]: e.target.checked }))}
+                      />
+                      <strong>{b.name}</strong>
+                    </div>
+                    <div {...stylex.props(fossStyles.rowWrap)}>
+                      <a
+                        title={ACTION_TIPS.openForm}
+                        data-testid={`data_brokers.open_form_${b.id}`}
+                        href={formUrlOf(b) || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                      >
+                        Open Form
+                      </a>
+                      <button
+                        type="button"
+                        title={ACTION_TIPS.copyLetter}
+                        data-testid={`data_brokers.copy_form_text_${b.id}`}
+                        {...stylex.props(fossStyles.btn)}
+                        onClick={() => void callApi('copy_to_clipboard', { text: formBody })}
+                      >
+                        Copy Request Text
+                      </button>
+                      <button
+                        type="button"
+                        title={ACTION_TIPS.checkForm}
+                        data-testid={`data_brokers.check_form_${b.id}`}
+                        {...stylex.props(fossStyles.btn)}
+                        onClick={() => void handleCheckForm(b)}
+                      >
+                        See what this form asks for (uses network)
+                      </button>
+                      <button
+                        type="button"
+                        title={ACTION_TIPS.formDemandsId}
+                        data-testid={`data_brokers.form_id_wall_${b.id}`}
+                        {...stylex.props(fossStyles.btn)}
+                        onClick={() => void handleFormDemandsId(b)}
+                      >
+                        Form Demands ID
+                      </button>
+                    </div>
+                  </div>
+                  <span {...stylex.props(fossStyles.muted)}>{formUrlOf(b)}</span>
+                  {formCheckResults[b.id] ? <span {...stylex.props(fossStyles.muted)}>{formCheckResults[b.id]}</span> : null}
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : null}
 

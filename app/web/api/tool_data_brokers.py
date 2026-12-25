@@ -290,3 +290,34 @@ class DataBrokersApiMixin:
                 code="ParamError",
             )
         return ok(**_load_data_brokers_engine().refresh_broker_registry(confirm=True))
+
+    @api_method
+    def data_brokers_forms_queue(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Return interactive web-form queue items with one-click copyable profile fields.
+        _ = params
+        return ok(**_load_data_brokers_engine().get_forms_queue())
+
+    @api_method
+    def data_brokers_check_form(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Inspect a broker's form page over the network to see what fields it requests.
+        require(params, "ref")
+        return ok(**_load_data_brokers_engine().check_form_fields(
+            ref=str(params["ref"]),
+            url=str(params.get("url", "")),
+        ))
+
+    @api_method
+    def data_brokers_form_demands_id(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Record that a broker's form demanded ID and escalate to email or regulator complaint.
+        require(params, "ref")
+        return ok(**_load_data_brokers_engine().handle_form_demands_id(ref=str(params["ref"])))
+
+    @api_method
+    def data_brokers_import_registry(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Import a downloaded California, Oregon, or Texas CSV registry file locally.
+        require(params, "source_key")
+        return ok(**_load_data_brokers_engine().import_registry_file(
+            source_key=str(params["source_key"]),
+            file_path=str(params.get("file_path", "")),
+            csv_text=str(params.get("csv_text", "")),
+        ))
