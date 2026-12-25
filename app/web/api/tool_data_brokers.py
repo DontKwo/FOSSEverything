@@ -87,12 +87,17 @@ class DataBrokersApiMixin:
     @api_method
     def data_brokers_generate_letters(self, params: dict[str, Any]) -> dict[str, Any]:
         # Generate deletion letters or form sheets for uncontacted brokers.
-        require(params, "limit")
+        send_all = bool(params.get("all", False))
+        automate_everything = bool(params.get("automate_everything", False))
+        if not send_all and not automate_everything:
+            require(params, "limit")
         res = _load_data_brokers_engine().generate_letters(
             limit=int(params.get("limit", 20) or 20),
             match=str(params.get("match", "")),
             forms=bool(params.get("forms", False)),
             everything=bool(params.get("everything", False)),
+            send_all=send_all,
+            include_forms_queue=automate_everything,
         )
         return ok(**res)
 
@@ -138,7 +143,25 @@ class DataBrokersApiMixin:
             wizard_completed=params.get("wizard_completed") if "wizard_completed" in params else None,
             remember_password=bool(params.get("remember_password", False)),
             password=str(params.get("password", "")),
+            delay_seconds=float(params["delay_seconds"]) if "delay_seconds" in params and params["delay_seconds"] is not None else None,
+            daily_batch_limit=int(params["daily_batch_limit"]) if "daily_batch_limit" in params and params["daily_batch_limit"] is not None else None,
         )
+        return ok(**res)
+
+    @api_method
+    def data_brokers_preview_batch(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Return recipient count, disclosed fields, From address, and provider quota warning before sending.
+        res = _load_data_brokers_engine().preview_smtp_batch(
+            limit=int(params.get("limit", 20) or 20),
+            send_all=bool(params.get("all", False)),
+            daily_limit=int(params["daily_limit"]) if "daily_limit" in params and params["daily_limit"] is not None else None,
+        )
+        return ok(**res)
+
+    @api_method
+    def data_brokers_send_control(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Pause, resume, cancel, or check progress of an active SMTP batch send.
+        res = _load_data_brokers_engine().control_smtp_batch(action=str(params.get("action", "status")))
         return ok(**res)
 
     @api_method
@@ -165,6 +188,10 @@ class DataBrokersApiMixin:
             smtp_host=str(params.get("smtp_host", "")),
             smtp_port=int(params["smtp_port"]) if params.get("smtp_port") else None,
             smtp_tls=str(params.get("smtp_tls", "")),
+            delay_seconds=float(params["delay_seconds"]) if "delay_seconds" in params and params["delay_seconds"] is not None else None,
+            daily_limit=int(params["daily_limit"]) if "daily_limit" in params and params["daily_limit"] is not None else None,
+            send_all=bool(params.get("all", False)),
+            automate_everything=bool(params.get("automate_everything", False)),
         )
         return ok(**res)
 

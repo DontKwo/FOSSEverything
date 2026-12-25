@@ -650,16 +650,39 @@ window.FOSS = window.FOSS || {};
       text: "Draft legal deletion requests and send via your browser Send Page or SMTP."
     });
 
-    var limitSelect = window.FOSS.dom.el("select", {
-      className: "select select-sm metadata-select-compact",
+    var limitInput = window.FOSS.dom.el("input", {
+      type: "number",
+      min: "1",
+      step: "1",
+      value: "25",
+      className: "input input-sm",
+      title: "Number of brokers to draft or send in this batch",
       "data-testid": "data_brokers-batch-limit",
       "aria-label": "Batch size"
-    }, [
-      window.FOSS.dom.el("option", { value: "10", text: "10 Brokers" }),
-      window.FOSS.dom.el("option", { value: "25", text: "25 Brokers", selected: true }),
-      window.FOSS.dom.el("option", { value: "50", text: "50 Brokers" }),
-      window.FOSS.dom.el("option", { value: "100", text: "100 Brokers" })
-    ]);
+    });
+    limitInput.addEventListener("wheel", function () {
+      limitInput.blur();
+    });
+
+    var allCheck = window.FOSS.dom.el("input", {
+      type: "checkbox",
+      title: "Select all remaining applicable brokers",
+      "data-testid": "data_brokers-batch-all",
+      "aria-label": "All applicable brokers"
+    });
+    allCheck.addEventListener("change", function () {
+      limitInput.disabled = allCheck.checked;
+    });
+    var allLabel = window.FOSS.dom.el("label", {
+      className: "row gap-1 text-xs",
+      title: "Draft or send to every applicable broker"
+    }, [allCheck, document.createTextNode(" All")]);
+
+    var formsLaterBadge = window.FOSS.dom.el("span", {
+      className: "badge text-xs",
+      "data-testid": "data_brokers-forms-later-badge",
+      text: "Forms to do later: 0"
+    });
 
     var modeSelect = window.FOSS.dom.el("select", {
       className: "select select-sm metadata-select-compact",
@@ -685,8 +708,10 @@ window.FOSS = window.FOSS || {};
       "data-testid": "data_brokers-generate-btn",
       text: "Generate Drafts",
       onClick: function () {
+        var useAll = Boolean(allCheck.checked);
         window.FOSS.api("data_brokers_generate_letters", {
-          limit: parseInt(limitSelect.value, 10) || 25,
+          limit: useAll ? 100000 : (parseInt(limitInput.value, 10) || 25),
+          all: useAll,
           match: matchInput.value,
           forms: modeSelect.value === "form"
         }).then(function (res) {
@@ -694,8 +719,37 @@ window.FOSS = window.FOSS || {};
             window.FOSS.toast.show(res.error || "Save your profile first", "error");
             return;
           }
+          if (typeof res.forms_pending_total === "number") {
+            formsLaterBadge.textContent = "Forms to do later: " + res.forms_pending_total;
+          }
           window.FOSS.toast.show("Generated " + (res.created || 0) + " draft(s)", "success");
           loadDrafts();
+        });
+      }
+    });
+
+    var automateAllBtn = window.FOSS.dom.el("button", {
+      title: "Draft all email-capable brokers and place web-form brokers in the Forms queue",
+      className: "btn btn-primary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-automate-all-btn",
+      text: "Send Everything Eligible",
+      onClick: function () {
+        window.FOSS.api("data_brokers_generate_letters", {
+          limit: 100000,
+          all: true,
+          automate_everything: true,
+          match: matchInput.value
+        }).then(function (res) {
+          if (res.ok === false) {
+            window.FOSS.toast.show(res.error || "Save your profile first", "error");
+            return;
+          }
+          var pendingForms = res.forms_pending_total || 0;
+          formsLaterBadge.textContent = "Forms to do later: " + pendingForms;
+          window.FOSS.toast.show("Drafted " + (res.email_created || 0) + " email(s); " + pendingForms + " web form(s) queued for later", "success");
+          loadDrafts();
+          openSmtpDialog(true);
         });
       }
     });
@@ -739,17 +793,61 @@ window.FOSS = window.FOSS || {};
       }
     });
 
+    var progressBar = window.FOSS.dom.el("progress", {
+      max: "100",
+      value: "0",
+      "data-testid": "data_brokers-send-progress",
+      style: "display: none;"
+    });
+    var progressLabel = window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "" });
+    var pauseBtn = window.FOSS.dom.el("button", {
+      title: "Pause or resume active SMTP sending",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-send-pause-btn",
+      text: "Pause",
+      style: "display: none;",
+      onClick: function () {
+        var nextAct = pauseBtn.textContent === "Pause" ? "pause" : "resume";
+        window.FOSS.api("data_brokers_send_control", { action: nextAct }).then(function (st) {
+          pauseBtn.textContent = st && st.paused ? "Resume" : "Pause";
+        });
+      }
+    });
+    var cancelSendBtn = window.FOSS.dom.el("button", {
+      title: "Cancel remaining batch after current email completes",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-send-cancel-btn",
+      text: "Cancel",
+      style: "display: none;",
+      onClick: function () {
+        window.FOSS.api("data_brokers_send_control", { action: "cancel" }).then(function () {
+          window.FOSS.toast.show("Stopping batch cleanly after current email...", "info");
+        });
+      }
+    });
+
     var setupCard = window.FOSS.dom.el("div", {
       className: "card card-compact tool-setup-panel"
     }, [
       window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
-        limitSelect,
+        limitInput,
+        allLabel,
         modeSelect,
         matchInput,
         generateBtn,
+        automateAllBtn,
         sendPageBtn,
         outboxBtn,
-        smtpBtn
+        smtpBtn,
+        formsLaterBadge
+      ]),
+      window.FOSS.dom.el("div", { className: "row gap-2 items-center mt-1" }, [
+        progressBar,
+        progressLabel,
+        pauseBtn,
+        cancelSendBtn
       ])
     ]);
 
@@ -814,58 +912,116 @@ window.FOSS = window.FOSS || {};
       }));
     }
 
-    function openSmtpDialog() {
+    function openSmtpDialog(forceAll) {
+      var useAll = Boolean(forceAll || allCheck.checked);
+      var reqLimit = useAll ? 100000 : (parseInt(limitInput.value, 10) || 25);
       var ms = (cachedSummary && cachedSummary.mail_settings) || {};
-      var passInput = window.FOSS.dom.el("input", {
-        type: "password",
-        className: "input input-sm",
-        placeholder: ms.remember_password ? "Using OS keyring unless entered here" : "Mailbox app password (never saved)"
-      });
-      var hostInput = window.FOSS.dom.el("input", {
-        type: "text",
-        className: "input input-sm",
-        value: ms.smtp_host || "",
-        placeholder: "Optional SMTP host (auto-detected for Gmail/Yahoo/iCloud)"
-      });
-      var portInput = window.FOSS.dom.el("input", {
-        type: "number",
-        className: "input input-sm",
-        value: String(ms.smtp_port || 587)
-      });
-      var tlsSelect = window.FOSS.dom.el("select", {
-        className: "select select-sm",
-        "aria-label": "SMTP TLS mode"
-      }, [
-        window.FOSS.dom.el("option", { value: "starttls", text: "STARTTLS (Port 587)" }),
-        window.FOSS.dom.el("option", { value: "ssl", text: "SSL/TLS (Port 465)" })
-      ]);
-      tlsSelect.value = ms.smtp_tls === "ssl" ? "ssl" : "starttls";
-      var box = window.FOSS.dom.el("div", { className: "stack-sm" }, [
-        window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Your app password is never saved to state.json. Outlook.com, Hotmail, and Live are not supported for SMTP or IMAP; use the browser Send Page or a dedicated Gmail/Yahoo/iCloud burner mailbox." }),
-        window.FOSS.components.field("App Password", passInput),
-        window.FOSS.components.field("Custom SMTP Host (Optional)", hostInput),
-        window.FOSS.components.field("SMTP Port", portInput),
-        window.FOSS.components.field("SMTP TLS Mode", tlsSelect)
-      ]);
-      window.FOSS.dialogs.custom({
-        title: "Send Drafts via SMTP",
-        body: box,
-        confirmText: "Send Batch"
-      }).then(function (confirmed) {
-        if (!confirmed) return;
-        window.FOSS.job("data_brokers_send_smtp", {
-          limit: parseInt(limitSelect.value, 10) || 25,
-          password: passInput.value,
-          smtp_host: hostInput.value,
-          smtp_port: parseInt(portInput.value, 10) || 587,
-          smtp_tls: tlsSelect.value
-        }).then(function (res) {
-          if (res.ok === false) {
-            window.FOSS.toast.show(res.error || "SMTP send failed", "error");
-            return;
-          }
-          window.FOSS.toast.show("Sent " + (res.count || 0) + " email(s)", "success");
-          loadDrafts();
+      window.FOSS.api("data_brokers_preview_batch", {
+        limit: reqLimit,
+        all: useAll
+      }, { silent: true }).then(function (prev) {
+        var previewInfo = prev && prev.ok !== false ? prev : {};
+        var passInput = window.FOSS.dom.el("input", {
+          type: "password",
+          className: "input input-sm",
+          placeholder: ms.remember_password ? "Using OS keyring unless entered here" : "Mailbox app password (never saved)"
+        });
+        var hostInput = window.FOSS.dom.el("input", {
+          type: "text",
+          className: "input input-sm",
+          value: ms.smtp_host || "",
+          placeholder: "Optional SMTP host (auto-detected for Gmail/Yahoo/iCloud)"
+        });
+        var portInput = window.FOSS.dom.el("input", {
+          type: "number",
+          className: "input input-sm",
+          value: String(ms.smtp_port || 587)
+        });
+        var delayInput = window.FOSS.dom.el("input", {
+          type: "number",
+          step: "0.5",
+          min: "0",
+          max: "60",
+          className: "input input-sm",
+          value: String(typeof ms.delay_seconds === "number" ? ms.delay_seconds : 2)
+        });
+        var dailyInput = window.FOSS.dom.el("input", {
+          type: "number",
+          min: "0",
+          max: "2000",
+          className: "input input-sm",
+          value: String(ms.daily_batch_limit || 0),
+          placeholder: "0 = send all now; >0 splits daily and resumes later"
+        });
+        var tlsSelect = window.FOSS.dom.el("select", {
+          className: "select select-sm",
+          "aria-label": "SMTP TLS mode"
+        }, [
+          window.FOSS.dom.el("option", { value: "starttls", text: "STARTTLS (Port 587)" }),
+          window.FOSS.dom.el("option", { value: "ssl", text: "SSL/TLS (Port 465)" })
+        ]);
+        tlsSelect.value = ms.smtp_tls === "ssl" ? "ssl" : "starttls";
+        var disclosedLines = ((previewInfo.disclosed_identifiers && previewInfo.disclosed_identifiers.text) || "Save your profile first.");
+        var box = window.FOSS.dom.el("div", { className: "stack-sm" }, [
+          window.FOSS.dom.el("div", { className: "text-xs font-semibold", text: "Recipients to send now: " + (previewInfo.recipient_count || 0) + " (Forms to do later: " + (previewInfo.forms_pending_total || 0) + ")" }),
+          window.FOSS.dom.el("div", { className: "text-xs", text: "From address: " + (previewInfo.from_address || "[not set]") }),
+          window.FOSS.dom.el("div", { className: "text-xs text-muted", text: previewInfo.provider_limit_warning || "Watch provider daily limits." }),
+          window.FOSS.dom.el("textarea", { className: "textarea text-xs font-mono", rows: 4, readOnly: true, "aria-label": "Disclosed identifiers preview", value: disclosedLines }),
+          window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Passwords stay off state.json. Outlook.com/Hotmail/Live are unsupported for SMTP/IMAP." }),
+          window.FOSS.components.field("App Password", passInput),
+          window.FOSS.components.field("Custom SMTP Host (Optional)", hostInput),
+          window.FOSS.components.field("SMTP Port", portInput),
+          window.FOSS.components.field("SMTP TLS Mode", tlsSelect),
+          window.FOSS.components.field("Delay Between Sends (sec)", delayInput),
+          window.FOSS.components.field("Daily Batch Cap (0 = no daily split)", dailyInput)
+        ]);
+        window.FOSS.dialogs.custom({
+          title: "Confirm Batch Send (" + (previewInfo.recipient_count || 0) + " recipient(s))",
+          body: box,
+          confirmText: "Send Batch"
+        }).then(function (confirmed) {
+          if (!confirmed) return;
+          progressBar.style.display = "inline-block";
+          progressBar.value = 5;
+          pauseBtn.style.display = "inline-block";
+          pauseBtn.textContent = "Pause";
+          cancelSendBtn.style.display = "inline-block";
+          progressLabel.textContent = "Sending...";
+          var pollTimer = setInterval(function () {
+            window.FOSS.api("data_brokers_send_control", { action: "status" }, { silent: true }).then(function (st) {
+              if (st && st.total > 0) {
+                progressBar.max = st.total;
+                progressBar.value = st.sent || 0;
+                progressLabel.textContent = (st.sent || 0) + " / " + st.total + (st.paused ? " (Paused)" : "");
+              }
+            });
+          }, 800);
+          window.FOSS.job("data_brokers_send_smtp", {
+            limit: reqLimit,
+            all: useAll,
+            password: passInput.value,
+            smtp_host: hostInput.value,
+            smtp_port: parseInt(portInput.value, 10) || 587,
+            smtp_tls: tlsSelect.value,
+            delay_seconds: parseFloat(delayInput.value) || 2.0,
+            daily_limit: parseInt(dailyInput.value, 10) || 0
+          }).then(function (res) {
+            clearInterval(pollTimer);
+            progressBar.style.display = "none";
+            pauseBtn.style.display = "none";
+            cancelSendBtn.style.display = "none";
+            progressLabel.textContent = "";
+            if (res.ok === false) {
+              window.FOSS.toast.show(res.error || "SMTP send failed", "error");
+              return;
+            }
+            if (typeof res.forms_pending_total === "number") {
+              formsLaterBadge.textContent = "Forms to do later: " + res.forms_pending_total;
+            }
+            var extra = res.daily_cap_reached ? " Daily cap reached; resume tomorrow." : "";
+            window.FOSS.toast.show("Sent " + (res.count || 0) + " email(s)." + extra, "success");
+            loadDrafts();
+          });
         });
       });
     }

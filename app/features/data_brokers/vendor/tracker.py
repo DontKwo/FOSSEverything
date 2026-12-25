@@ -14,8 +14,9 @@ def prepare(state, limit=20, match='', forms=False, everything=False):
     asked = {r['broker'] for r in state['requests'].values() if forms or r['state'] not in ('done', 'no_record') or r['sent_at'] > clock.now() - AGAIN_DAYS * clock.DAY}
     asked |= {state['brokers'][key].get('same_as') for key in asked if key in state['brokers']} - {None}  # a letter to one copy of a company asks the company
     skipped, want, made = set(state.get('skip', [])), str(match or '').strip().lower(), []
+    max_items = None if (limit is None or int(limit) <= 0) else int(limit)
     for key, broker in sorted(state['brokers'].items(), key=lambda item: item[1]['name'].lower()):
-        if len(made) >= limit:
+        if max_items is not None and len(made) >= max_items:
             break
         if key in asked or key in skipped or broker.get('same_as') or want not in broker['name'].lower() or key.startswith('app-') and not want or not laws.applies_to_place(broker.get('only'), profile['place']) or not business_ok(state, broker, want) or (broker.get('email') or not addresses.form_url(broker) if forms else not broker.get('email')):
             continue
@@ -100,16 +101,26 @@ def mark_sent(state, refs):
     return done
 
 
-def send_all(state, limit=20, password=None):
+def send_all(state, limit=20, password=None, delay_seconds=2.0, daily_limit=0, should_pause=None, should_cancel=None, on_progress=None):
     """Send what is waiting: follow-ups first, then first letters, up to the limit. Each one is recorded the moment
     the mail server accepts it and the record is saved, so stopping half way never sends anything twice.
     An address the server refuses is a bounce, as if they had written back, and never holds up the rest."""
     profile = person.need_profile(state)
     items, done = records.unsent(state), []
-    items = [i for i in items if i['label'] != 'request'] + [i for i in items if i['label'] == 'request'][:limit]
+    followups = [i for i in items if i['label'] != 'request']
+    firsts = [i for i in items if i['label'] == 'request']
+    if limit is not None and int(limit) > 0:
+        firsts = firsts[:int(limit)]
+    items = followups + firsts
+    today = clock.day(clock.now())
+    daily_log = state.setdefault('daily_send_log', {})
+    if daily_limit and int(daily_limit) > 0:
+        sent_today = int(daily_log.get(today, 0))
+        items = items[:max(0, int(daily_limit) - sent_today)]
 
     def accepted(item, bounced=False):
         request = state['requests'][item['ref']]
+        daily_log[today] = int(daily_log.get(today, 0)) + 1
         if bounced:  # as a bounce reply: their form if they have one, otherwise the address is dead
             records.clear_mail(state, lambda m: m['ref'] == item['ref'], sent=False)
             request.update(state='form', via='form', body=templates.form_text(profile, request['law'], item['ref'])) if addresses.form_url(state['brokers'][request['broker']]) else request.update(state='bounced')
@@ -127,7 +138,7 @@ def send_all(state, limit=20, password=None):
         storage.save(state)
 
     try:
-        outbound.smtp_send(profile, items, password, accepted)
+        outbound.smtp_send(profile, items, password, accepted, delay_seconds=delay_seconds, should_pause=should_pause, should_cancel=should_cancel, on_progress=on_progress)
     except (OSError, smtplib.SMTPException) as problem:
         if done:
             raise errors.Oops(str(len(done)) + ' sent and recorded, then it stopped: ' + outbound.explain(problem) + ' Run "send" again for the rest; nothing will be sent twice.')

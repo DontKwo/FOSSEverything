@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { ToolWorkspace, type WorkspaceTab } from '../../components/ToolWorkspace';
 import { createZipFromFiles } from '../../lib/browser/dataQrRenamerArchiveMeta';
@@ -64,6 +64,9 @@ interface MailTransportSettings {
   imapPort: number;
   imapTls: 'ssl' | 'starttls';
   rememberPassword: boolean;
+  delaySeconds: number;
+  dailyBatchEnabled: boolean;
+  dailyBatchLimit: number;
 }
 
 interface CatalogData {
@@ -126,6 +129,8 @@ interface SavedState {
   mailSettings: MailTransportSettings;
   sentIds: string[];
   skippedIds: string[];
+  queuedFormsIds: string[];
+  dailySendLog: Record<string, number>;
 }
 
 const STORAGE_KEY = 'foss_data_brokers_web_state';
@@ -166,9 +171,19 @@ const ACTION_TIPS: Record<string, string> = {
   letterTarget: 'Selected recipient address and request channel.',
   copyLetter: 'Copy subject and body locally to clipboard with no network request.',
   openMailto: 'Open this letter in your system email client as an unsent compose window.',
-  exportEmlZip: 'Download a local ZIP of up to 50 .eml draft files with no network request.',
+  exportEmlZip: 'Download a local ZIP of eligible .eml draft files with no network request.',
   letterBody: 'Exact email subject and body that will be sent.',
   exportBackup: 'Download a local JSON backup of your profile, settings, and sent or skipped lists.',
+  batchLimit: 'Number of eligible email brokers to draft or send in this batch.',
+  batchAll: 'Include every remaining eligible email broker in this batch.',
+  delaySeconds: 'Seconds to wait between outgoing emails to reduce spam-filter throttling.',
+  dailyBatch: 'Split large sends across days using a daily quota and resume remaining brokers tomorrow.',
+  dailyCap: 'Maximum emails sent per calendar day when daily batching is enabled.',
+  automateAll: 'Draft all eligible email requests, move web-form brokers to your Forms queue, and review before sending.',
+  reviewBatch: 'Inspect recipient count, disclosed search identifiers, From address, and provider limits before sending.',
+  startBatch: 'Begin sending or recording this batch one broker at a time (crash-safe; nothing is sent twice).',
+  pauseResumeBatch: 'Pause or resume the active batch without duplicating sent requests.',
+  cancelBatch: 'Stop the remaining batch after the active broker finishes.',
 };
 
 function HelpBadge({ tip }: { tip: string }): React.ReactElement {
@@ -228,9 +243,14 @@ export function migrateSavedBrowserState(raw: Partial<SavedState> | null): Saved
       imapPort: 993,
       imapTls: 'ssl',
       rememberPassword: false,
+      delaySeconds: 2,
+      dailyBatchEnabled: false,
+      dailyBatchLimit: 100,
     },
     sentIds: [],
     skippedIds: [],
+    queuedFormsIds: [],
+    dailySendLog: {},
   };
   if (!raw || typeof raw !== 'object') return base;
   const rawPlace = String(raw.place || 'us_other').trim().toLowerCase();
@@ -265,7 +285,7 @@ export function migrateSavedBrowserState(raw: Partial<SavedState> | null): Saved
   const smtpTls = rawMail.smtpTls === 'ssl' ? 'ssl' : 'starttls';
   const imapTls = rawMail.imapTls === 'starttls' ? 'starttls' : 'ssl';
   return {
-    stateVersion: Math.max(3, Number(raw.stateVersion || 0)),
+    stateVersion: Math.max(4, Number(raw.stateVersion || 0)),
     name: names[0]?.value || String(raw.name || ''),
     email: emails[0]?.value || String(raw.email || ''),
     city: locations[0]?.city || String(raw.city || ''),
@@ -289,9 +309,14 @@ export function migrateSavedBrowserState(raw: Partial<SavedState> | null): Saved
       imapPort: Number(rawMail.imapPort) || (imapTls === 'starttls' ? 143 : 993),
       imapTls,
       rememberPassword: Boolean(rawMail.rememberPassword),
+      delaySeconds: Number.isFinite(Number(rawMail.delaySeconds)) ? Math.max(0, Math.min(60, Number(rawMail.delaySeconds))) : 2,
+      dailyBatchEnabled: Boolean(rawMail.dailyBatchEnabled),
+      dailyBatchLimit: Math.max(1, Number(rawMail.dailyBatchLimit) || 100),
     },
     sentIds: Array.isArray(raw.sentIds) ? raw.sentIds : [],
     skippedIds: Array.isArray(raw.skippedIds) ? raw.skippedIds : [],
+    queuedFormsIds: Array.isArray(raw.queuedFormsIds) ? raw.queuedFormsIds : [],
+    dailySendLog: raw.dailySendLog && typeof raw.dailySendLog === 'object' ? raw.dailySendLog : {},
   };
 }
 
@@ -421,6 +446,13 @@ export default function DataBrokersStudio(): React.ReactElement {
   const [wizardStep, setWizardStep] = useState<number>(0);
   const [mailPassword, setMailPassword] = useState<string>('');
   const [connectionStatus, setConnectionStatus] = useState<string>('');
+  const [batchLimit, setBatchLimit] = useState<number>(25);
+  const [batchAll, setBatchAll] = useState<boolean>(false);
+  const [confirmBatchOpen, setConfirmBatchOpen] = useState<boolean>(false);
+  const [batchStatus, setBatchStatus] = useState<'idle' | 'running' | 'paused' | 'cancelled' | 'done'>('idle');
+  const [batchProgress, setBatchProgress] = useState<{ sent: number; total: number; note: string }>({ sent: 0, total: 0, note: '' });
+  const batchPausedRef = useRef<boolean>(false);
+  const batchCancelledRef = useRef<boolean>(false);
 
   const syncPrimaryFields = (next: SavedState): SavedState => ({
     ...next,
@@ -504,6 +536,8 @@ export default function DataBrokersStudio(): React.ReactElement {
       wizard_completed: true,
       remember_password: state.mailSettings.rememberPassword,
       password: state.mailSettings.rememberPassword ? mailPassword : '',
+      delay_seconds: state.mailSettings.delaySeconds,
+      daily_batch_limit: state.mailSettings.dailyBatchEnabled ? state.mailSettings.dailyBatchLimit : 0,
     }, { silent: true });
   };
 
@@ -525,11 +559,21 @@ export default function DataBrokersStudio(): React.ReactElement {
     return { subject, body: parts.join('\n\n') };
   };
 
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const sentSet = useMemo(() => new Set(state.sentIds), [state.sentIds]);
+  const skippedSet = useMemo(() => new Set(state.skippedIds), [state.skippedIds]);
+  const eligibleEmailBrokers = useMemo(
+    () => filteredBrokers.filter((b) => Boolean(b.email) && !sentSet.has(b.id) && !skippedSet.has(b.id)),
+    [filteredBrokers, sentSet, skippedSet],
+  );
+  const eligibleFormBrokers = useMemo(
+    () => filteredBrokers.filter((b) => !b.email && Boolean(b.form) && !sentSet.has(b.id) && !skippedSet.has(b.id)),
+    [filteredBrokers, sentSet, skippedSet],
+  );
   const downloadEmlBatch = async (): Promise<void> => {
     if (!catalog) return;
-    const files = filteredBrokers
-      .filter((b) => Boolean(b.email))
-      .slice(0, 50)
+    const files = eligibleEmailBrokers
+      .slice(0, batchAll ? eligibleEmailBrokers.length : Math.max(1, batchLimit))
       .map((b) => {
         const { subject, body } = buildLetter(b);
         const eml = `To: ${b.email}\r\nSubject: ${subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${body}`;
@@ -537,6 +581,132 @@ export default function DataBrokersStudio(): React.ReactElement {
       });
     const z = await createZipFromFiles(files, 6);
     downloadBytes(z.bytes, 'data_broker_letters_eml.zip', 'application/zip');
+  };
+  const sentTodayCount = state.dailySendLog[todayIso] || 0;
+  const remainingTodayAllowance = state.mailSettings.dailyBatchEnabled
+    ? Math.max(0, state.mailSettings.dailyBatchLimit - sentTodayCount)
+    : eligibleEmailBrokers.length;
+  const requestedEmailBatch = eligibleEmailBrokers.slice(
+    0,
+    Math.min(batchAll ? eligibleEmailBrokers.length : Math.max(1, batchLimit), remainingTodayAllowance),
+  );
+  const fromEmail = state.emails.find((e) => e.role === 'reply_only' && e.value.trim())?.value.trim() || state.email.trim() || '[not set]';
+  const fromDomain = fromEmail.includes('@') ? fromEmail.split('@')[1].toLowerCase() : '';
+  const providerLimitWarning = fromDomain.includes('gmail') || fromDomain.includes('googlemail')
+    ? 'Gmail limits personal accounts to 500 recipients per rolling 24 hours (support.google.com/mail/answer/22839). Use Daily Batches for larger runs.'
+    : fromDomain.includes('icloud') || fromDomain.includes('me.com') || fromDomain.includes('mac.com')
+      ? 'Apple limits iCloud Mail to 1,000 messages and recipients per day (support.apple.com/en-us/102568).'
+      : fromDomain.includes('yahoo')
+        ? 'Yahoo applies dynamic anti-spam rate throttling without a published fixed daily cap; keep a delay between sends.'
+        : 'Mail providers enforce daily sending caps; keep at least a 2-second delay and enable Daily Batches for large queues.';
+
+  const handleAutomateEverything = async (): Promise<void> => {
+    const formIds = eligibleFormBrokers.map((b) => b.id);
+    setBatchAll(true);
+    setState((s) => ({
+      ...s,
+      queuedFormsIds: Array.from(new Set([...s.queuedFormsIds, ...formIds])),
+    }));
+    await callApi('data_brokers_generate_letters', {
+      limit: 100000,
+      all: true,
+      automate_everything: true,
+    }, { silent: true });
+    setConfirmBatchOpen(true);
+  };
+
+  const handleStartBatch = async (): Promise<void> => {
+    if (disclosure.searchIdentifierCount === 0) {
+      setBatchProgress({ sent: 0, total: 0, note: 'Save a profile with at least one search identifier before sending.' });
+      return;
+    }
+    const batchTargets = [...requestedEmailBatch];
+    if (batchTargets.length === 0) {
+      setBatchProgress({
+        sent: 0,
+        total: 0,
+        note: state.mailSettings.dailyBatchEnabled && remainingTodayAllowance === 0
+          ? `Daily batch limit (${state.mailSettings.dailyBatchLimit}/day) already reached for ${todayIso}; resume tomorrow.`
+          : 'No unsent eligible email brokers remain in this selection.',
+      });
+      return;
+    }
+    batchPausedRef.current = false;
+    batchCancelledRef.current = false;
+    setBatchStatus('running');
+    setBatchProgress({ sent: 0, total: batchTargets.length, note: `Preparing batch of ${batchTargets.length} broker(s)...` });
+
+    const desktopRes = await callApi('data_brokers_send_smtp', {
+      limit: batchAll ? 100000 : Math.max(1, batchLimit),
+      all: batchAll,
+      password: mailPassword,
+      smtp_host: state.mailSettings.smtpHost,
+      smtp_port: state.mailSettings.smtpPort,
+      smtp_tls: state.mailSettings.smtpTls,
+      delay_seconds: state.mailSettings.delaySeconds,
+      daily_limit: state.mailSettings.dailyBatchEnabled ? state.mailSettings.dailyBatchLimit : 0,
+    }, { silent: true });
+
+    if (!desktopRes.desktop_only) {
+      if (desktopRes.ok === false) {
+        setBatchStatus('idle');
+        setBatchProgress({ sent: 0, total: batchTargets.length, note: desktopRes.error || 'SMTP batch send failed.' });
+        return;
+      }
+      const sentCount = Number(desktopRes.count || 0);
+      setBatchStatus('done');
+      setBatchProgress({ sent: sentCount, total: batchTargets.length, note: `Sent ${sentCount} email(s) via desktop SMTP.` });
+      return;
+    }
+
+    // Pure browser mode: export .eml ZIP once, then checkpoint each broker state atomically with Pause/Resume/Cancel.
+    await downloadEmlBatch();
+    const waitMs = Math.min(250, Math.round(state.mailSettings.delaySeconds * 40));
+    let completed = 0;
+    for (const broker of batchTargets) {
+      while (batchPausedRef.current && !batchCancelledRef.current) {
+        setBatchStatus('paused');
+        await new Promise((resolve) => setTimeout(resolve, 120));
+      }
+      if (batchCancelledRef.current) {
+        setBatchStatus('cancelled');
+        setBatchProgress({ sent: completed, total: batchTargets.length, note: `Cancelled after recording ${completed} of ${batchTargets.length}. Remaining brokers stay unsent.` });
+        return;
+      }
+      setBatchStatus('running');
+      setState((prev) => {
+        if (prev.sentIds.includes(broker.id)) return prev;
+        return {
+          ...prev,
+          sentIds: [...prev.sentIds, broker.id],
+          dailySendLog: {
+            ...prev.dailySendLog,
+            [todayIso]: (prev.dailySendLog[todayIso] || 0) + 1,
+          },
+        };
+      });
+      completed += 1;
+      setBatchProgress({ sent: completed, total: batchTargets.length, note: `Recorded ${completed}/${batchTargets.length}: ${broker.name}` });
+      if (waitMs > 0 && completed < batchTargets.length) {
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+      }
+    }
+    setBatchStatus('done');
+    setBatchProgress({ sent: completed, total: batchTargets.length, note: `Batch complete: exported .eml ZIP and recorded ${completed} request(s).` });
+  };
+
+  const handlePauseResumeBatch = async (): Promise<void> => {
+    const nextPaused = !batchPausedRef.current;
+    batchPausedRef.current = nextPaused;
+    setBatchStatus(nextPaused ? 'paused' : 'running');
+    await callApi('data_brokers_send_control', { action: nextPaused ? 'pause' : 'resume' }, { silent: true });
+  };
+
+  const handleCancelBatch = async (): Promise<void> => {
+    batchCancelledRef.current = true;
+    batchPausedRef.current = false;
+    setBatchStatus('cancelled');
+    await callApi('data_brokers_send_control', { action: 'cancel' }, { silent: true });
   };
 
   const preview = activeBroker ? buildLetter(activeBroker) : null;
@@ -1183,26 +1353,202 @@ export default function DataBrokersStudio(): React.ReactElement {
         </div>
       ) : null}
 
-      {tab === 'letters' && activeBroker && preview ? (
-        <div {...stylex.props(fossStyles.surfaceCard)}>
-          <div {...stylex.props(fossStyles.rowBetween)}>
-            <strong title={ACTION_TIPS.letterTarget}>To: {activeBroker.name} ({activeBroker.email || activeBroker.form || 'see URL'})</strong>
+      {tab === 'letters' ? (
+        <div {...stylex.props(fossStyles.sectionStack)}>
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <div {...stylex.props(fossStyles.rowBetween)}>
+              <strong>Batch Sending &amp; Automation Controls</strong>
+              <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)} data-testid="data_brokers.forms_queue_badge">
+                Forms to do later: {Math.max(state.queuedFormsIds.length, eligibleFormBrokers.length)}
+              </span>
+            </div>
             <div {...stylex.props(fossStyles.rowWrap)}>
-              <button type="button" title={ACTION_TIPS.copyLetter} data-testid="data_brokers.copy_btn" {...stylex.props(fossStyles.btn)} onClick={() => void callApi('copy_to_clipboard', { text: `${preview.subject}\n\n${preview.body}` })}>Copy Letter</button>
-              {activeBroker.email ? (
-                <a title={ACTION_TIPS.openMailto} data-testid="data_brokers.mailto_link" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} href={`mailto:${encodeURIComponent(activeBroker.email)}?subject=${encodeURIComponent(preview.subject)}&body=${encodeURIComponent(preview.body)}`}>
-                  Open in Email Client
-                </a>
-              ) : null}
-              <button type="button" title={getTip('Mark Sent')} data-testid="data_brokers.mark_sent_btn" {...stylex.props(fossStyles.btn)} onClick={() => setState((s) => ({ ...s, sentIds: Array.from(new Set([...s.sentIds, activeBroker.id])) }))}>
-                Mark Sent
+              <input
+                type="number"
+                min={1}
+                step={1}
+                disabled={batchAll}
+                title={ACTION_TIPS.batchLimit}
+                data-testid="data_brokers.batch_limit_input"
+                aria-label="Batch recipient limit"
+                value={batchLimit}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) => setBatchLimit(Math.max(1, Number(e.target.value) || 1))}
+                {...stylex.props(fossStyles.input)}
+              />
+              <label {...stylex.props(fossStyles.rowWrap)} title={ACTION_TIPS.batchAll}>
+                <input
+                  type="checkbox"
+                  data-testid="data_brokers.batch_all_chk"
+                  checked={batchAll}
+                  onChange={(e) => setBatchAll(e.target.checked)}
+                />
+                <span>All ({eligibleEmailBrokers.length} eligible email brokers)</span>
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={60}
+                step={0.5}
+                title={ACTION_TIPS.delaySeconds}
+                data-testid="data_brokers.delay_input"
+                aria-label="Delay between sends in seconds"
+                value={state.mailSettings.delaySeconds}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) => setState((s) => ({
+                  ...s,
+                  mailSettings: { ...s.mailSettings, delaySeconds: Math.max(0, Math.min(60, Number(e.target.value) || 0)) },
+                }))}
+                {...stylex.props(fossStyles.input)}
+              />
+              <span {...stylex.props(fossStyles.muted)}>sec delay</span>
+            </div>
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <label {...stylex.props(fossStyles.rowWrap)} title={ACTION_TIPS.dailyBatch}>
+                <input
+                  type="checkbox"
+                  data-testid="data_brokers.daily_batch_chk"
+                  checked={state.mailSettings.dailyBatchEnabled}
+                  onChange={(e) => setState((s) => ({
+                    ...s,
+                    mailSettings: { ...s.mailSettings, dailyBatchEnabled: e.target.checked },
+                  }))}
+                />
+                <span>Send in daily batches (resume tomorrow)</span>
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={2000}
+                disabled={!state.mailSettings.dailyBatchEnabled}
+                title={ACTION_TIPS.dailyCap}
+                data-testid="data_brokers.daily_cap_input"
+                aria-label="Daily batch limit"
+                value={state.mailSettings.dailyBatchLimit}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) => setState((s) => ({
+                  ...s,
+                  mailSettings: { ...s.mailSettings, dailyBatchLimit: Math.max(1, Number(e.target.value) || 1) },
+                }))}
+                {...stylex.props(fossStyles.input)}
+              />
+              <span {...stylex.props(fossStyles.muted)}>Sent today: {sentTodayCount}</span>
+            </div>
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <button
+                type="button"
+                title={ACTION_TIPS.reviewBatch}
+                data-testid="data_brokers.review_batch_btn"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => setConfirmBatchOpen((v) => !v)}
+              >
+                {confirmBatchOpen ? 'Hide Pre-Send Review' : `Review & Confirm Batch (${requestedEmailBatch.length})`}
               </button>
-              <button type="button" title={ACTION_TIPS.exportEmlZip} {...stylex.props(fossStyles.btn)} data-testid="data_brokers.summary_btn" onClick={() => void downloadEmlBatch()}>
-                Export First 50 .eml ZIP
+              <button
+                type="button"
+                title={ACTION_TIPS.automateAll}
+                data-testid="data_brokers.automate_all_btn"
+                {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                onClick={() => void handleAutomateEverything()}
+              >
+                Send Everything That Can Be Automated
+              </button>
+              <button
+                type="button"
+                title={ACTION_TIPS.exportEmlZip}
+                data-testid="data_brokers.summary_btn"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => void downloadEmlBatch()}
+              >
+                Export Batch .eml ZIP
               </button>
             </div>
           </div>
-          <textarea readOnly title={ACTION_TIPS.letterBody} value={`Subject: ${preview.subject}\n\n${preview.body}`} {...stylex.props(fossStyles.codeArea)} aria-label="Letter preview" data-testid="data_brokers.output" />
+
+          {confirmBatchOpen ? (
+            <div {...stylex.props(fossStyles.surfaceCard)}>
+              <div {...stylex.props(fossStyles.rowBetween)}>
+                <strong>Pre-Send Batch Confirmation</strong>
+                <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)}>
+                  {requestedEmailBatch.length} recipient(s) selected
+                </span>
+              </div>
+              <span {...stylex.props(fossStyles.muted)}><strong>From address:</strong> {fromEmail}</span>
+              <span {...stylex.props(fossStyles.muted)}><strong>Sending limits notice:</strong> {providerLimitWarning}</span>
+              <textarea
+                readOnly
+                title={ACTION_TIPS.letterBody}
+                data-testid="data_brokers.batch_disclosure_preview"
+                aria-label="Disclosed identifiers for this batch"
+                value={disclosure.text}
+                {...stylex.props(fossStyles.codeArea)}
+              />
+              <div {...stylex.props(fossStyles.rowWrap)}>
+                <button
+                  type="button"
+                  title={ACTION_TIPS.startBatch}
+                  data-testid="data_brokers.start_batch_btn"
+                  disabled={batchStatus === 'running' || batchStatus === 'paused'}
+                  {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                  onClick={() => void handleStartBatch()}
+                >
+                  Confirm &amp; Start Batch ({requestedEmailBatch.length})
+                </button>
+                <button
+                  type="button"
+                  title={ACTION_TIPS.pauseResumeBatch}
+                  data-testid="data_brokers.pause_resume_btn"
+                  disabled={batchStatus !== 'running' && batchStatus !== 'paused'}
+                  {...stylex.props(fossStyles.btn)}
+                  onClick={() => void handlePauseResumeBatch()}
+                >
+                  {batchStatus === 'paused' ? 'Resume Batch' : 'Pause Batch'}
+                </button>
+                <button
+                  type="button"
+                  title={ACTION_TIPS.cancelBatch}
+                  data-testid="data_brokers.cancel_batch_btn"
+                  disabled={batchStatus !== 'running' && batchStatus !== 'paused'}
+                  {...stylex.props(fossStyles.btn)}
+                  onClick={() => void handleCancelBatch()}
+                >
+                  Cancel Batch
+                </button>
+              </div>
+              {batchProgress.total > 0 || batchProgress.note ? (
+                <div {...stylex.props(fossStyles.rowWrap)}>
+                  <progress
+                    data-testid="data_brokers.batch_progress_bar"
+                    max={Math.max(1, batchProgress.total)}
+                    value={batchProgress.sent}
+                  />
+                  <span {...stylex.props(fossStyles.muted)}>
+                    {batchProgress.sent}/{batchProgress.total} ({Math.round((batchProgress.sent / Math.max(1, batchProgress.total)) * 100)}%) - {batchProgress.note}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {activeBroker && preview ? (
+            <div {...stylex.props(fossStyles.surfaceCard)}>
+              <div {...stylex.props(fossStyles.rowBetween)}>
+                <strong title={ACTION_TIPS.letterTarget}>To: {activeBroker.name} ({activeBroker.email || activeBroker.form || 'see URL'})</strong>
+                <div {...stylex.props(fossStyles.rowWrap)}>
+                  <button type="button" title={ACTION_TIPS.copyLetter} data-testid="data_brokers.copy_btn" {...stylex.props(fossStyles.btn)} onClick={() => void callApi('copy_to_clipboard', { text: `${preview.subject}\n\n${preview.body}` })}>Copy Letter</button>
+                  {activeBroker.email ? (
+                    <a title={ACTION_TIPS.openMailto} data-testid="data_brokers.mailto_link" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} href={`mailto:${encodeURIComponent(activeBroker.email)}?subject=${encodeURIComponent(preview.subject)}&body=${encodeURIComponent(preview.body)}`}>
+                      Open in Email Client
+                    </a>
+                  ) : null}
+                  <button type="button" title={getTip('Mark Sent')} data-testid="data_brokers.mark_sent_btn" {...stylex.props(fossStyles.btn)} onClick={() => setState((s) => ({ ...s, sentIds: Array.from(new Set([...s.sentIds, activeBroker.id])) }))}>
+                    Mark Sent
+                  </button>
+                </div>
+              </div>
+              <textarea readOnly title={ACTION_TIPS.letterBody} value={`Subject: ${preview.subject}\n\n${preview.body}`} {...stylex.props(fossStyles.codeArea)} aria-label="Letter preview" data-testid="data_brokers.output" />
+            </div>
+          ) : null}
         </div>
       ) : null}
 

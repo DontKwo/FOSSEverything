@@ -400,3 +400,91 @@ def test_phase4_help_tooltips_registered_and_searchable() -> None:
         "Status: No Record",
     ):
         assert required_key in TOOLTIP_DICTIONARY
+
+
+def test_phase5_batch_sending_daily_resume_pause_cancel_and_automate_all(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Batch automation queues forms, previews disclosures & limits, and enforces crash-safe daily/cancel controls."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    engine.save_profile(
+        name="Morgan Example",
+        email="morgan@example.org",
+        place="california",
+        emails=[
+            {"value": "morgan.old@example.org", "role": "search", "include": True},
+            {"value": "morgan.burner@example.org", "role": "reply_only", "include": False},
+        ],
+    )
+    gen = engine.generate_letters(limit=100, send_all=True, include_forms_queue=True)
+    assert gen["email_created"] > 5
+    assert gen["forms_created"] > 5
+    assert gen["forms_pending_total"] == gen["forms_created"]
+
+    preview = engine.preview_smtp_batch(limit=25, send_all=True, daily_limit=3)
+    assert preview["recipient_count"] == 3
+    assert preview["daily_limit"] == 3
+    assert preview["from_address"] == "morgan.burner@example.org"
+    assert preview["forms_pending_total"] == gen["forms_created"]
+    assert "morgan.old@example.org" in preview["disclosed_identifiers"]["text"]
+    assert "morgan.burner@example.org" not in preview["disclosed_identifiers"]["lines"][0]
+
+    sent_msgs: list[str] = []
+    smtp_trace: list[str] = []
+
+    class FakeBatchSMTP:
+        def __init__(self, host: str, port: int, **kwargs: object) -> None:
+            smtp_trace.append(f"init:{host}:{port}")
+
+        def __enter__(self) -> "FakeBatchSMTP":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            smtp_trace.append("exit")
+
+        def starttls(self, **kwargs: object) -> None:
+            smtp_trace.append("starttls")
+
+        def login(self, user: str, pw: str) -> None:
+            smtp_trace.append(f"login:{user}")
+
+        def send_message(self, msg: object) -> None:
+            sent_msgs.append(str(msg["To"]))  # type: ignore[index]
+            if len(sent_msgs) == 3:
+                # Cancel after 3rd message in the second batch to verify zero duplicates
+                engine.control_smtp_batch("cancel")
+
+    with patch("smtplib.SMTP_SSL", FakeBatchSMTP), patch("smtplib.SMTP", FakeBatchSMTP):
+        res1 = engine.send_drafts_smtp(
+            limit=10,
+            password="test-app-password",
+            smtp_host="smtp.example.org",
+            smtp_port=587,
+            smtp_tls="starttls",
+            delay_seconds=0.0,
+            daily_limit=2,
+            send_all=True,
+        )
+    assert res1["count"] == 2
+    assert res1["sent_today"] == 2
+    assert res1["daily_cap_reached"] is True
+    assert len(sent_msgs) == 2
+
+    # Next run with daily limit lifted to 5 sends the 3rd email, receives cancel, and stops cleanly
+    with patch("smtplib.SMTP_SSL", FakeBatchSMTP), patch("smtplib.SMTP", FakeBatchSMTP):
+        res2 = engine.send_drafts_smtp(
+            limit=10,
+            password="test-app-password",
+            smtp_host="smtp.example.org",
+            smtp_port=587,
+            smtp_tls="starttls",
+            delay_seconds=0.0,
+            daily_limit=5,
+            send_all=True,
+        )
+    assert res2["count"] == 1
+    assert res2["cancelled"] is True
+    assert len(sent_msgs) == 3
+    assert len(set(sent_msgs)) == 3
+

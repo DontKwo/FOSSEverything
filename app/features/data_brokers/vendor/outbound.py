@@ -89,7 +89,26 @@ def test_smtp_connection(profile, password, host_override='', port_override=None
     return {'ok': True, 'host': host, 'port': port, 'tls': 'SSL/TLS' if implicit else 'STARTTLS'}
 
 
-def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: None, host_override='', port_override=None, tls_mode=''):
+def _wait_step(delay, should_pause=None, should_cancel=None):
+    """Wait between sends in small slices so Pause/Resume/Cancel respond promptly."""
+    if should_pause is None and should_cancel is None:
+        if delay > 0:
+            time.sleep(delay)
+        return False
+    remaining = max(0.0, float(delay))
+    while remaining > 0 or (should_pause and should_pause()):
+        if should_cancel and should_cancel():
+            return True
+        if should_pause and should_pause():
+            time.sleep(0.15)
+            continue
+        chunk = min(0.15, remaining)
+        time.sleep(chunk)
+        remaining -= chunk
+    return bool(should_cancel and should_cancel())
+
+
+def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: None, host_override='', port_override=None, tls_mode='', delay_seconds=2.0, should_pause=None, should_cancel=None, on_progress=None):
     """Send through your own mailbox. The password is read from the environment or asked for, and never saved.
     The connection is encrypted and the server's identity is checked before the password is given.
     `sent` is called after each email the server accepts, so a failure half way never causes a second copy,
@@ -100,6 +119,7 @@ def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: No
                    'Type it when "send" asks, or set FDB_SMTP_HOST to it. No server or app password? Use the send page instead; it needs nothing.')
     if not host_override:
         check_sign_in(profile)
+    delay = max(0.0, float(delay_seconds if delay_seconds is not None else 2.0))
     context = ssl.create_default_context()  # 465 is encrypted from the first byte (SMTPS); 587 upgrades with STARTTLS
     with (smtplib.SMTP_SSL(host, port, local_hostname='localhost', timeout=60, context=context) if implicit
           else smtplib.SMTP(host, port, local_hostname='localhost', timeout=60)) as server:  # your computer's name is never given; outlook.com also refuses some names
@@ -107,8 +127,10 @@ def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: No
             server.starttls(context=context)
         server.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
         for number, item in enumerate(items):
-            if number:
-                time.sleep(2)  # no need to look like the spammers we are writing to
+            if _wait_step(delay if number else 0.0, should_pause=should_pause, should_cancel=should_cancel):
+                break
+            if on_progress:
+                on_progress(number, len(items), item)
             message = make_email(profile, item['to'], item['subject'], item['body'])
             # A mail app adds these to a draft; sent from here they are ours to add. Without them mail is spam or refused.
             # The Message-ID uses the sender's own domain, so the computer's name is never given.

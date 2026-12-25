@@ -191,4 +191,19 @@ describe('Browser client engines across tools', () => {
     expect(byId.outlook.supported).toBe(false);
     expect(byId.outlook.source_url).toContain('microsoft.com');
   });
+
+  it('migrates Phase 5 batch delay, daily batch cap, forms queue, and daily send log defaults', () => {
+    const fresh = migrateSavedBrowserState({
+      name: 'Taylor User',
+      email: 'taylor@example.org',
+      place: 'california',
+      stateVersion: 3,
+    });
+    expect(fresh.stateVersion).toBeGreaterThanOrEqual(4);
+    expect(fresh.mailSettings.delaySeconds).toBe(2);
+    expect(fresh.mailSettings.dailyBatchEnabled).toBe(false);
+    expect(fresh.mailSettings.dailyBatchLimit).toBe(100);
+    expect(fresh.queuedFormsIds).toEqual([]);
+    expect(fresh.dailySendLog).toEqual({});
+  });
 });

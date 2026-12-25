@@ -8,6 +8,7 @@ import importlib.util
 import json
 import logging
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -321,6 +322,48 @@ def _os_keyring_delete(account: str) -> bool:
     return True
 
 
+_SEND_LOCK = threading.Lock()
+_SEND_CONTROL: dict[str, Any] = {
+    "active": False,
+    "paused": False,
+    "cancelled": False,
+    "sent": 0,
+    "total": 0,
+    "current_broker": "",
+}
+
+
+def control_smtp_batch(action: str = "status") -> dict[str, Any]:
+    """Pause, resume, cancel, or inspect an active SMTP batch send."""
+    act = str(action or "status").strip().lower()
+    with _SEND_LOCK:
+        if act == "pause":
+            _SEND_CONTROL["paused"] = True
+        elif act == "resume":
+            _SEND_CONTROL["paused"] = False
+        elif act == "cancel":
+            _SEND_CONTROL["cancelled"] = True
+            _SEND_CONTROL["paused"] = False
+        return dict(_SEND_CONTROL)
+
+
+def _provider_limit_note(from_email: str, count: int) -> str:
+    domain = fdb_addresses.email_domain(from_email)
+    if domain in ("gmail.com", "googlemail.com"):
+        note = MAIL_PROVIDER_GUIDES[0]["limits_note"]
+        if count > 450:
+            note += f" Selecting {count} recipients at once may hit Gmail's 500/24h cap; use Daily Batches."
+        return note
+    if "yahoo" in domain:
+        return MAIL_PROVIDER_GUIDES[1]["limits_note"]
+    if domain in ("icloud.com", "me.com", "mac.com"):
+        note = MAIL_PROVIDER_GUIDES[2]["limits_note"]
+        if count > 900:
+            note += f" Selecting {count} recipients may exceed iCloud's daily allowance."
+        return note
+    return "Mail providers enforce daily sending limits; use a 2s+ delay or split large runs across daily batches."
+
+
 def save_mail_settings(
     smtp_host: str = "",
     smtp_port: int = 587,
@@ -331,6 +374,8 @@ def save_mail_settings(
     wizard_completed: bool | None = None,
     remember_password: bool = False,
     password: str = "",
+    delay_seconds: float | None = None,
+    daily_batch_limit: int | None = None,
 ) -> dict[str, Any]:
     """Save non-secret mailbox transport settings & wizard state, plus optional opt-in OS keyring password."""
     clean_smtp_tls = "ssl" if str(smtp_tls).strip().lower() == "ssl" else "starttls"
@@ -338,6 +383,8 @@ def save_mail_settings(
     with fdb_storage.one_at_a_time():
         state = fdb_storage.load()
         settings = dict(state.get("mail_settings") or {})
+        new_delay = float(settings.get("delay_seconds", 2.0)) if delay_seconds is None else max(0.0, min(60.0, float(delay_seconds)))
+        new_daily = int(settings.get("daily_batch_limit", 0)) if daily_batch_limit is None else max(0, min(2000, int(daily_batch_limit)))
         settings.update({
             "smtp_host": str(smtp_host or "").strip(),
             "smtp_port": max(1, min(65535, int(smtp_port or (465 if clean_smtp_tls == "ssl" else 587)))),
@@ -346,6 +393,8 @@ def save_mail_settings(
             "imap_port": max(1, min(65535, int(imap_port or (143 if clean_imap_tls == "starttls" else 993)))),
             "imap_tls": clean_imap_tls,
             "remember_password": bool(remember_password),
+            "delay_seconds": new_delay,
+            "daily_batch_limit": new_daily,
         })
         state["mail_settings"] = settings
         if wizard_completed is not None:
@@ -580,6 +629,8 @@ def generate_letters(
     match: str = "",
     forms: bool = False,
     everything: bool = False,
+    send_all: bool = False,
+    include_forms_queue: bool = False,
 ) -> dict[str, Any]:
     """Draft legal deletion emails or web-form sheets for uncontacted brokers."""
     ctx = get_current_job_ctx()
@@ -588,11 +639,66 @@ def generate_letters(
         _ensure_brokers_loaded(state)
         if ctx:
             ctx.update(10, "Drafting legal deletion requests...")
-        made = fdb_tracker.prepare(state, limit=max(1, int(limit)), match=match, forms=bool(forms), everything=bool(everything))
+        if include_forms_queue:
+            email_made = fdb_tracker.prepare(state, limit=0, match=match, forms=False, everything=bool(everything))
+            forms_made = fdb_tracker.prepare_forms(state, limit=0, match=match)
+            made = email_made + forms_made
+        else:
+            eff_limit = 0 if send_all else max(1, int(limit))
+            made = fdb_tracker.prepare(state, limit=eff_limit, match=match, forms=bool(forms), everything=bool(everything))
+            email_made = made if not forms else []
+            forms_made = made if forms else []
         fdb_storage.save(state)
+        forms_pending_total = sum(1 for r in state.get("requests", {}).values() if fdb_records.form_waiting(r))
         if ctx:
             ctx.update(100, f"Created {len(made)} request(s)")
-    return {"created": len(made), "requests": made}
+    return {
+        "created": len(made),
+        "email_created": len(email_made),
+        "forms_created": len(forms_made),
+        "forms_pending_total": forms_pending_total,
+        "requests": made,
+    }
+
+
+def preview_smtp_batch(
+    limit: int = 20,
+    send_all: bool = False,
+    daily_limit: int | None = None,
+) -> dict[str, Any]:
+    """Return pre-send confirmation details: recipient count, From address, disclosed fields, and quota warning."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+    profile = state.get("profile") or {}
+    settings = dict(state.get("mail_settings") or {})
+    all_unsent = fdb_records.unsent(state)
+    followups = [i for i in all_unsent if i["label"] != "request"]
+    firsts = [i for i in all_unsent if i["label"] == "request"]
+    selected = followups + (firsts if send_all else firsts[:max(1, int(limit))])
+    eff_daily = int(settings.get("daily_batch_limit", 0)) if daily_limit is None else max(0, int(daily_limit))
+    today = fdb_clock.day(fdb_clock.now())
+    sent_today = int((state.get("daily_send_log") or {}).get(today, 0))
+    remaining_today = max(0, eff_daily - sent_today) if eff_daily > 0 else len(selected)
+    planned = selected[:remaining_today] if eff_daily > 0 else selected
+    from_addr = str(profile.get("email") or "")
+    disclosure = preview_disclosure(profile)
+    forms_pending = sum(1 for r in state.get("requests", {}).values() if fdb_records.form_waiting(r))
+    return {
+        "recipient_count": len(planned),
+        "total_unsent": len(all_unsent),
+        "daily_limit": eff_daily,
+        "sent_today": sent_today,
+        "remaining_today": remaining_today if eff_daily > 0 else None,
+        "from_address": from_addr,
+        "disclosed_identifiers": disclosure,
+        "provider_limit_warning": _provider_limit_note(from_addr, len(planned)),
+        "forms_pending_total": forms_pending,
+        "recipients_preview": [
+            {"ref": item["ref"], "to": item["to"], "subject": item["subject"]}
+            for item in planned[:10]
+        ],
+    }
 
 
 def list_requests(status: str = "all", query: str = "") -> dict[str, Any]:
@@ -703,6 +809,10 @@ def send_drafts_smtp(
     smtp_host: str = "",
     smtp_port: int | None = None,
     smtp_tls: str = "",
+    delay_seconds: float | None = None,
+    daily_limit: int | None = None,
+    send_all: bool = False,
+    automate_everything: bool = False,
 ) -> dict[str, Any]:
     """Send queued drafts through the user's own mailbox. Password is never saved to disk."""
     ctx = get_current_job_ctx()
@@ -710,8 +820,22 @@ def send_drafts_smtp(
     prev_port = os.environ.get("FDB_SMTP_PORT")
     prev_ssl = os.environ.get("FDB_SMTP_SSL")
     try:
+        with _SEND_LOCK:
+            _SEND_CONTROL.update({
+                "active": True,
+                "paused": False,
+                "cancelled": False,
+                "sent": 0,
+                "total": 0,
+                "current_broker": "",
+            })
         with fdb_storage.one_at_a_time():
             state = fdb_storage.load()
+            _ensure_brokers_loaded(state)
+            if automate_everything:
+                fdb_tracker.prepare(state, limit=0, forms=False)
+                fdb_tracker.prepare_forms(state, limit=0)
+                fdb_storage.save(state)
             settings = dict(state.get("mail_settings") or {})
             pw = password or _resolve_password(state, "")
             if not pw:
@@ -719,6 +843,8 @@ def send_drafts_smtp(
             eff_host = smtp_host.strip() or str(settings.get("smtp_host") or "")
             eff_port = smtp_port or int(settings.get("smtp_port") or 587)
             eff_tls = (smtp_tls.strip() or str(settings.get("smtp_tls") or "")).lower()
+            eff_delay = float(settings.get("delay_seconds", 2.0)) if delay_seconds is None else max(0.0, float(delay_seconds))
+            eff_daily = int(settings.get("daily_batch_limit", 0)) if daily_limit is None else max(0, int(daily_limit))
             if eff_host:
                 os.environ["FDB_SMTP_HOST"] = eff_host
             if eff_port:
@@ -728,13 +854,59 @@ def send_drafts_smtp(
             elif eff_tls == "starttls":
                 os.environ["FDB_SMTP_SSL"] = "0"
             if ctx:
-                ctx.update(15, "Connecting to your mail server...")
-            sent_refs = fdb_tracker.send_all(state, limit=max(1, int(limit)), password=pw)
+                ctx.update(10, "Connecting to your mail server...")
+
+            def _should_pause() -> bool:
+                with _SEND_LOCK:
+                    return bool(_SEND_CONTROL["paused"])
+
+            def _should_cancel() -> bool:
+                with _SEND_LOCK:
+                    return bool(_SEND_CONTROL["cancelled"])
+
+            def _on_progress(index: int, total: int, item: dict[str, Any]) -> None:
+                with _SEND_LOCK:
+                    _SEND_CONTROL["sent"] = index + 1
+                    _SEND_CONTROL["total"] = total
+                    _SEND_CONTROL["current_broker"] = str(item.get("to") or item.get("ref") or "")
+                if ctx and total > 0:
+                    pct = 15 + int(80 * (index + 1) / total)
+                    ctx.update(min(95, pct), f"Sending {index + 1}/{total}: {item.get('to', '')}")
+
+            eff_limit = 0 if (send_all or automate_everything) else max(1, int(limit))
+            sent_refs = fdb_tracker.send_all(
+                state,
+                limit=eff_limit,
+                password=pw,
+                delay_seconds=eff_delay,
+                daily_limit=eff_daily,
+                should_pause=_should_pause,
+                should_cancel=_should_cancel,
+                on_progress=_on_progress,
+            )
             fdb_storage.save(state)
+            today = fdb_clock.day(fdb_clock.now())
+            sent_today = int((state.get("daily_send_log") or {}).get(today, 0))
+            remaining_unsent = len(fdb_records.unsent(state))
+            forms_pending_total = sum(1 for r in state.get("requests", {}).values() if fdb_records.form_waiting(r))
+            with _SEND_LOCK:
+                was_cancelled = bool(_SEND_CONTROL["cancelled"])
             if ctx:
                 ctx.update(100, f"Sent {len(sent_refs)} email(s)")
-        return {"sent": sent_refs, "count": len(sent_refs)}
+        return {
+            "sent": sent_refs,
+            "count": len(sent_refs),
+            "cancelled": was_cancelled,
+            "remaining_unsent": remaining_unsent,
+            "daily_cap_reached": bool(eff_daily > 0 and sent_today >= eff_daily and remaining_unsent > 0),
+            "forms_pending_total": forms_pending_total,
+            "sent_today": sent_today,
+            "daily_limit": eff_daily,
+        }
     finally:
+        with _SEND_LOCK:
+            _SEND_CONTROL["active"] = False
+            _SEND_CONTROL["paused"] = False
         if prev_host is None:
             os.environ.pop("FDB_SMTP_HOST", None)
         else:

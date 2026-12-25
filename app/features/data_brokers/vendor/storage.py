@@ -49,7 +49,7 @@ def home():
 
 
 # FOSSEverything: Schema migration so existing users' state.json upgrades cleanly without data loss.
-STATE_VERSION = 3
+STATE_VERSION = 4
 DEFAULT_MAIL_SETTINGS = {
     'smtp_host': '',
     'smtp_port': 587,
@@ -58,6 +58,8 @@ DEFAULT_MAIL_SETTINGS = {
     'imap_port': 993,
     'imap_tls': 'ssl',
     'remember_password': False,
+    'delay_seconds': 2.0,
+    'daily_batch_limit': 0,
 }
 
 
@@ -67,7 +69,7 @@ def migrate_state(state):
 
     if not isinstance(state, dict):
         return {'state_version': STATE_VERSION, 'profile': None, 'brokers': {}, 'requests': {}, 'wizard_completed': False, 'mail_settings': dict(DEFAULT_MAIL_SETTINGS)}
-    for key, empty in (('profile', None), ('brokers', {}), ('requests', {}), ('skip', []), ('mail', []), ('read', []), ('learned', [])):
+    for key, empty in (('profile', None), ('brokers', {}), ('requests', {}), ('skip', []), ('mail', []), ('read', []), ('learned', []), ('daily_send_log', {})):
         if key not in state or state[key] is None and empty is not None:
             state[key] = list(empty) if isinstance(empty, list) else dict(empty) if isinstance(empty, dict) else empty
     state['wizard_completed'] = bool(state.get('wizard_completed', False))
