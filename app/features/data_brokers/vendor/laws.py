@@ -1,10 +1,36 @@
 """The law: which law a letter quotes for where you live, how long a broker gets, and where to complain."""
 
+# FOSSEverything: Load verified law metadata from data/laws_metadata.json and expand specific US state laws.
+import json
+from pathlib import Path
+
+_META_PATH = Path(__file__).resolve().parent / 'data' / 'laws_metadata.json'
+_META_RAW = json.loads(_META_PATH.read_text(encoding='utf-8')) if _META_PATH.exists() else {}
+LAW_METADATA = _META_RAW.get('laws', {})
 
 # Where you live decides which law your letter quotes.
 PLACES = {
-    'california': ('California', 'ccpa'),
-    'us_other': ('Another US state', 'us_other'),
+    'california': ('California (CCPA / CPRA & Delete Act)', 'ccpa'),
+    'colorado': ('Colorado (CPA)', 'cpa'),
+    'connecticut': ('Connecticut (CTDPA)', 'ctdpa'),
+    'delaware': ('Delaware (DPDPA)', 'dpdpa'),
+    'florida': ('Florida (FDBR)', 'fdbr'),
+    'indiana': ('Indiana (ICDPA)', 'incdpa'),
+    'iowa': ('Iowa (ICDPA)', 'icdpa'),
+    'kentucky': ('Kentucky (KCDPA)', 'kcdpa'),
+    'maryland': ('Maryland (MODPA)', 'modpa'),
+    'minnesota': ('Minnesota (MCDPA)', 'mcdpa'),
+    'montana': ('Montana (MTCDPA)', 'mtcdpa'),
+    'nebraska': ('Nebraska (NDPA)', 'ndpa'),
+    'new_hampshire': ('New Hampshire (NHPA)', 'nhpa'),
+    'new_jersey': ('New Jersey (NJDPA)', 'njdpa'),
+    'oregon': ('Oregon (OCPA & Data Broker Registry)', 'ocpa'),
+    'rhode_island': ('Rhode Island (RIDTPPA)', 'ridtppa'),
+    'tennessee': ('Tennessee (TIPA)', 'tipa'),
+    'texas': ('Texas (TDPSA & Data Broker Registry)', 'tdpsa'),
+    'utah': ('Utah (UCPA)', 'ucpa'),
+    'virginia': ('Virginia (VCDPA)', 'vcdpa'),
+    'us_other': ('Other US state (no state comprehensive privacy law)', 'us_other'),
     'quebec': ('Quebec', 'quebec'),
     'canada_other': ('Canada, outside Quebec', 'pipeda'),
     'eu': ('European Union, Norway, Iceland or Liechtenstein', 'gdpr'),  # the GDPR applies in all of the EEA
@@ -27,7 +53,30 @@ PLACES = {
     'other': ('Anywhere else', 'policy'),
 }
 
+US_PLACES = frozenset({
+    'california', 'colorado', 'connecticut', 'delaware', 'florida', 'indiana', 'iowa',
+    'kentucky', 'maryland', 'minnesota', 'montana', 'nebraska', 'new_hampshire',
+    'new_jersey', 'oregon', 'rhode_island', 'tennessee', 'texas', 'utah', 'virginia',
+    'us_other',
+})
+
+
+def applies_to_place(only_places, place):
+    """Return True when a broker applies to `place`, treating legacy US-only `us_other` tags as all US states."""
+    if not only_places:
+        return True
+    if place in only_places:
+        return True
+    return place in US_PLACES and 'us_other' in only_places
+
+
+def law_metadata(law_code):
+    """Return structured verified statutory metadata for `law_code`."""
+    return dict(LAW_METADATA.get(law_code, {}))
+
+
 # Days a broker gets before you chase it.
+# Notice: Iowa ICDPA allows 90 days (Iowa Code s. 715D.3); most US state privacy laws allow 45 days; US fallback waits 30 days.
 # For Brazil and for requests under a broker's own policy no law fixes the time; 30 days is how long this tool waits.
 # Australia's APP 7.7 says "a reasonable period"; the OAIC's guidance says generally 30 days.
 # Switzerland: FADP Article 25(7), in general 30 days. Mexico: twenty business days (LFPDPPP Articles 2 and 31); the tool waits 30.
@@ -36,12 +85,36 @@ PLACES = {
 # Argentina and Uruguay: five business days; Peru: ten; Colombia: fifteen; Ecuador: fifteen days. The letters say so; the tool waits 30.
 # India: the DPDP Act, 2023, and the DPDP Rules, 2025, fix no time to erase; rule 14(3) puts an outer limit of ninety days on answering a grievance.
 # Türkiye: thirty days at the latest (KVKK Article 13(2)). A complaint to the Board must follow within thirty days of the answer and in any case within sixty days of the request (Article 14(1)).
-DEADLINE_DAYS = {'ccpa': 45, 'us_other': 45, 'pipeda': 30, 'quebec': 30, 'gdpr': 30, 'uk_gdpr': 30, 'lgpd': 30, 'au_privacy': 30, 'fadp': 30, 'lfpdppp': 30, 'popia': 30, 'appi': 30,
-                 'ley_19628': 30, 'ley_25326': 30, 'ley_1581': 30, 'lopdp_ec': 30, 'ley_29733': 30, 'ley_18331': 30, 'il_privacy': 30, 'dpdp': 30, 'kvkk': 30, 'policy': 30}
+DEADLINE_DAYS = {
+    'ccpa': 45, 'cpa': 45, 'ctdpa': 45, 'dpdpa': 45, 'fdbr': 45, 'incdpa': 45, 'icdpa': 90,
+    'kcdpa': 45, 'modpa': 45, 'mcdpa': 45, 'mtcdpa': 45, 'ndpa': 45, 'nhpa': 45, 'njdpa': 45,
+    'ocpa': 45, 'ridtppa': 45, 'tipa': 45, 'tdpsa': 45, 'ucpa': 45, 'vcdpa': 45, 'us_other': 30,
+    'pipeda': 30, 'quebec': 30, 'gdpr': 30, 'uk_gdpr': 30, 'lgpd': 30, 'au_privacy': 30, 'fadp': 30, 'lfpdppp': 30, 'popia': 30, 'appi': 30,
+    'ley_19628': 30, 'ley_25326': 30, 'ley_1581': 30, 'lopdp_ec': 30, 'ley_29733': 30, 'ley_18331': 30, 'il_privacy': 30, 'dpdp': 30, 'kvkk': 30, 'policy': 30,
+}
 
 LAW_NAME = {
     'ccpa': 'California Consumer Privacy Act deletion and opt-out request',
-    'us_other': 'State privacy law deletion and opt-out request',
+    'cpa': 'Colorado Privacy Act deletion and opt-out request',
+    'ctdpa': 'Connecticut Data Privacy Act deletion and opt-out request',
+    'dpdpa': 'Delaware Personal Data Privacy Act deletion and opt-out request',
+    'fdbr': 'Florida Digital Bill of Rights deletion and opt-out request',
+    'incdpa': 'Indiana Consumer Data Protection Act deletion and opt-out request',
+    'icdpa': 'Iowa Consumer Data Protection Act deletion and opt-out request',
+    'kcdpa': 'Kentucky Consumer Data Protection Act deletion and opt-out request',
+    'modpa': 'Maryland Online Data Privacy Act deletion and opt-out request',
+    'mcdpa': 'Minnesota Consumer Data Privacy Act deletion and opt-out request',
+    'mtcdpa': 'Montana Consumer Data Privacy Act deletion and opt-out request',
+    'ndpa': 'Nebraska Data Privacy Act deletion and opt-out request',
+    'nhpa': 'New Hampshire Data Privacy Act deletion and opt-out request',
+    'njdpa': 'New Jersey Data Privacy Act deletion and opt-out request',
+    'ocpa': 'Oregon Consumer Privacy Act deletion and opt-out request',
+    'ridtppa': 'Rhode Island Data Transparency and Privacy Protection Act deletion and opt-out request',
+    'tipa': 'Tennessee Information Protection Act deletion and opt-out request',
+    'tdpsa': 'Texas Data Privacy and Security Act deletion and opt-out request',
+    'ucpa': 'Utah Consumer Privacy Act deletion and opt-out request',
+    'vcdpa': 'Virginia Consumer Data Protection Act deletion and opt-out request',
+    'us_other': 'Privacy policy and broker registry deletion and opt-out request',
     'pipeda': 'PIPEDA withdrawal of consent and deletion request',
     'quebec': 'Quebec Law 25 cessation of dissemination request',
     'gdpr': 'GDPR Article 17 erasure and Article 21 objection',
@@ -65,8 +138,27 @@ LAW_NAME = {
 }
 
 LAW_TEXT = {
-    'ccpa': 'Under the California Consumer Privacy Act, Cal. Civ. Code section 1798.105, I request that you delete all personal information you hold about me and direct your service providers and contractors to do the same. Under section 1798.120 I also direct you not to sell or share my personal information. Please confirm within the time the law allows, and state the categories of information deleted or the specific reason any part of this request is declined.',
-    'us_other': 'Under the privacy law of my state of residence and your own privacy policy, I request that you delete the personal information you hold about me and opt me out of the sale of personal information, targeted advertising and profiling. Please confirm the action taken or state the specific reason any part of this request is declined.',
+    'ccpa': 'Under the California Consumer Privacy Act, Cal. Civ. Code section 1798.105, I request that you delete all personal information you hold about me and direct your service providers and contractors to do the same. Under section 1798.120 I also direct you not to sell or share my personal information. Please confirm within the time the law allows (45 days), and state the categories of information deleted or the specific reason any part of this request is declined.',
+    'cpa': 'Under the Colorado Privacy Act, Colo. Rev. Stat. section 6-1-1306(1)(d), I request that you delete the personal data you hold about me, and under section 6-1-1306(1)(a) I opt out of the processing of my personal data for targeted advertising, the sale of personal data, and profiling in furtherance of decisions producing legal or similarly significant effects. Please confirm within the 45 days the law allows or state the specific reason and appeal instructions if any part is declined.',
+    'ctdpa': 'Under the Connecticut Data Privacy Act, Conn. Gen. Stat. section 42-518(a)(3), I request that you delete the personal data provided by or obtained about me, and under section 42-518(a)(5) I opt out of targeted advertising, the sale of personal data, and profiling. Please confirm the action taken within 45 days or provide your justification and instructions to appeal.',
+    'dpdpa': 'Under the Delaware Personal Data Privacy Act, 6 Del. C. section 12D-104(a)(3), I request that you delete personal data provided by or obtained about me, and under section 12D-104(a)(6) I opt out of targeted advertising, the sale of personal data, and solely automated profiling. Please respond within 45 days or state your reasons and how to appeal.',
+    'fdbr': 'Under the Florida Digital Bill of Rights, Fla. Stat. section 501.705(2)(c), I request that you delete the personal data provided by or obtained about me, and under section 501.705(2)(e) I opt out of targeted advertising, the sale of personal data, and profiling. For third-party data, delete it (retaining only a minimal suppression record) or opt me out under section 501.706. Please respond within 45 days.',
+    'incdpa': 'Under the Indiana Consumer Data Protection Act, Ind. Code section 24-15-3-1(b)(3), I request that you delete personal data provided by or obtained about me, and under section 24-15-3-1(b)(5) I opt out of targeted advertising, the sale of personal data, and profiling. Please respond within 45 days or state the specific basis and appeal procedure.',
+    'icdpa': 'Under the Iowa Consumer Data Protection Act, Iowa Code section 715D.3(1)(b), I request that you delete any personal data I provided to you, and under section 715D.3(1)(d) I opt out of the sale of my personal data. Under your own privacy policy, please also delete personal data you obtained about me from other sources. Please respond within 90 days as the statute requires.',
+    'kcdpa': 'Under the Kentucky Consumer Data Protection Act, KRS section 367.3615(2)(c), I request that you delete personal data provided by or obtained about me, and under KRS section 367.3615(2)(e) I opt out of targeted advertising, the sale of personal data, and profiling. Please respond within 45 days or provide instructions on how to appeal.',
+    'modpa': 'Under the Maryland Online Data Privacy Act, Md. Code, Com. Law section 14-4705(b)(4), I require you to delete personal data provided by or obtained about me, and under section 14-4705(b)(5) I opt out of targeted advertising, the sale of personal data, and profiling. Please respond within 45 days.',
+    'mcdpa': 'Under the Minnesota Consumer Data Privacy Act, Minn. Stat. section 325M.14, subd. 1(d), I request that you delete personal data provided by or concerning me, and under subd. 1(f) I opt out of targeted advertising, the sale of personal data, and profiling. Please respond within 45 days or provide justification and appeal instructions.',
+    'mtcdpa': 'Under the Montana Consumer Data Privacy Act, Mont. Code Ann. section 30-14-2808(1)(c), I request that you delete personal data provided by or obtained about me, and under section 30-14-2808(1)(e) I opt out of targeted advertising, the sale of personal data, and profiling. Please confirm within 45 days or explain how to appeal.',
+    'ndpa': 'Under the Nebraska Data Privacy Act, Neb. Rev. Stat. section 87-1107(2)(c), I request that you delete personal data provided by or obtained about me, and under section 87-1107(2)(e) I opt out of targeted advertising, the sale of personal data, and profiling. Please respond within 45 days under section 87-1108.',
+    'nhpa': 'Under the New Hampshire Data Privacy Act, N.H. RSA section 507-H:4, I(c), I request that you delete personal data provided by or obtained about me, and under RSA section 507-H:4, I(e) I opt out of targeted advertising, the sale of personal data, and profiling. Please confirm within 45 days or provide appeal instructions.',
+    'njdpa': 'Under the New Jersey Data Privacy Act, N.J.S.A. section 56:8-166.10(a)(3), I request that you delete personal data concerning me, and under section 56:8-166.10(a)(5) I opt out of targeted advertising, the sale of personal data, and profiling. Please respond within 45 days or state the specific reason and appeal instructions.',
+    'ocpa': 'Under the Oregon Consumer Privacy Act, ORS section 646A.574(1)(c), I request that you delete personal data provided by or obtained about me, and under ORS section 646A.574(1)(d) I opt out of targeted advertising, the sale of personal data, and profiling. Please respond within 45 days or explain how to appeal.',
+    'ridtppa': 'Under the Rhode Island Data Transparency and Privacy Protection Act, R.I. Gen. Laws sections 6-48.1-5 and 6-48.1-6, I request that you delete my personal data and opt me out of targeted advertising, the sale of personal data, and profiling. Please respond within 45 days as required by section 6-48.1-6.',
+    'tipa': 'Under the Tennessee Information Protection Act, Tenn. Code Ann. section 47-18-3304(a)(2)(C), I request that you delete personal information provided by or obtained about me, and under section 47-18-3304(a)(2)(E) I opt out of targeted advertising, the sale of personal information, and profiling. Please respond within 45 days.',
+    'tdpsa': 'Under the Texas Data Privacy and Security Act, Tex. Bus. & Com. Code section 541.051(b)(3), I request that you delete personal data provided by or obtained about me, and under section 541.051(b)(5) I opt out of targeted advertising, the sale of personal data, and profiling. Please respond within 45 days or state your reasons and appeal process.',
+    'ucpa': 'Under the Utah Consumer Privacy Act, Utah Code section 13-61-201(3), I request that you delete personal data I provided to you, and under section 13-61-201(4) I opt out of targeted advertising and the sale of my personal data. Under your own privacy policy, please also delete personal data you hold about me from third-party sources. Please respond within 45 days under section 13-61-203.',
+    'vcdpa': 'Under the Virginia Consumer Data Protection Act, Va. Code section 59.1-577(A)(3), I request that you delete personal data provided by or obtained about me, and under section 59.1-577(A)(5) I opt out of targeted advertising, the sale of personal data, and profiling. Please confirm within 45 days or provide your justification and instructions to appeal.',
+    'us_other': 'I live in a US state with no comprehensive consumer privacy statute currently in effect. Accordingly, I am not asserting a statutory state consumer privacy right here; instead, I submit this request under your own published privacy policy and any public data-broker registration or opt-out commitments you maintain (such as disclosures under state broker registries). Please delete the personal information you hold about me, stop selling or sharing it or using it for targeted advertising, and retain only the minimum suppression record needed to prevent re-listing. Please confirm the action taken or explain if any part is declined.',
     'pipeda': 'Under the Personal Information Protection and Electronic Documents Act (PIPEDA), I withdraw any consent to your collection, use and disclosure of my personal information (Schedule 1, Principle 4.3.8) and ask that it be destroyed, erased or made anonymous (Principle 4.5.3). Under Principle 4.9 I also ask you to confirm what personal information you hold about me and its source. Section 8 of PIPEDA requires a written response not later than thirty days after this request is received; a request that is not answered in that time is treated as refused.',
     'quebec': 'Under section 28.1 of Quebec\'s Act respecting the protection of personal information in the private sector, I request that you cease disseminating my personal information and de-index any hyperlink attached to my name that gives access to it. Under sections 28 and 30, I also request correction or deletion of the information and a written response within 30 days.',
     'gdpr': 'Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 17(2) requires you to inform other controllers to which you disclosed the data.',
@@ -100,6 +192,25 @@ LAW_TEXT = {
 # Where to complain when a broker refuses. Read from each regulator's own pages, November 2026.
 REGULATOR = {
     'ccpa': ('the California Privacy Protection Agency', 'File at https://cppa.ca.gov/webapplications/complaint (anyone may complain; you do not need to live in California). The Attorney General also takes complaints: https://oag.ca.gov/contact/consumer-complaint-against-business-or-company'),
+    'cpa': ('the Colorado Attorney General', 'Appeal the denial with the company first; if denied or unanswered, file a complaint at https://coag.gov/file-complaint/ .'),
+    'ctdpa': ('the Connecticut Attorney General', 'File online at https://www.dir.ct.gov/ag/e-complaint/ and select Consumer Data Privacy.'),
+    'dpdpa': ('the Delaware Department of Justice', 'Appeal with the business first; then submit a privacy complaint at https://attorneygeneral.delaware.gov/fraud/cmu/complaint/ or email privacy@delaware.gov.'),
+    'fdbr': ('the Florida Office of the Attorney General', 'Appeal with the business first; then file a consumer complaint via https://www.myfloridalegal.com/ .'),
+    'incdpa': ('the Indiana Attorney General', 'Complete the business\'s internal appeal process first; then file at https://www.in.gov/attorneygeneral/consumers/ .'),
+    'icdpa': ('the Iowa Attorney General', 'Appeal with the business first; then file a consumer complaint at https://www.iowaattorneygeneral.gov/for-consumers/file-a-consumer-complaint .'),
+    'kcdpa': ('the Kentucky Attorney General', 'Appeal with the business first; then file via https://www.ag.ky.gov/Resources/Consumer-Resources/Pages/default.aspx .'),
+    'modpa': ('the Maryland Office of the Attorney General', 'Appeal with the business first; then file at https://oag.maryland.gov/i-need-to/Pages/business-complaints.aspx .'),
+    'mcdpa': ('the Minnesota Attorney General', 'Appeal with the business first; then file a complaint at https://www.ag.state.mn.us/Office/Complaint.asp .'),
+    'mtcdpa': ('the Montana Department of Justice Office of Consumer Protection', 'Appeal with the business first; then file via https://dojmt.gov/office-of-consumer-protection/ .'),
+    'ndpa': ('the Nebraska Attorney General', 'Appeal with the business first (section 87-1108); then file via https://protectthegoodlife.nebraska.gov/ .'),
+    'nhpa': ('the New Hampshire Department of Justice', 'Appeal with the business first; then file via https://www.doj.nh.gov/citizens/consumer-protection-antitrust-bureau or email DOJ-CPB@doj.nh.gov.'),
+    'njdpa': ('the New Jersey Division of Consumer Affairs / Attorney General', 'Appeal with the business first; then file a consumer complaint at https://www.njconsumeraffairs.gov/ .'),
+    'ocpa': ('the Oregon Department of Justice', 'Appeal with the business first; then file at https://www.doj.state.or.us/consumer-protection/ or call 1-877-877-9392.'),
+    'ridtppa': ('the Rhode Island Office of the Attorney General', 'Appeal with the business first; then file a consumer complaint at https://riag.ri.gov/consumer-protection .'),
+    'tipa': ('the Tennessee Attorney General Division of Consumer Affairs', 'Appeal with the business first; then file via https://www.tn.gov/attorneygeneral/divisions/consumer-affairs.html .'),
+    'tdpsa': ('the Texas Office of the Attorney General', 'Appeal with the business first; then file at https://www.texasattorneygeneral.gov/consumer-protection/file-consumer-complaint .'),
+    'ucpa': ('the Utah Division of Consumer Protection and Attorney General', 'File a complaint with the Utah Division of Consumer Protection at https://commerce.utah.gov/dcp/ .'),
+    'vcdpa': ('the Office of the Attorney General of Virginia', 'Appeal with the business first; then file at https://www.oag.state.va.us/consumer-protection/index.php/file-a-complaint or call 1-800-552-9963.'),
     'pipeda': ('the Office of the Privacy Commissioner of Canada', 'File at https://www.priv.gc.ca/en/report-a-concern/file-a-formal-privacy-complaint/file-a-complaint-about-a-business/ . They expect you to have tried the company first (you have). Complain within six months of the refusal. If the company is in Alberta or British Columbia and your information never left that province, the province\'s own Act applies instead and its commissioner takes the complaint once you have complained to the company: https://oipc.ab.ca/privacy-correction-complaint/ or https://www.oipc.bc.ca/forms/individuals/complaint-and-request-for-review/'),
     'quebec': ('the Commission d\'acces a l\'information du Quebec', 'Fill in the form at https://www.cai.gouv.qc.ca/uploads/pdfs/CAI_FO_Plainte_Citoyen.pdf and email it to cai.communications@cai.gouv.qc.ca .'),
     'uk_gdpr': ('the Information Commissioner\'s Office', 'The ICO asks for a copy of the data protection complaint you made to the company, so first email the company a short message headed "Data protection complaint" that says what it did wrong and what you want; it has 30 days to acknowledge it. Then file at https://ico.org.uk/make-a-complaint/data-protection-complaints/ , ideally within three months of the company\'s response, and attach your original request, your complaint and its replies.'),
@@ -117,7 +228,7 @@ REGULATOR = {
     'lopdp_ec': ('the Superintendencia de Protección de Datos Personales (SPDP)', 'If the company does not answer, or refuses, Article 64 lets you file an administrative claim with the SPDP. Use its complaint form, signed with an electronic signature that FirmaEC can verify, or file it on paper at its offices: https://servicios.spdp.gob.ec/denuncia . Identify the company, say what you are complaining about, and attach your request and any reply. Filing does not by itself start a sanction procedure.'),
     'ley_29733': ('the Autoridad Nacional de Protección de Datos Personales (ANPD)', 'If the company does not act within ten business days, or refuses, Article 24 of the Law lets you file a claim with the ANPD, with a copy of your request and of any answer: https://www.gob.pe/9269-iniciar-procedimiento-para-el-ejercicio-de-derechos-de-acceso-rectificacion-cancelacion-y-oposicion . It can also be filed at the Ministry of Justice front desk, Scipión Llona 350, Miraflores. For a claim about suppression, the Regulation asks that the request carried a copy of your DNI or a digital signature (Article 63), and the letter does not include one. The courts also take a habeas data action (Article 24).'),
     'ley_18331': ('the Unidad Reguladora y de Control de Datos Personales (URCDP)', 'File a complaint online with a gub.uy account or another digital identity, or in person after booking an appointment: https://www.gub.uy/tramites/denuncias-unidad-reguladora-control-datos-personales-urcdp . Give your name and postal address, the company and its address, and what happened, and attach your request and any reply. If the company has not acted within five business days, Article 15 also opens a habeas data action in court (Article 37).'),
-    'us_other': ('your state attorney general', 'Most US state privacy laws are enforced by the state attorney general. Search for your state attorney general\'s consumer complaint form.'),
+    'us_other': ('the Federal Trade Commission or your state attorney general', 'Because no comprehensive state privacy statute is claimed for your state, you cannot escalate under a state privacy statute; however, if a broker violates its own published privacy policy or broker-registry promises, report it at https://reportfraud.ftc.gov/ or to your state Attorney General.'),
     'dpdp': ('the Data Protection Board of India', 'Section 27(1)(b) of the DPDP Act, 2023 lets you complain to the Data Protection Board of India, and section 13(3) asks you to use the company\'s own grievance route first; section 29 gives an appeal from the Board to the Telecom Disputes Settlement and Appellate Tribunal. These sections, and the company\'s duty to answer a grievance within the period it publishes (at most ninety days, rule 14(3) of the DPDP Rules, 2025), come into force on 13 May 2027. The Board\'s portal, https://dpbi.gov.in , opened in November 2026 for Consent Manager registrations. Until May 2027, write to the grievance officer the company names on its privacy page, keep your letters and its replies, and complain to the Board once that date has passed.'),
     'kvkk': ('the Personal Data Protection Board (Kişisel Verileri Koruma Kurulu)', 'Article 14 of the KVKK lets you complain to the Board once the company has refused your request, answered it inadequately or not answered within thirty days; you cannot complain without asking the company first (Article 14(2)), and your letter is that request. Complain within thirty days of learning the company\'s answer, and in any case within sixty days of the day your request reached it (Article 14(1)): do not wait out the reminders. File online in the Authority\'s complaint module, https://sikayet.kvkk.gov.tr : it signs you in through e-Devlet with your T.C. identity number and e-Devlet password, and takes a complaint only once your profile is complete, with your identity details from MERNIS and your NVI address number. Enter the date of your request and upload it, and any reply with its date, as PDF or image files; the module refuses a complaint before the company\'s thirty days have passed (the Authority\'s guide: https://www.kvkk.gov.tr/SharedFolderServer/CMSFiles/1624cbad-5ea1-4d73-8519-4a4835eebdb3.pdf ). Without e-Devlet, write by post to Kişisel Verileri Koruma Kurumu, Nasuh Akar Mahallesi 1407. Sok. No:4, 06520 Çankaya/Ankara, and enclose your request and any reply. A complaint without your name, signature and home or work address is not examined (Article 15(2) and section 6 of Law No. 3071). The Board has sixty days to answer, and silence counts as a refusal (Article 15(4)): https://www.kvkk.gov.tr/Icerik/2063/Sikayet-Hakki'),
     'policy': ('', 'This tool has no complaint route configured for this location.'),

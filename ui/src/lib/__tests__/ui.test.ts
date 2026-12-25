@@ -114,4 +114,25 @@ describe('Browser client engines across tools', () => {
     expect(tracks).toHaveLength(1);
     expect(exportPlaylistText(tracks, 'json')).toContain('Song');
   });
+
+  it('validates Data Brokers statutory catalog metadata with verified URLs and dates', async () => {
+    const mod = await import('../../data/data_brokers_catalog.json');
+    const catalog = mod.default as unknown as {
+      places: Record<string, [string, string]>;
+      deadline_days: Record<string, number>;
+      law_text: Record<string, string>;
+      law_metadata: Record<string, { source_url: string; last_verified: string; deletion_statute: string }>;
+    };
+    expect(Object.keys(catalog.places).length).toBeGreaterThanOrEqual(40);
+    expect(catalog.places.virginia[1]).toBe('vcdpa');
+    expect(catalog.deadline_days.icdpa).toBe(90);
+    expect(catalog.law_text.us_other.toLowerCase()).toContain('not asserting a statutory');
+    for (const [placeKey, [, lawCode]] of Object.entries(catalog.places)) {
+      const meta = catalog.law_metadata[lawCode];
+      expect(meta, `Missing metadata for ${placeKey}`).toBeDefined();
+      expect(meta.source_url.startsWith('https://')).toBe(true);
+      expect(/^\d{4}-\d{2}-\d{2}$/.test(meta.last_verified)).toBe(true);
+      expect(meta.deletion_statute.length).toBeGreaterThan(3);
+    }
+  });
 });

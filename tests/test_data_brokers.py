@@ -1,12 +1,15 @@
 """Tests for the Data Broker Remover integration (gary23w/f-ck_data_brokers)."""
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
 from app.features.data_brokers import engine
+from app.features.data_brokers.vendor import laws, storage as fdb_storage, templates
 from app.web.api import WebApi
 
 
@@ -89,3 +92,98 @@ def test_data_brokers_api_empty_and_network_guards(tmp_path: Path, monkeypatch: 
         ):
             out = getattr(api, m)({})
             assert isinstance(out, dict)
+
+
+def test_every_law_citation_has_source_url_and_verified_date() -> None:
+    """Every jurisdiction law entry must carry official metadata with a source_url and last_verified date."""
+    expected_us_states = {
+        "california", "colorado", "connecticut", "delaware", "florida",
+        "indiana", "iowa", "kentucky", "maryland", "minnesota", "montana",
+        "nebraska", "new_hampshire", "new_jersey", "oregon", "rhode_island",
+        "tennessee", "texas", "utah", "virginia",
+    }
+    assert expected_us_states <= set(laws.PLACES.keys())
+    assert "us_other" in laws.PLACES
+
+    meta_path = Path("app/features/data_brokers/vendor/data/laws_metadata.json")
+    raw_meta = json.loads(meta_path.read_text(encoding="utf-8"))["laws"]
+    catalog = json.loads(Path("ui/src/data/data_brokers_catalog.json").read_text(encoding="utf-8"))
+
+    for place_key, (_, law_code) in laws.PLACES.items():
+        assert law_code in raw_meta, f"Missing metadata for {place_key} ({law_code})"
+        entry = raw_meta[law_code]
+        assert str(entry.get("deletion_statute", "")).strip(), f"{law_code} missing deletion_statute"
+        assert str(entry.get("opt_out_statute", "")).strip(), f"{law_code} missing opt_out_statute"
+        assert int(entry.get("deadline_days", 0)) == laws.DEADLINE_DAYS[law_code], f"{law_code} deadline mismatch"
+        assert str(entry.get("who_may_exercise", "")).strip(), f"{law_code} missing who_may_exercise"
+        assert str(entry.get("regulator_name", "")).strip(), f"{law_code} missing regulator_name"
+        assert str(entry.get("complaint_route", "")).strip(), f"{law_code} missing complaint_route"
+        source_url = str(entry.get("source_url", "")).strip()
+        last_verified = str(entry.get("last_verified", "")).strip()
+        assert source_url.startswith("https://"), f"{law_code} invalid source_url: {source_url!r}"
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", last_verified), f"{law_code} invalid last_verified: {last_verified!r}"
+        assert place_key in catalog["places"]
+        assert catalog["law_metadata"][law_code]["source_url"] == source_url
+        assert catalog["law_metadata"][law_code]["last_verified"] == last_verified
+
+
+def test_us_other_honest_fallback_and_state_registries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Generic US fallback never invents nonexistent rights, and CA/OR/TX surface official registries."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+
+    engine.save_profile(name="Pat Fallback", email="pat@example.org", place="us_other")
+    us_summary = engine.get_state_summary()
+    assert us_summary["law_code"] == "us_other"
+    assert "no comprehensive consumer privacy statute" in us_summary["law_text"].lower()
+    assert "policy" in us_summary["law_text"].lower()
+    assert any("bizfilings.vermont.gov" in tip for tip in us_summary["regional_tips"])
+
+    # Virginia and Iowa-specific statutes + US broker matching
+    assert laws.DEADLINE_DAYS["icdpa"] == 90
+    engine.save_profile(name="Pat Virginia", email="patva@example.org", place="virginia")
+    va_brokers = engine.list_brokers(query="OpenPeopleSearch", only_applicable=True)
+    assert va_brokers["total"] >= 1
+    va_letter = templates.first_letter(
+        {"name": "Pat Virginia", "email": "patva@example.org"},
+        {"name": "OpenPeopleSearch"},
+        "vcdpa",
+        "req-12345678",
+    )[1]
+    assert "59.1-577" in va_letter
+
+    # Texas & Oregon official registries in tips and letters
+    for place_key, token in (("california", "privacy.ca.gov/drop"), ("oregon", "dfr.oregon.gov"), ("texas", "texas-sos.appianportalsgov.com")):
+        engine.save_profile(name="State Resident", email="res@example.org", place=place_key)
+        s = engine.get_state_summary()
+        assert any(token in tip for tip in s["regional_tips"])
+        assert s["law_metadata"]["official_registry"]["url"]
+
+
+def test_state_json_migration_preserves_legacy_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Existing pre-migration state.json loads and migrates cleanly without losing requests."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    home = fdb_storage.home()
+    legacy = {
+        "profile": {"name": "Legacy User", "email": "legacy@example.com", "place": "CA"},
+        "brokers": {"ca-1": {"name": "Legacy Broker", "email": "privacy@legacy.example"}},
+        "requests": {
+            "req-deadbeef": {
+                "ref": "req-deadbeef",
+                "broker": "ca-1",
+                "law": "ccpa",
+                "state": "sent",
+                "subject": "Subj",
+                "body": "Body",
+            }
+        },
+    }
+    (home / "state.json").write_text(json.dumps(legacy), encoding="utf-8")
+
+    migrated = fdb_storage.load()
+    assert migrated["state_version"] >= 1
+    assert migrated["profile"]["place"] == "california"
+    assert migrated["skip"] == []
+    assert migrated["mail"] == []
+    assert migrated["requests"]["req-deadbeef"]["state"] == "sent"
+    assert migrated["requests"]["req-deadbeef"]["answers"] == []
+    assert migrated["requests"]["req-deadbeef"]["log"] == []

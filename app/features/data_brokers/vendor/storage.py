@@ -48,21 +48,48 @@ def home():
     return path
 
 
+# FOSSEverything: Schema migration so existing users' state.json upgrades cleanly without data loss.
+STATE_VERSION = 1
+
+
+def migrate_state(state):
+    """Migrate older state.json layouts to the current schema cleanly and idempotently."""
+    if not isinstance(state, dict):
+        return {'state_version': STATE_VERSION, 'profile': None, 'brokers': {}, 'requests': {}}
+    for key, empty in (('profile', None), ('brokers', {}), ('requests', {}), ('skip', []), ('mail', []), ('read', []), ('learned', [])):
+        if key not in state or state[key] is None and empty is not None:
+            state[key] = list(empty) if isinstance(empty, list) else dict(empty) if isinstance(empty, dict) else empty
+    profile = state.get('profile')
+    if isinstance(profile, dict):
+        place_val = str(profile.get('place') or 'us_other').strip().lower()
+        aliases = {'ca': 'california', 'va': 'virginia', 'co': 'colorado', 'ct': 'connecticut', 'ut': 'utah',
+                   'tx': 'texas', 'or': 'oregon', 'fl': 'florida', 'mt': 'montana', 'de': 'delaware',
+                   'ia': 'iowa', 'ne': 'nebraska', 'nh': 'new_hampshire', 'nj': 'new_jersey', 'tn': 'tennessee',
+                   'mn': 'minnesota', 'md': 'maryland', 'in': 'indiana', 'ky': 'kentucky', 'ri': 'rhode_island'}
+        profile['place'] = aliases.get(place_val, place_val)
+    for req in state.get('requests', {}).values():
+        if isinstance(req, dict):
+            req.setdefault('answers', [])
+            req.setdefault('log', [])
+            req.setdefault('sent_at', 0)
+            req.setdefault('due_at', 0)
+    state['state_version'] = max(int(state.get('state_version') or 0), STATE_VERSION)
+    return state
+
+
 def load():
     """Your state, as the last run left it. A file that is there but cannot be read is never treated as a fresh start:
     that would forget every letter that went out, and write them all again."""
     file = home() / 'state.json'
     if not file.exists():
-        return {'profile': None, 'brokers': {}, 'requests': {}}
+        return migrate_state({'profile': None, 'brokers': {}, 'requests': {}})
     try:
         state = json.loads(file.read_text(encoding='utf-8'))
     except ValueError:
         state = None
     if not isinstance(state, dict):
         state = damaged(file, file.with_suffix('.bak'))
-    for key, empty in (('profile', None), ('brokers', {}), ('requests', {})):
-        state.setdefault(key, empty)
-    return state
+    return migrate_state(state)
 
 
 def damaged(file, backup):

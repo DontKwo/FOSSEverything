@@ -74,10 +74,11 @@ def _state_counts(state: dict[str, Any]) -> dict[str, int]:
 
 
 def get_jurisdictions() -> list[dict[str, Any]]:
-    """Return supported privacy jurisdictions with law name and deadline."""
+    """Return supported privacy jurisdictions with law name, citations, deadline, and verification info."""
     out: list[dict[str, Any]] = []
     for key, (label, law_code) in fdb_laws.PLACES.items():
         reg_name, reg_how = fdb_laws.REGULATOR.get(law_code, ("", ""))
+        meta = fdb_laws.law_metadata(law_code)
         out.append({
             "key": key,
             "label": label,
@@ -87,12 +88,19 @@ def get_jurisdictions() -> list[dict[str, Any]]:
             "deadline_days": fdb_laws.DEADLINE_DAYS.get(law_code, 30),
             "regulator": reg_name,
             "regulator_how": reg_how,
+            "effective_date": meta.get("effective_date"),
+            "deletion_statute": meta.get("deletion_statute", ""),
+            "opt_out_statute": meta.get("opt_out_statute", ""),
+            "who_may_exercise": meta.get("who_may_exercise", ""),
+            "official_registry": meta.get("official_registry"),
+            "source_url": meta.get("source_url", ""),
+            "last_verified": meta.get("last_verified", ""),
         })
     return out
 
 
 def get_state_summary() -> dict[str, Any]:
-    """Return current profile, broker stats, request counts, and regional tips."""
+    """Return current profile, broker stats, request counts, citations, and regional tips."""
     with fdb_storage.one_at_a_time():
         state = fdb_storage.load()
         had_brokers = bool(state.get("brokers"))
@@ -105,6 +113,7 @@ def get_state_summary() -> dict[str, Any]:
     skipped = set(state.get("skip", []))
     place = (profile or {}).get("place", "us_other")
     law_code = fdb_laws.PLACES.get(place, fdb_laws.PLACES["us_other"])[1]
+    meta = fdb_laws.law_metadata(law_code)
 
     tips: list[str] = []
     for places_tuple, tip_text in getattr(fdb_person, "MORE", []):
@@ -126,6 +135,7 @@ def get_state_summary() -> dict[str, Any]:
         "law_name": fdb_laws.LAW_NAME.get(law_code, ""),
         "law_text": fdb_laws.LAW_TEXT.get(law_code, ""),
         "deadline_days": fdb_laws.DEADLINE_DAYS.get(law_code, 30),
+        "law_metadata": meta,
         "regional_tips": tips,
         "jurisdictions": get_jurisdictions(),
         "smtp_help": fdb_outbound.SMTP_HELP,
@@ -188,7 +198,7 @@ def list_brokers(
             continue
         if q_lower and q_lower not in broker.get("name", "").lower() and q_lower not in key.lower():
             continue
-        if only_applicable and profile and place not in broker.get("only", fdb_laws.PLACES):
+        if only_applicable and profile and not fdb_laws.applies_to_place(broker.get("only"), place):
             continue
         if broker.get("business") and not show_business and q_lower != broker.get("name", "").lower():
             continue

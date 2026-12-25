@@ -19,12 +19,22 @@ APP_KEEP = 'I am limiting this request. I hold or may hold an account with you, 
 APP_ALL = 'This request covers everything: any account registered to the email address below, everything in it, and any other personal information you hold about me. I understand that this closes the account and cannot be undone. If you need me to confirm it from inside the account, tell me how.'
 
 
+# FOSSEverything: Mention official data broker registries where state law creates registration/deletion duties.
+REGISTRY_OBLIGATIONS = {
+    'ccpa': 'If you are registered as a data broker with the California Privacy Protection Agency under Cal. Civ. Code section 1798.99.80 et seq. (Delete Act), you must also honour centralized deletion requests through DROP.',
+    'ocpa': 'Where registered on Oregon\'s Data Broker Registry with the Division of Financial Regulation, this request also exercises the opt-out and deletion channels you filed there.',
+    'tdpsa': 'Where registered as a data broker with the Texas Secretary of State under Tex. Bus. & Com. Code Chapter 509, please process this deletion and opt-out request accordingly.',
+}
+
+
 def first_letter(profile, broker, law, ref, everything=None):
     subject = laws.LAW_NAME[law] + ' from ' + profile['name'] + ' [' + ref + ']'
+    registry_note = REGISTRY_OBLIGATIONS.get(law, '') if everything is None else ''
     body = '\n\n'.join([
         'To the privacy contact at ' + broker['name'] + ',',
         'I am ' + profile['name'] + '. This is my own request about my own personal information.',
         laws.LAW_TEXT[law],
+        *filter(None, [registry_note]),
         BROKER_ASK if everything is None else APP_ALL if everything else APP_KEEP,
         'Details, provided only so that you can locate my records:\n' + '\n'.join(details(profile)),
         *filter(None, [person.reply_only_note(profile)]),

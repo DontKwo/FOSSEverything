@@ -183,8 +183,35 @@ window.FOSS = window.FOSS || {};
       ]);
       lawHost.appendChild(kpiRow);
 
+      var meta = summary.law_metadata || {};
       lawHost.appendChild(window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Applicable Law: " + (summary.law_name || "") + " (" + (summary.deadline_days || 30) + " day deadline)" }));
-      lawHost.appendChild(window.FOSS.dom.el("p", { className: "text-xs text-muted", text: summary.law_text || "" }));
+      if (meta.deletion_statute) {
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Deletion statute: " + meta.deletion_statute }));
+      }
+      if (meta.opt_out_statute) {
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Opt-out statute: " + meta.opt_out_statute }));
+      }
+      if (meta.who_may_exercise) {
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Who may exercise: " + meta.who_may_exercise }));
+      }
+      if (meta.regulator_name) {
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Regulator & complaint route: " + meta.regulator_name + ". " + (meta.complaint_route || "") }));
+      }
+      if (meta.official_registry && meta.official_registry.name) {
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "banner info text-xs", text: "Official registry: " + meta.official_registry.name + " (" + meta.official_registry.statute + "): " + meta.official_registry.url }));
+      }
+      if (meta.source_url) {
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Verified source (" + (meta.last_verified || "") + "): " + meta.source_url }));
+      }
+      lawHost.appendChild(window.FOSS.dom.el("div", { className: "font-semibold text-xs mt-1", text: "Exact Citation Text Sent in Requests:" }));
+      lawHost.appendChild(window.FOSS.dom.el("textarea", {
+        className: "textarea text-xs font-mono",
+        rows: 5,
+        readOnly: true,
+        "aria-label": "Exact statute citation text",
+        "data-testid": "data_brokers-law-preview",
+        value: summary.law_text || ""
+      }));
 
       var tips = summary.regional_tips || [];
       if (tips.length) {
