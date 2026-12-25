@@ -514,10 +514,15 @@ window.FOSS = window.FOSS || {};
 
     // --- RIGHT COLUMN WORKSPACE ---
 
-    // Interactive Stage Canvas
+    // Interactive Stage Canvas with Zoom & Pan
+    var previewZoom = 1.0;
+    var previewFit = true;
+    var isPanningPreview = false;
+    var panStart = { x: 0, y: 0, scrollLeft: 0, scrollTop: 0 };
+
     var previewCanvas = window.FOSS.dom.el("canvas", {
       "data-testid": "palette-preview-canvas",
-      style: "max-width: 100%; max-height: 20rem; width: auto; height: auto; display: none; cursor: crosshair; border-radius: var(--radius-md); border: var(--border-w) solid var(--border);"
+      style: "max-width: 100%; max-height: 22rem; width: auto; height: auto; display: none; cursor: crosshair; border-radius: var(--radius-md); border: var(--border-w) solid var(--border);"
     });
 
     var emptyPlaceholder = window.FOSS.dom.el("div", {
@@ -525,12 +530,138 @@ window.FOSS = window.FOSS || {};
       text: "Open an image to preview and sample colors."
     });
 
-    var stageWrapper = window.FOSS.dom.el("div", {
-      className: "card card-compact items-center justify-center",
-      style: "min-height: 14rem; overflow: hidden; display: flex; background: var(--bg-surface-sunken);"
+    var stageScroll = window.FOSS.dom.el("div", {
+      className: "row items-center justify-center",
+      "data-testid": "palette-preview-scroll",
+      style: "width: 100%; min-height: 14rem; max-height: 26rem; overflow: auto; position: relative;"
     }, [
       previewCanvas,
       emptyPlaceholder
+    ]);
+
+    var zoomBadge = window.FOSS.dom.el("span", {
+      className: "badge neutral text-xs font-mono",
+      "data-testid": "palette-zoom-label",
+      text: "Fit"
+    });
+
+    function applyPreviewZoom() {
+      if (!currentImageObj || !previewCanvas.width) return;
+      if (previewFit) {
+        previewCanvas.style.setProperty("max-width", "100%");
+        previewCanvas.style.setProperty("max-height", "22rem");
+        previewCanvas.style.setProperty("width", "auto");
+        previewCanvas.style.setProperty("height", "auto");
+        previewCanvas.style.setProperty("image-rendering", "auto");
+        zoomBadge.textContent = "Fit";
+      } else {
+        previewCanvas.style.setProperty("max-width", "none");
+        previewCanvas.style.setProperty("max-height", "none");
+        previewCanvas.style.setProperty("width", Math.max(16, Math.round(previewCanvas.width * previewZoom)) + "px");
+        previewCanvas.style.setProperty("height", Math.max(16, Math.round(previewCanvas.height * previewZoom)) + "px");
+        previewCanvas.style.setProperty("image-rendering", previewZoom >= 1.5 ? "pixelated" : "auto");
+        zoomBadge.textContent = Math.round(previewZoom * 100) + "%";
+      }
+    }
+
+    function setZoomLevel(nextZoom) {
+      previewFit = false;
+      previewZoom = Math.max(0.25, Math.min(16, Math.round(nextZoom * 100) / 100));
+      applyPreviewZoom();
+    }
+
+    var zoomToolbar = window.FOSS.dom.el("div", {
+      className: "row gap-1 items-center justify-between w-full",
+      "data-testid": "palette-zoom-toolbar"
+    }, [
+      window.FOSS.dom.el("span", { className: "text-xs text-muted", text: "Scroll wheel or buttons to zoom; Shift+drag to pan; click to sample pixel" }),
+      window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
+        window.FOSS.dom.el("button", {
+          type: "button",
+          className: "btn btn-ghost btn-xs",
+          "data-testid": "palette-zoom-out-btn",
+          title: "Zoom Out",
+          text: "-",
+          onClick: function () {
+            setZoomLevel((previewFit ? 1.0 : previewZoom) / 1.25);
+          }
+        }),
+        zoomBadge,
+        window.FOSS.dom.el("button", {
+          type: "button",
+          className: "btn btn-ghost btn-xs",
+          "data-testid": "palette-zoom-in-btn",
+          title: "Zoom In",
+          text: "+",
+          onClick: function () {
+            setZoomLevel((previewFit ? 1.0 : previewZoom) * 1.25);
+          }
+        }),
+        window.FOSS.dom.el("button", {
+          type: "button",
+          className: "btn btn-ghost btn-xs",
+          "data-testid": "palette-zoom-100-btn",
+          title: "Actual 100% Pixel Size",
+          text: "100%",
+          onClick: function () {
+            setZoomLevel(1.0);
+          }
+        }),
+        window.FOSS.dom.el("button", {
+          type: "button",
+          className: "btn btn-ghost btn-xs",
+          "data-testid": "palette-zoom-fit-btn",
+          title: "Fit Image to Frame",
+          text: "Fit",
+          onClick: function () {
+            previewFit = true;
+            previewZoom = 1.0;
+            applyPreviewZoom();
+          }
+        })
+      ])
+    ]);
+
+    stageScroll.addEventListener("wheel", function (e) {
+      if (!currentImageObj) return;
+      e.preventDefault();
+      var base = previewFit ? 1.0 : previewZoom;
+      setZoomLevel(e.deltaY < 0 ? base * 1.2 : base / 1.2);
+    }, { passive: false });
+
+    stageScroll.addEventListener("mousedown", function (e) {
+      if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
+        e.preventDefault();
+        isPanningPreview = true;
+        panStart = {
+          x: e.clientX,
+          y: e.clientY,
+          scrollLeft: stageScroll.scrollLeft,
+          scrollTop: stageScroll.scrollTop
+        };
+        previewCanvas.style.setProperty("cursor", "grabbing");
+      }
+    });
+
+    window.addEventListener("mousemove", function (e) {
+      if (!isPanningPreview) return;
+      stageScroll.scrollLeft = panStart.scrollLeft - (e.clientX - panStart.x);
+      stageScroll.scrollTop = panStart.scrollTop - (e.clientY - panStart.y);
+    });
+
+    window.addEventListener("mouseup", function () {
+      if (isPanningPreview) {
+        isPanningPreview = false;
+        previewCanvas.style.setProperty("cursor", "crosshair");
+      }
+    });
+
+    var stageWrapper = window.FOSS.dom.el("div", {
+      className: "card card-compact flex-col gap-1",
+      style: "background: var(--bg-surface-sunken);"
+    }, [
+      zoomToolbar,
+      stageScroll
     ]);
 
     // Segmented Tabs & Clear Button
@@ -895,7 +1026,8 @@ window.FOSS = window.FOSS || {};
         redrawImagePins();
         previewCanvas.style.setProperty("display", "block");
         emptyPlaceholder.style.setProperty("display", "none");
-        stageWrapper.classList.add("checkerboard-bg");
+        applyPreviewZoom();
+        stageScroll.classList.add("checkerboard-bg");
         fileNameBadge.textContent = currentImagePath.split(/[/\\]/).pop() + " (" + img.width + "x" + img.height + ")";
         fileNameBadge.title = fileNameBadge.textContent;
       };
@@ -965,6 +1097,7 @@ window.FOSS = window.FOSS || {};
     });
 
     previewCanvas.addEventListener("click", function (e) {
+      if (isPanningPreview || e.shiftKey) return;
       if (!previewCanvas.width || !previewCanvas.height) return;
       var rect = previewCanvas.getBoundingClientRect();
       var scaleX = previewCanvas.width / rect.width;

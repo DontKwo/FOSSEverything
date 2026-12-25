@@ -154,8 +154,6 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          npm --prefix ui ci
-          npm --prefix ui run build
           uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
           cargo test --workspace
           cargo build --release -p fosseverything_desktop
@@ -323,8 +321,6 @@ jobs:
 
       - name: Build macOS Tauri App, Slim Worker, and DMG
         run: |
-          npm --prefix ui ci
-          npm --prefix ui run build
           uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
           cargo test --workspace
           cargo build --release -p fosseverything_desktop
@@ -388,8 +384,6 @@ jobs:
 
       - name: Build Linux Tauri Host, Slim Worker, and Archives
         run: |
-          npm --prefix ui ci
-          npm --prefix ui run build
           uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
           cargo test --workspace
           cargo build --release -p fosseverything_desktop
@@ -455,11 +449,9 @@ jobs:
           uv sync --locked --dev
           uv run python -m playwright install chromium --with-deps
 
-      - name: Build Astryx React UI & Run Playwright E2E
+      - name: Run Web UI & Offline Bridge Playwright E2E
         run: |
-          npm --prefix ui ci
-          npm --prefix ui run build
-          uv run pytest tests/ui/test_astryx_ui_e2e.py tests/test_offline_bridge.py tests/ui/test_offline_bridge_e2e.py tests/ui/test_ui_shell.py -q
+          uv run pytest tests/test_offline_bridge.py tests/ui/test_offline_bridge_e2e.py tests/ui/test_ui_shell.py tests/ui/test_ui_tools.py tests/ui/scenarios/test_layout_and_new_tools.py tests/ui/scenarios/test_tool_defaults_settings.py -q
 
   build-android:
     name: Build Android APK
@@ -499,13 +491,11 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Build Astryx UI + WASM into Android Assets
+      - name: Bundle Web App into Android Assets
         run: |
-          npm --prefix ui ci
-          npm --prefix ui run build
           rm -rf android/app/src/main/assets
           mkdir -p android/app/src/main/assets
-          cp -r ui/dist/* android/app/src/main/assets/
+          cp -r app/web/* android/app/src/main/assets/
 
       - name: Build Signed Release APK
         env:
@@ -578,10 +568,8 @@ jobs:
 
       - name: Prepare Pages Bundle
         run: |
-          npm --prefix ui ci
-          npm --prefix ui run build
           mkdir -p dist-pages
-          cp -r ui/dist/* dist-pages/
+          cp -r app/web/* dist-pages/
           cp assets/icon.png dist-pages/icon.png
           touch dist-pages/.nojekyll
 
@@ -721,8 +709,6 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y fonts-inter
           uv sync --locked --dev
-          npm --prefix ui ci
-          npm --prefix ui run build
           uv run --with playwright --with pillow python -m playwright install --with-deps chromium
           uv run --with playwright --with pillow python scripts/capture_screenshots.py --out-dir /tmp/foss-shots
           uv run --no-project --with pillow python "${{ runner.temp }}/_aitools/scripts/capture_screenshots.py" --sync-dir /tmp/foss-shots assets/screenshots --threshold 2.0

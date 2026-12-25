@@ -103,8 +103,110 @@ def _hex_to_rgb(color_hex: str) -> tuple[int, int, int]:
         return (0, 0, 0)
 
 
+def _auto_tune_options(rgba: np.ndarray) -> dict[str, Any]:
+    """Automatically infer optimal vectorization settings from image color & noise characteristics."""
+    alpha = rgba[:, :, 3]
+    fg_mask = alpha >= 24
+    fg_rgb = rgba[:, :, :3][fg_mask]
+    if len(fg_rgb) == 0:
+        fg_rgb = rgba[:, :, :3].reshape(-1, 3)
+
+    # Measure color saturation/chroma to detect monochrome / B&W line art vs color artwork.
+    max_ch = np.max(fg_rgb, axis=1).astype(np.int32)
+    min_ch = np.min(fg_rgb, axis=1).astype(np.int32)
+    chroma_p95 = float(np.percentile(max_ch - min_ch, 95))
+
+    # Measure high-frequency local grain/noise vs clean flat art.
+    gray = cv2.cvtColor(rgba[:, :, :3], cv2.COLOR_RGB2GRAY)
+    med = cv2.medianBlur(gray, 3)
+    noise_mad = float(np.mean(np.abs(gray.astype(np.float32) - med.astype(np.float32))))
+    is_noisy = noise_mad > 5.5
+
+    # Check if opaque image has a uniform solid outer border (auto-suppress background clutter in logos).
+    has_alpha = bool(np.any(alpha < 250))
+
+    if chroma_p95 <= 16.0:
+        # Monochrome / grayscale / line art
+        fg_gray = gray[fg_mask] if np.any(fg_mask) else gray.reshape(-1)
+        extremes_ratio = float(np.mean((fg_gray < 55) | (fg_gray > 200)))
+        if extremes_ratio >= 0.72:
+            return {
+                "details": "high",
+                "edges": "blurry" if is_noisy else "sharp",
+                "smoothness": "high",
+                "curve_fitting": "tight",
+                "layer_type": "unstack",
+                "color_mode": "bw",
+                "palette_mode": "unlimited",
+                "color_count": 2,
+                "bg_transparency": True,
+                "white_lines": False,
+                "invert": False,
+            }
+        return {
+            "details": "high" if not is_noisy else "medium",
+            "edges": "blurry" if is_noisy else "sharp",
+            "smoothness": "high",
+            "curve_fitting": "tight",
+            "layer_type": "stack",
+            "color_mode": "grayscale",
+            "palette_mode": "unlimited",
+            "color_count": 10,
+            "bg_transparency": has_alpha,
+            "white_lines": False,
+            "invert": False,
+        }
+
+    # Quantize to 5-bit RGB to estimate true unique palette richness.
+    quant = (fg_rgb >> 3).astype(np.uint8)
+    if len(quant) > 30000:
+        idx = np.linspace(0, len(quant) - 1, 30000, dtype=np.int32)
+        quant = quant[idx]
+    unique_buckets = len(np.unique(quant, axis=0))
+
+    if unique_buckets <= 48 and not is_noisy:
+        # Clean graphic, logo, icon, or flat vector illustration
+        est_colors = max(4, min(16, unique_buckets))
+        return {
+            "details": "high",
+            "edges": "sharp",
+            "smoothness": "high",
+            "curve_fitting": "tight",
+            "layer_type": "unstack",
+            "color_mode": "color",
+            "palette_mode": "unlimited",
+            "color_count": est_colors,
+            "bg_transparency": True,
+            "white_lines": True,
+            "invert": False,
+        }
+
+    # Rich illustration or photograph: stack largest-to-smallest so adjacent shapes never leave white seams.
+    return {
+        "details": "medium" if is_noisy else "high",
+        "edges": "blurry" if is_noisy else "sharp",
+        "smoothness": "high",
+        "curve_fitting": "tight",
+        "layer_type": "stack",
+        "color_mode": "color",
+        "palette_mode": "unlimited",
+        "color_count": 18 if is_noisy else 24,
+        "bg_transparency": has_alpha,
+        "white_lines": True,
+        "invert": False,
+    }
+
+
+def _rgb_to_lab_flat(rgb_pixels: np.ndarray) -> np.ndarray:
+    """Convert (N, 3) uint8 RGB pixels into float32 CIE Lab for perceptual clustering."""
+    if len(rgb_pixels) == 0:
+        return np.zeros((0, 3), dtype=np.float32)
+    lab = cv2.cvtColor(rgb_pixels.reshape(-1, 1, 3).astype(np.uint8), cv2.COLOR_RGB2LAB)
+    return lab.reshape(-1, 3).astype(np.float32)
+
+
 def _kmeans_palette(rgb_pixels: np.ndarray, k: int) -> np.ndarray:
-    """Compute *k* dominant RGB centroids using OpenCV k-means."""
+    """Compute *k* dominant perceptual RGB centroids via CIE Lab k-means++."""
     if len(rgb_pixels) == 0:
         return np.array([[0, 0, 0]], dtype=np.uint8)
     unique_count = len(np.unique(rgb_pixels.reshape(-1, 3), axis=0))
@@ -118,14 +220,23 @@ def _kmeans_palette(rgb_pixels: np.ndarray, k: int) -> np.ndarray:
         idx = np.linspace(0, len(sample) - 1, 40000, dtype=np.int32)
         sample = sample[idx]
 
-    data = np.float32(sample)
-    criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 1.0)
-    _compactness, _labels, centers = cv2.kmeans(data, eff_k, None, criteria, 3, cv2.KMEANS_PP_CENTERS)
-    return np.clip(np.round(centers), 0, 255).astype(np.uint8)
+    lab_data = _rgb_to_lab_flat(sample)
+    criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 25, 0.8)
+    _compactness, labels, _lab_centers = cv2.kmeans(lab_data, eff_k, None, criteria, 3, cv2.KMEANS_PP_CENTERS)
+    flat_labels = labels.reshape(-1)
+    rgb_centers: list[np.ndarray] = []
+    for cid in range(eff_k):
+        members = sample[flat_labels == cid]
+        if len(members) > 0:
+            # Median RGB per perceptual cluster preserves crisp flat graphic colors without muddying.
+            rgb_centers.append(np.median(members, axis=0).astype(np.uint8))
+    if not rgb_centers:
+        return np.array([[0, 0, 0]], dtype=np.uint8)
+    return np.array(rgb_centers, dtype=np.uint8)
 
 
 def analyze_image(path: str) -> dict[str, Any]:
-    """Inspect an image/PDF and return preview data URL + suggested color palettes."""
+    """Inspect an image/PDF and return preview data URL, suggested palettes, and auto options."""
     rgba, orig_w, orig_h = _load_rgba(path, max_dim=480)
     alpha_mask = rgba[:, :, 3] >= 24
     fg_pixels = rgba[:, :, :3][alpha_mask]
@@ -135,16 +246,15 @@ def analyze_image(path: str) -> dict[str, Any]:
     suggested: list[dict[str, Any]] = []
     for k in (4, 8, 16):
         centers = _kmeans_palette(fg_pixels, k)
-        # Sort by luminance
         order = np.argsort(0.299 * centers[:, 0] + 0.587 * centers[:, 1] + 0.114 * centers[:, 2])
         colors = [_rgb_to_hex(c) for c in centers[order]]
-        # Deduplicate close hexes while keeping order
         deduped: list[str] = []
         for hx in colors:
             if hx not in deduped:
                 deduped.append(hx)
         suggested.append({"label": f"{k} Colors", "colors": deduped})
 
+    auto_opts = _auto_tune_options(rgba)
     pil_preview = Image.fromarray(rgba, mode="RGBA")
     buf = io.BytesIO()
     pil_preview.save(buf, format="PNG")
@@ -156,6 +266,7 @@ def analyze_image(path: str) -> dict[str, Any]:
         "has_alpha": bool(np.any(rgba[:, :, 3] < 250)),
         "preview_data_url": f"data:image/png;base64,{b64}",
         "suggested_palettes": suggested,
+        "auto_options": auto_opts,
     }
 
 
@@ -334,7 +445,7 @@ def _trace_mask_paths(
     """Extract SVG path strings (handling holes via RETR_CCOMP when use_holes=True)."""
     clean_mask = _fill_small_holes(mask, max(6.0, min_area))
     mode = cv2.RETR_CCOMP if use_holes else cv2.RETR_EXTERNAL
-    contours, hierarchy = cv2.findContours(clean_mask, mode, cv2.CHAIN_APPROX_TC89_L1)
+    contours, hierarchy = cv2.findContours(clean_mask, mode, cv2.CHAIN_APPROX_NONE)
     if not contours:
         return [], []
 
@@ -378,9 +489,19 @@ def _trace_mask_paths(
 
 def vectorize_image(path: str, options: dict[str, Any] | None = None) -> dict[str, Any]:
     """Trace *path* into clean SVG markup and contour metadata."""
-    opts = options or {}
-    details = str(opts.get("details", "medium")).lower()
-    preset = _DETAIL_PRESETS.get(details, _DETAIL_PRESETS["medium"])
+    opts = dict(options or {})
+    if opts.get("auto"):
+        probe_rgba, _, _ = _load_rgba(path, max_dim=480)
+        tuned = _auto_tune_options(probe_rgba)
+        # Apply auto-detected defaults while respecting explicit user overrides like bg_transparency/bg_color
+        for k, v in tuned.items():
+            if k not in opts or opts.get("auto") is True:
+                if k in ("bg_transparency", "bg_color") and k in opts:
+                    continue
+                opts[k] = v
+
+    details = str(opts.get("details", "high")).lower()
+    preset = _DETAIL_PRESETS.get(details, _DETAIL_PRESETS["high"])
 
     edges = str(opts.get("edges", "sharp")).lower()
     smoothness = str(opts.get("smoothness", "high")).lower()
@@ -389,7 +510,7 @@ def vectorize_image(path: str, options: dict[str, Any] | None = None) -> dict[st
     bg_transparency = bool(opts.get("bg_transparency", True))
     bg_default = _rgb_to_hex((255, 255, 255))
     bg_color = str(opts.get("bg_color", bg_default)).strip() or bg_default
-    white_lines = bool(opts.get("white_lines", False))
+    white_lines = bool(opts.get("white_lines", layer_type == "unstack"))
 
     color_mode = str(opts.get("color_mode", "color")).lower()
     palette_mode = str(opts.get("palette_mode", "unlimited")).lower()
@@ -416,17 +537,19 @@ def vectorize_image(path: str, options: dict[str, Any] | None = None) -> dict[st
         fg_mask = np.ones((work_h, work_w), dtype=bool)
 
     work_area = float(work_w * work_h)
+    gray_probe = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    noise_mad = float(np.mean(np.abs(gray_probe.astype(np.float32) - cv2.medianBlur(gray_probe, 3).astype(np.float32))))
     if edges == "blurry":
         rgb = cv2.GaussianBlur(rgb, (7, 7), 1.6)
         if work_area >= 40000:
             rgb = cv2.medianBlur(rgb, 3)
-    else:
-        if work_area >= 40000:
-            rgb = cv2.pyrMeanShiftFiltering(rgb, sp=max(5, min(14, work_w // 90)), sr=26)
-            rgb = cv2.medianBlur(rgb, 3)
-            rgb = cv2.bilateralFilter(rgb, 7, 50, 50)
-        else:
-            rgb = cv2.bilateralFilter(rgb, 5, 42, 42)
+    elif noise_mad > 4.5 and work_area >= 40000:
+        # Only denoise genuinely grainy images; preserve crisp corners on clean logos/diagrams.
+        rgb = cv2.pyrMeanShiftFiltering(rgb, sp=max(5, min(14, work_w // 90)), sr=24)
+        rgb = cv2.medianBlur(rgb, 3)
+        rgb = cv2.bilateralFilter(rgb, 7, 50, 50)
+    elif noise_mad > 4.5:
+        rgb = cv2.bilateralFilter(rgb, 5, 42, 42)
 
     eps_factor = float(preset["eps"])
     min_area = max(float(preset["min_area"]), work_area * float(preset["min_ratio"]))
@@ -479,10 +602,10 @@ def vectorize_image(path: str, options: dict[str, Any] | None = None) -> dict[st
                 merge_dist = 28.0 if details in ("very_low", "low") else (22.0 if details == "medium" else 14.0)
                 centers = _merge_similar_centers(centers, rgb[fg_mask], min_dist=merge_dist)
 
-        # Assign every foreground pixel to nearest centroid
-        fg_flat = rgb[fg_mask].astype(np.int32)
-        c_int = centers.astype(np.int32)
-        dists = np.sum((fg_flat[:, None, :] - c_int[None, :, :]) ** 2, axis=2)
+        # Assign every foreground pixel to nearest perceptual CIE Lab centroid
+        fg_lab = _rgb_to_lab_flat(rgb[fg_mask])
+        c_lab = _rgb_to_lab_flat(centers)
+        dists = np.sum((fg_lab[:, None, :] - c_lab[None, :, :]) ** 2, axis=2)
         nearest = np.argmin(dists, axis=1)
 
         label_map = np.full((work_h, work_w), -1, dtype=np.int32)
@@ -500,8 +623,9 @@ def vectorize_image(path: str, options: dict[str, Any] | None = None) -> dict[st
         for idx, px_count in counts:
             col_hex = _rgb_to_hex(centers[idx])
             c_mask = (label_map == idx).astype(np.uint8) * 255
-            c_mask = cv2.morphologyEx(c_mask, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8), iterations=1)
-            c_mask = cv2.morphologyEx(c_mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8), iterations=1)
+            if noise_mad > 4.5:
+                c_mask = cv2.morphologyEx(c_mask, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8), iterations=1)
+                c_mask = cv2.morphologyEx(c_mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8), iterations=1)
             if layer_type == "stack" and len(counts) > 1:
                 c_mask = cv2.dilate(c_mask, np.ones((2, 2), np.uint8), iterations=1)
             d_list, cnts = _trace_mask_paths(

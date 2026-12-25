@@ -1,6 +1,7 @@
 """Regression tests covering SVG cleanup, 3D model ops queue/rotate/simplify, image resize px, HDF5 row/col plotting, data brokers default, tooltips, and sample cleanup."""
 from __future__ import annotations
 
+import concurrent.futures
 import pathlib
 import re
 from pathlib import Path
@@ -12,6 +13,7 @@ import trimesh
 from PIL import Image, ImageDraw
 
 from app.features.data_brokers import engine as db_engine
+from app.features.data_brokers.vendor import storage as fdb_storage
 from app.features.model3d import ops as m3d_ops
 from app.features.svg_converter import ops as svg_ops
 from app.web.api import WebApi
@@ -179,3 +181,69 @@ def test_no_sample_prompts_in_production_tools() -> None:
             line = txt[:m.start()].count("\n") + 1
             hits.append(f"{js_file.as_posix()}:{line}: {m.group(0)}")
     assert not hits, f"Found sample UI references in production JS: {hits}"
+
+
+def test_data_brokers_storage_concurrent_saves_no_race(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Concurrent threads saving state.json must serialize cleanly without WinError 2 or PermissionError."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "brokers_home"))
+    errors: list[Exception] = []
+
+    def _worker(idx: int) -> None:
+        try:
+            with fdb_storage.one_at_a_time():
+                st = fdb_storage.load()
+                st["brokers"][f"b_{idx}"] = {"name": f"Broker {idx}"}
+                fdb_storage.save(st)
+        except Exception as exc:  # noqa: 10
+            errors.append(exc)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(_worker, range(18)))
+
+    assert not errors, f"Concurrent storage errors: {errors}"
+    final_state = fdb_storage.load()
+    assert len(final_state["brokers"]) == 18
+
+
+def test_model3d_make_watertight_closes_open_mesh(tmp_path: Path) -> None:
+    """make_watertight closes an open mesh with missing faces into a watertight solid."""
+    box = trimesh.creation.box(extents=(10.0, 10.0, 10.0))
+    open_mesh = trimesh.Trimesh(vertices=box.vertices, faces=box.faces[:-2], process=False)
+    assert not open_mesh.is_watertight
+    src = tmp_path / "open_box.stl"
+    open_mesh.export(src)
+
+    api = WebApi()
+    out_stl = tmp_path / "solid_box.stl"
+    res = api.model3d_make_watertight({"file_path": str(src), "output_path": str(out_stl)})
+    assert res["ok"] is True
+    assert res["info"]["watertight"] is True
+    assert out_stl.is_file()
+
+
+def test_svg_converter_auto_tune_handles_logo_and_line_art(tmp_path: Path) -> None:
+    """Auto mode selects crisp defaults for both clean color logos and monochrome line art."""
+    logo = Image.new("RGBA", (240, 240), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(logo)
+    draw.rectangle([20, 20, 120, 120], fill=(210, 45, 45, 255))
+    draw.ellipse([100, 100, 220, 220], fill=(35, 110, 225, 255))
+    logo_path = tmp_path / "clean_logo.png"
+    logo.save(logo_path)
+
+    analysis = svg_ops.analyze_image(str(logo_path))
+    assert "auto_options" in analysis
+    assert analysis["auto_options"]["color_mode"] == "color"
+    vec = svg_ops.vectorize_image(str(logo_path), {"auto": True})
+    assert vec["path_count"] >= 2
+    assert vec["color_count"] >= 2
+
+    bw_img = Image.new("RGB", (240, 240), (255, 255, 255))
+    bw_draw = ImageDraw.Draw(bw_img)
+    bw_draw.rectangle([40, 40, 200, 200], outline=(10, 10, 10), width=12)
+    bw_path = tmp_path / "line_art.png"
+    bw_img.save(bw_path)
+
+    bw_analysis = svg_ops.analyze_image(str(bw_path))
+    assert bw_analysis["auto_options"]["color_mode"] == "bw"
+    bw_vec = svg_ops.vectorize_image(str(bw_path), {"auto": True})
+    assert bw_vec["path_count"] >= 1

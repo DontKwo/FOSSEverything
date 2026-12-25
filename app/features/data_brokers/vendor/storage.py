@@ -5,7 +5,10 @@ import errno
 import json
 import os
 import shutil
+import stat
 import sys
+import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -75,20 +78,59 @@ def damaged(file, backup):
     raise errors.Oops(said + 'There is no earlier copy. To start again, move that file somewhere else (keep it: it may still be readable by eye) and run "setup".')
 
 
+def _ensure_writable(path):
+    """Clear read-only file attribute on Windows before replacing or copying."""
+    try:
+        if path.exists():
+            os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+    except OSError:
+        pass
+
+
 def save(state):
-    file = home() / 'state.json'
-    temp = file.with_suffix('.tmp')
-    temp.write_text(json.dumps(state, indent=1, ensure_ascii=False), encoding='utf-8')
-    only_you(temp, 0o600)
-    if file.exists():  # the state as it was before this save: the way back if this file is ever damaged
-        shutil.copyfile(file, file.with_suffix('.bak'))
-        only_you(file.with_suffix('.bak'), 0o600)
-    os.replace(temp, file)
-    pages.refresh_pages(state)
+    # FOSSEverything fix: serialize saves across threads, use unique temp files, and retry transient Windows file locks.
+    with _PROCESS_LOCK:
+        file = home() / 'state.json'
+        file.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(state, indent=1, ensure_ascii=False)
+        fd, raw_temp = tempfile.mkstemp(prefix='state.', suffix='.tmp', dir=str(file.parent))
+        temp = Path(raw_temp)
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+                fh.write(payload)
+                fh.flush()
+                try:
+                    os.fsync(fh.fileno())
+                except OSError:
+                    pass
+            only_you(temp, 0o600)
+            if file.exists():  # the state as it was before this save: the way back if this file is ever damaged
+                bak = file.with_suffix('.bak')
+                _ensure_writable(bak)
+                shutil.copyfile(file, bak)
+                only_you(bak, 0o600)
+            _ensure_writable(file)
+            for attempt in range(6):
+                try:
+                    os.replace(temp, file)
+                    break
+                except PermissionError:
+                    if attempt == 5:
+                        raise
+                    time.sleep(0.03 * (attempt + 1))
+            only_you(file, 0o600)
+        finally:
+            if temp.exists():
+                try:
+                    temp.unlink()
+                except OSError:
+                    pass
+        pages.refresh_pages(state)
 
 
 LOCK_WAIT = 10  # seconds a run waits for another to finish before it says so and stops
-held = 0
+_PROCESS_LOCK = threading.RLock()
+_THREAD_HELD = threading.local()
 
 
 BUSY = {errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EDEADLK}  # what a system says when another run holds the lock
@@ -118,29 +160,31 @@ def one_at_a_time(wait=None):
     each save what it read, and the later save would forget what the earlier one recorded: a letter that went out
     would be a draft again, and would go out twice. The system holds the lock and lets go of it when the run ends,
     however it ends, so a run that crashed never blocks the next."""
-    global held
-    if held:  # this run already has it
+    # FOSSEverything fix: guard across both threads (RLock + thread-local depth) and processes (state.lock).
+    depth = getattr(_THREAD_HELD, 'depth', 0)
+    if depth:  # this thread already holds the lock
         yield
         return
-    try:
-        handle = open(home() / 'state.lock', 'a+')
-    except OSError:  # a folder that takes no new file: no lock, as before, and the save says what is wrong
-        handle = None
-    try:
-        until = time.monotonic() + (LOCK_WAIT if wait is None else wait)
-        while handle and not take(handle):
-            if time.monotonic() >= until:
-                raise errors.Oops('Another run of this tool is still working (a scheduled "auto", or a window you left open in the middle of something). '
-                                  'Nothing was changed. Try again when it has finished.')
-            time.sleep(0.2)
-        held += 1
+    with _PROCESS_LOCK:
         try:
-            yield
+            handle = open(home() / 'state.lock', 'a+')
+        except OSError:  # a folder that takes no new file: no lock, as before, and the save says what is wrong
+            handle = None
+        try:
+            until = time.monotonic() + (LOCK_WAIT if wait is None else wait)
+            while handle and not take(handle):
+                if time.monotonic() >= until:
+                    raise errors.Oops('Another run of this tool is still working (a scheduled "auto", or a window you left open in the middle of something). '
+                                      'Nothing was changed. Try again when it has finished.')
+                time.sleep(0.2)
+            _THREAD_HELD.depth = 1
+            try:
+                yield
+            finally:
+                _THREAD_HELD.depth = 0
         finally:
-            held -= 1
-    finally:
-        if handle:
-            handle.close()  # closing the file lets go of the lock
+            if handle:
+                handle.close()  # closing the file lets go of the lock
 
 
 def outbox(name):

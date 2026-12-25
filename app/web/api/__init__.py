@@ -227,6 +227,7 @@ setattr(WebApi, "model3d_export", LazyMethod("model3d_export", "app.web.api.tool
 setattr(WebApi, "model3d_info", LazyMethod("model3d_info", "app.web.api.tool_model3d", "Model3dApiMixin"))
 setattr(WebApi, "model3d_load", LazyMethod("model3d_load", "app.web.api.tool_model3d", "Model3dApiMixin"))
 setattr(WebApi, "model3d_load_mesh", LazyMethod("model3d_load_mesh", "app.web.api.tool_model3d", "Model3dApiMixin"))
+setattr(WebApi, "model3d_make_watertight", LazyMethod("model3d_make_watertight", "app.web.api.tool_model3d", "Model3dApiMixin"))
 setattr(WebApi, "model3d_measure", LazyMethod("model3d_measure", "app.web.api.tool_model3d", "Model3dApiMixin"))
 setattr(WebApi, "model3d_repair", LazyMethod("model3d_repair", "app.web.api.tool_model3d", "Model3dApiMixin"))
 setattr(WebApi, "model3d_repair_mesh", LazyMethod("model3d_repair_mesh", "app.web.api.tool_model3d", "Model3dApiMixin"))

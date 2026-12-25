@@ -166,11 +166,12 @@ fn foss_api(
             return json!({ "ok": false, "code": "InvalidJson", "error": e.to_string() }).to_string();
         }
     };
-    match dispatch_core_method(&method, &params) {
-        Ok(val) => val.to_string(),
-        Err(CoreError::DesktopRequired(_)) => worker.invoke(&method, &params).to_string(),
-        Err(e) => json!({ "ok": false, "code": "CoreError", "error": e.to_string() }).to_string(),
+    if method == "ping" {
+        if let Ok(val) = dispatch_core_method(&method, &params) {
+            return val.to_string();
+        }
     }
+    worker.invoke(&method, &params).to_string()
 }
 
 fn run_self_test() -> i32 {
@@ -264,10 +265,18 @@ fn main() {
         }
     };
 
+    let launch_paths: Vec<String> = raw_args
+        .iter()
+        .filter(|arg| !arg.starts_with('-'))
+        .cloned()
+        .collect();
+    let launch_json = serde_json::to_string(&launch_paths).unwrap_or_else(|_| "[]".to_string());
+
     tauri::Builder::default()
         .manage(LazyWorkerState::default())
         .invoke_handler(tauri::generate_handler![foss_api])
-        .setup(|app| {
+        .setup(move |app| {
+            let init_script = format!("window.__FOSS_LAUNCH_PATHS__ = {launch_json};");
             let win = tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
@@ -276,6 +285,7 @@ fn main() {
             .title("FOSSEverything")
             .inner_size(1200.0, 780.0)
             .min_inner_size(760.0, 540.0)
+            .initialization_script(&init_script)
             .build()?;
             let _ = win.set_focus();
             Ok(())

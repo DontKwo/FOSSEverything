@@ -9,6 +9,14 @@ window.FOSS = window.FOSS || {};
     window.FOSS.tooltips.init();
     if (window.FOSS.resizer) window.FOSS.resizer.init();
 
+    // Prevent mousewheel scrolling from accidentally altering focused number inputs.
+    document.addEventListener("wheel", function () {
+      var active = document.activeElement;
+      if (active && active.tagName === "INPUT" && active.type === "number") {
+        active.blur();
+      }
+    }, { passive: true });
+
     // Check collapsed sidebar and minimized topbar settings
     var initAppEl = document.querySelector(".app");
     if (initAppEl) {
@@ -21,8 +29,12 @@ window.FOSS = window.FOSS || {};
     }
 
     // Initial route: render configured startup workspace immediately on DOM ready
+    var launchPaths = Array.isArray(window.__FOSS_LAUNCH_PATHS__) ? window.__FOSS_LAUNCH_PATHS__.filter(Boolean) : [];
     var initialView = window.FOSS.store.get("startup_view", "home") || "home";
     window.FOSS.router.open(initialView);
+    if (launchPaths.length > 0) {
+      openPaths(launchPaths);
+    }
 
     // Asynchronously synchronize settings from Python backend
     window.FOSS.store.loadAll().then(function () {

@@ -206,22 +206,45 @@ window.FOSS = window.FOSS || {};
       }
     });
 
+    var autoCheck = window.FOSS.dom.el("input", {
+      type: "checkbox",
+      checked: true,
+      "data-testid": "svg_converter-auto-check",
+      "aria-label": "Auto-calculate optimal vector settings",
+      title: "Automatically detect image type, optimal colors, and edge sharpness"
+    });
+
+    var autoBadge = window.FOSS.dom.el("span", {
+      className: "badge neutral text-xs",
+      "data-testid": "svg_converter-auto-summary",
+      text: "Auto"
+    });
+
+    var scheduleRevectorize = null;
+    function onManualOptionChange() {
+      autoCheck.checked = false;
+      autoBadge.textContent = "Custom";
+      if (scheduleRevectorize) scheduleRevectorize();
+    }
+
     // SVGConverter.app Settings Controls
     var detailsSelect = window.FOSS.dom.el("select", {
       className: "select select-sm svg-select-compact",
       "data-testid": "svg_converter-details-select",
-      "aria-label": "Details"
+      "aria-label": "Details",
+      onChange: onManualOptionChange
     }, [
       window.FOSS.dom.el("option", { value: "very_low", text: "Very Low" }),
       window.FOSS.dom.el("option", { value: "low", text: "Low" }),
-      window.FOSS.dom.el("option", { value: "medium", text: "Medium", selected: true }),
-      window.FOSS.dom.el("option", { value: "high", text: "High" })
+      window.FOSS.dom.el("option", { value: "medium", text: "Medium" }),
+      window.FOSS.dom.el("option", { value: "high", text: "High", selected: true })
     ]);
 
     var edgesSelect = window.FOSS.dom.el("select", {
       className: "select select-sm svg-select-compact",
       "data-testid": "svg_converter-edges-select",
-      "aria-label": "Edges"
+      "aria-label": "Edges",
+      onChange: onManualOptionChange
     }, [
       window.FOSS.dom.el("option", { value: "sharp", text: "Sharp", selected: true }),
       window.FOSS.dom.el("option", { value: "blurry", text: "Blurry" })
@@ -230,7 +253,8 @@ window.FOSS = window.FOSS || {};
     var smoothnessSelect = window.FOSS.dom.el("select", {
       className: "select select-sm svg-select-compact",
       "data-testid": "svg_converter-smoothness-select",
-      "aria-label": "Smoothness"
+      "aria-label": "Smoothness",
+      onChange: onManualOptionChange
     }, [
       window.FOSS.dom.el("option", { value: "medium", text: "Medium" }),
       window.FOSS.dom.el("option", { value: "high", text: "High", selected: true })
@@ -239,7 +263,8 @@ window.FOSS = window.FOSS || {};
     var curveSelect = window.FOSS.dom.el("select", {
       className: "select select-sm svg-select-compact",
       "data-testid": "svg_converter-curve-select",
-      "aria-label": "Curve Fitting"
+      "aria-label": "Curve Fitting",
+      onChange: onManualOptionChange
     }, [
       window.FOSS.dom.el("option", { value: "loose", text: "Loose" }),
       window.FOSS.dom.el("option", { value: "tight", text: "Tight", selected: true })
@@ -248,7 +273,8 @@ window.FOSS = window.FOSS || {};
     var layerTypeSelect = window.FOSS.dom.el("select", {
       className: "select select-sm svg-select-compact",
       "data-testid": "svg_converter-layer-select",
-      "aria-label": "Layer Type"
+      "aria-label": "Layer Type",
+      onChange: onManualOptionChange
     }, [
       window.FOSS.dom.el("option", { value: "unstack", text: "Unstack", selected: true }),
       window.FOSS.dom.el("option", { value: "stack", text: "Stack" }),
@@ -261,6 +287,7 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Color Mode",
       onChange: function () {
         updateColorUi();
+        onManualOptionChange();
       }
     }, [
       window.FOSS.dom.el("option", { value: "color", text: "Full Color", selected: true }),
@@ -274,6 +301,7 @@ window.FOSS = window.FOSS || {};
       "aria-label": "Palette Mode",
       onChange: function () {
         updateColorUi();
+        onManualOptionChange();
       }
     }, [
       window.FOSS.dom.el("option", { value: "unlimited", text: "Unlimited", selected: true }),
@@ -283,7 +311,8 @@ window.FOSS = window.FOSS || {};
     var colorCountSelect = window.FOSS.dom.el("select", {
       className: "select select-sm svg-select-compact",
       "data-testid": "svg_converter-colorcount-select",
-      "aria-label": "Number of Colors"
+      "aria-label": "Number of Colors",
+      onChange: onManualOptionChange
     }, [
       window.FOSS.dom.el("option", { value: "2", text: "2" }),
       window.FOSS.dom.el("option", { value: "4", text: "4" }),
@@ -423,22 +452,18 @@ window.FOSS = window.FOSS || {};
       ]);
     }
 
-    var setupCard = window.FOSS.dom.el("div", {
-      className: "card card-compact tool-setup-panel",
-      "data-testid": "svg_converter-setup-panel"
+    var advancedDetails = window.FOSS.dom.el("details", {
+      className: "more-options-disclosure",
+      "data-testid": "svg_converter-advanced-disclosure"
     }, [
-      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
-        addBtn,
-        clearBtn,
-        viewSelect,
-        fitBtn,
-        outlineBtn,
-        labeledCtrl("Format", formatSelect),
-        vectorizeBtn,
-        downloadBtn,
-        copySvgBtn
+      window.FOSS.dom.el("summary", {
+        className: "row gap-1 items-center",
+        "data-testid": "svg_converter-advanced-toggle"
+      }, [
+        window.FOSS.icons.el("sliders", 13),
+        window.FOSS.dom.el("span", { text: "Fine-tune Vector Settings" })
       ]),
-      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+      window.FOSS.dom.el("div", { className: "tool-setup-bar mt-1" }, [
         labeledCtrl("Details", detailsSelect),
         labeledCtrl("Edges", edgesSelect),
         labeledCtrl("Smoothness", smoothnessSelect),
@@ -458,7 +483,47 @@ window.FOSS = window.FOSS || {};
           window.FOSS.dom.el("span", { text: "White Lines" })
         ]),
         invertLabel
+      ])
+    ]);
+
+    autoCheck.addEventListener("change", function () {
+      autoBadge.textContent = autoCheck.checked ? "Auto" : "Custom";
+      if (currentFiles.length === 1) {
+        runVectorize();
+      }
+    });
+
+    var revectorTimer = null;
+    scheduleRevectorize = function () {
+      if (currentFiles.length !== 1) return;
+      if (revectorTimer) clearTimeout(revectorTimer);
+      revectorTimer = setTimeout(function () {
+        revectorTimer = null;
+        runVectorize();
+      }, 200);
+    };
+
+    var setupCard = window.FOSS.dom.el("div", {
+      className: "card card-compact tool-setup-panel",
+      "data-testid": "svg_converter-setup-panel"
+    }, [
+      window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
+        addBtn,
+        clearBtn,
+        window.FOSS.dom.el("label", { className: "row gap-1 items-center text-xs", title: "Automatically pick optimal colors, edges, and layering for each image" }, [
+          autoCheck,
+          window.FOSS.dom.el("span", { text: "Auto Settings" })
+        ]),
+        autoBadge,
+        viewSelect,
+        fitBtn,
+        outlineBtn,
+        labeledCtrl("Format", formatSelect),
+        vectorizeBtn,
+        downloadBtn,
+        copySvgBtn
       ]),
+      advancedDetails,
       batchRow,
       progressComp.el
     ]);
@@ -477,6 +542,7 @@ window.FOSS = window.FOSS || {};
 
     function currentOptions() {
       return {
+        auto: autoCheck.checked,
         details: detailsSelect.value,
         edges: edgesSelect.value,
         smoothness: smoothnessSelect.value,
@@ -602,7 +668,21 @@ window.FOSS = window.FOSS || {};
           currentWidth = res.width || 0;
           currentHeight = res.height || 0;
           suggestedPalettes = res.suggested_palettes || [];
-          statusBar.textContent = "Loaded " + currentFiles[0] + " (" + currentWidth + "x" + currentHeight + "). Click Vectorize.";
+          if (res.auto_options && autoCheck.checked) {
+            var ao = res.auto_options;
+            if (ao.details) detailsSelect.value = ao.details;
+            if (ao.edges) edgesSelect.value = ao.edges;
+            if (ao.smoothness) smoothnessSelect.value = ao.smoothness;
+            if (ao.curve_fitting) curveSelect.value = ao.curve_fitting;
+            if (ao.layer_type) layerTypeSelect.value = ao.layer_type;
+            if (ao.color_mode) colorModeSelect.value = ao.color_mode;
+            if (ao.palette_mode) paletteModeSelect.value = ao.palette_mode;
+            if (typeof ao.bg_transparency === "boolean") bgTransparencyCheck.checked = ao.bg_transparency;
+            if (typeof ao.white_lines === "boolean") whiteLinesCheck.checked = ao.white_lines;
+            updateColorUi();
+            autoBadge.textContent = "Auto: " + String(ao.color_mode || "color").toUpperCase() + " (" + String(ao.layer_type || "unstack") + ")";
+          }
+          statusBar.textContent = "Loaded " + currentFiles[0] + " (" + currentWidth + "x" + currentHeight + "). Vectorizing automatically...";
           renderStage();
           runVectorize();
         });

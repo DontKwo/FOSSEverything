@@ -16,8 +16,8 @@ except Exception:
 
 assets_dir = os.path.join(ROOT_DIR, 'assets')
 assets_datas = [(assets_dir, 'assets')] if os.path.exists(assets_dir) else []
-web_dir = os.path.join(ROOT_DIR, 'ui', 'dist') if os.path.isdir(os.path.join(ROOT_DIR, 'ui', 'dist')) else os.path.join(ROOT_DIR, 'app', 'web')
-web_datas = [(web_dir, 'ui/dist')] if os.path.exists(web_dir) else []
+web_dir = os.path.join(ROOT_DIR, 'app', 'web')
+web_datas = [(web_dir, 'app/web')] if os.path.exists(web_dir) else []
 webview_datas = []
 
 # Collect language_tool_python package data (integrity.toml etc)

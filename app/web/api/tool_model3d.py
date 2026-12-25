@@ -112,6 +112,20 @@ class Model3dApiMixin:
         return self.model3d_repair(params)
 
     @api_method
+    def model3d_make_watertight(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Convert mesh or tessellated solid into a watertight manifold mesh.
+        from app.features.model3d.ops import export, info, load, make_watertight  # noqa: 13
+
+        require(params, "file_path", "output_path")
+        file_path = str(params["file_path"])
+        output_path = str(params["output_path"])
+        model_data = load(file_path)
+        solid = make_watertight(model_data)
+        export(solid, output_path)
+        new_stats = info(solid)
+        return ok(output_path=output_path, info=new_stats)
+
+    @api_method
     def model3d_scale(self, params: dict[str, Any]) -> dict[str, Any]:
         # Rescale model dimensions by uniform or axis-specific factors.
         from app.features.model3d.ops import export, info, load, scale  # noqa: 13

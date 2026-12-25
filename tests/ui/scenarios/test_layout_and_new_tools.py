@@ -117,3 +117,60 @@ def test_topbar_minimize_restore_and_stage_proportions(page: Page, api: Any) -> 
     page.click("[data-testid='topbar-restore-btn']")
     page.wait_for_timeout(150)
     assert page.locator(".topbar").is_visible()
+
+
+def test_model3d_live_controls_watertight_clear_and_cut_edit(page: Page, api: Any) -> None:
+    """3D Model Studio auto-updates size/simplify, offers Clear/Watertight/Edit plane buttons."""
+    cube_stl = str(FIXTURES_DIR / "cube.stl")
+    api._dialog_answers.clear()
+    api._dialog_answers.append([cube_stl])
+
+    page.evaluate("window.FOSS.router.open('model3d', 'inspector')")
+    page.click("[data-testid='model3d-open-btn']")
+    page.wait_for_timeout(300)
+
+    # Simplify defaults to 100% and shows live face estimate
+    expect(page.locator("[data-testid='model3d-simplify-ratio']")).to_have_value("100")
+    expect(page.locator("[data-testid='model3d-simplify-est']")).to_contain_text("100%")
+
+    # Typing scale updates Size display live without clicking Apply Scale
+    orig_size = page.locator("[data-testid='model3d-bbox-lwh']").inner_text()
+    page.fill("[data-testid='model3d-scale-factor']", "2.0")
+    page.wait_for_timeout(300)
+    scaled_size = page.locator("[data-testid='model3d-bbox-lwh']").inner_text()
+    assert scaled_size != orig_size
+    assert "scaled" in scaled_size
+
+    # Clear measurement points button and Make Watertight button exist and work
+    page.click("[data-testid='model3d-measure-btn']")
+    page.wait_for_timeout(200)
+    page.click("[data-testid='model3d-clear-measure-btn']")
+    expect(page.locator("[data-testid='model3d-distance-value']")).to_have_text("--")
+    expect(page.locator("[data-testid='model3d-watertight-btn']")).to_be_visible()
+
+    # Cut plane list renders structured Edit button
+    page.evaluate("window.FOSS.router.open('model3d', 'cut')")
+    expect(page.locator("[data-testid='model3d-edit-plane-btn-0']")).to_be_visible()
+    expect(page.locator("[data-testid='model3d-edit-plane-btn-0']")).to_contain_text("Edit")
+
+
+def test_palette_image_zoom_and_svg_auto_settings(page: Page, api: Any) -> None:
+    """Palette tab supports image zoom controls and SVG Converter defaults to Auto Settings."""
+    sample = str(FIXTURES_DIR / "sample.png")
+    api._dialog_answers.clear()
+    api._dialog_answers.append([sample])
+
+    page.evaluate("window.FOSS.router.open('palette', 'main')")
+    page.click("[data-testid='palette-file-picker-browse']")
+    page.wait_for_timeout(350)
+    expect(page.locator("[data-testid='palette-zoom-label']")).to_have_text("Fit")
+    page.click("[data-testid='palette-zoom-in-btn']")
+    assert page.locator("[data-testid='palette-zoom-label']").inner_text() == "125%"
+    page.click("[data-testid='palette-zoom-100-btn']")
+    assert page.locator("[data-testid='palette-zoom-label']").inner_text() == "100%"
+    page.click("[data-testid='palette-zoom-fit-btn']")
+    assert page.locator("[data-testid='palette-zoom-label']").inner_text() == "Fit"
+
+    page.evaluate("window.FOSS.router.open('svg_converter', 'main')")
+    assert page.locator("[data-testid='svg_converter-auto-check']").is_checked()
+    assert page.locator("[data-testid='svg_converter-advanced-toggle']").is_visible()

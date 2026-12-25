@@ -28,6 +28,25 @@ window.FOSS = window.FOSS || {};
   var measureVisual = { a: null, b: null };
   var pickMode = null;
   var opsQueue = [];
+  var liveDraftOps = { scale: null, rotate: null, simplify: null };
+  var livePreviewTimer = null;
+
+  function getEffectiveOperations() {
+    var list = opsQueue.slice();
+    if (liveDraftOps.scale) list.push(liveDraftOps.scale);
+    if (liveDraftOps.rotate) list.push(liveDraftOps.rotate);
+    if (liveDraftOps.simplify) list.push(liveDraftOps.simplify);
+    return list;
+  }
+
+  function scheduleLivePreview(onDone) {
+    if (!currentModelPath) return;
+    if (livePreviewTimer) clearTimeout(livePreviewTimer);
+    livePreviewTimer = setTimeout(function () {
+      livePreviewTimer = null;
+      applyOperationsPreview(onDone);
+    }, 180);
+  }
 
   var DEFAULT_BINDINGS = {
     leftDrag: "rotate",
@@ -1313,7 +1332,7 @@ window.FOSS = window.FOSS || {};
     if (!currentModelPath) return Promise.resolve(null);
     return window.FOSS.api("model3d_apply_ops", {
       file_path: currentModelPath,
-      operations: opsQueue
+      operations: getEffectiveOperations()
     }).then(function (res) {
       if (res && res.ok !== false) {
         applyMeshBufferResponse(res);
@@ -1329,6 +1348,11 @@ window.FOSS = window.FOSS || {};
   function loadModelGeometry(path, onLoaded) {
     currentModelPath = path;
     opsQueue = [];
+    liveDraftOps = { scale: null, rotate: null, simplify: null };
+    if (livePreviewTimer) {
+      clearTimeout(livePreviewTimer);
+      livePreviewTimer = null;
+    }
     measureVisual.a = null;
     measureVisual.b = null;
     window.FOSS.api("model3d_load", { file_path: path }).then(function (res) {
@@ -1432,18 +1456,36 @@ window.FOSS = window.FOSS || {};
       }
     });
 
+    var watertightBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      "data-testid": "model3d-watertight-btn",
+      title: "Attempt to close open shells and non-manifold holes into a watertight solid mesh",
+      text: "Make Watertight",
+      onClick: function () {
+        if (!currentModelPath) return;
+        opsQueue.push({ op: "make_watertight", label: "Make Watertight Solid" });
+        applyOperationsPreview(function (res) {
+          var isWt = res && res.info && res.info.watertight;
+          window.FOSS.toast.show({
+            message: isWt ? "Mesh converted to watertight solid (queued for save)." : "Watertight repair pass applied (queued for save).",
+            type: isWt ? "success" : "info"
+          });
+        });
+      }
+    });
+
     var saveModifiedBtn = window.FOSS.dom.el("button", {
       className: "btn btn-primary btn-sm",
       "data-testid": "model3d-save-modified-btn",
-      title: "Save current preview with all queued operations applied",
-      text: "Save Model...",
+      title: "Save or convert current preview with all edits applied",
+      text: "Save / Export...",
       onClick: function () {
         if (!currentModelPath) return;
-        pickModelSavePath("Save Modified 3D Model").then(function (outP) {
+        pickModelSavePath("Save / Export 3D Model").then(function (outP) {
           if (!outP) return;
           window.FOSS.api("model3d_apply_ops", {
             file_path: currentModelPath,
-            operations: opsQueue,
+            operations: getEffectiveOperations(),
             output_path: outP
           }).then(function (res) {
             if (res && res.output_path) {
@@ -1463,6 +1505,7 @@ window.FOSS = window.FOSS || {};
     var rightGroup = window.FOSS.dom.el("div", { className: "row gap-1 items-center flex-wrap" }, [
       centerOriginBtn,
       repairBtn,
+      watertightBtn,
       saveModifiedBtn
     ]);
 
@@ -1550,10 +1593,17 @@ window.FOSS = window.FOSS || {};
         var dx = modelBounds.max[0] - modelBounds.min[0];
         var dy = modelBounds.max[1] - modelBounds.min[1];
         var dz = modelBounds.max[2] - modelBounds.min[2];
-        lwhEl.textContent = dx.toFixed(2) + " x " + dy.toFixed(2) + " x " + dz.toFixed(2) + " " + unitLabel();
+        var fxLive = (typeof scaleXInput !== "undefined" && !liveDraftOps.scale) ? (parseFloat(scaleXInput.value) || 1.0) : 1.0;
+        var fyLive = (typeof scaleYInput !== "undefined" && !liveDraftOps.scale) ? (parseFloat(scaleYInput.value) || 1.0) : 1.0;
+        var fzLive = (typeof scaleZInput !== "undefined" && !liveDraftOps.scale) ? (parseFloat(scaleZInput.value) || 1.0) : 1.0;
+        var scaledNote = (fxLive !== 1 || fyLive !== 1 || fzLive !== 1) ? " (scaled)" : "";
+        lwhEl.textContent = (dx * fxLive).toFixed(2) + " x " + (dy * fyLive).toFixed(2) + " x " + (dz * fzLive).toFixed(2) + " " + unitLabel() + scaledNote;
       }
       if (typeof updateDimReadouts === "function") {
         updateDimReadouts();
+      }
+      if (typeof updateSimplifyEstimate === "function") {
+        updateSimplifyEstimate();
       }
     }
 
@@ -1629,10 +1679,51 @@ window.FOSS = window.FOSS || {};
       var fx = parseFloat(scaleXInput.value) || 1.0;
       var fy = parseFloat(scaleYInput.value) || 1.0;
       var fz = parseFloat(scaleZInput.value) || 1.0;
+      var appX = liveDraftOps.scale ? (liveDraftOps.scale.factor_x || 1.0) : 1.0;
+      var appY = liveDraftOps.scale ? (liveDraftOps.scale.factor_y || 1.0) : 1.0;
+      var appZ = liveDraftOps.scale ? (liveDraftOps.scale.factor_z || 1.0) : 1.0;
+      var multX = liveScaleSynced ? (fx / appX) : fx;
+      var multY = liveScaleSynced ? (fy / appY) : fy;
+      var multZ = liveScaleSynced ? (fz / appZ) : fz;
 
-      dimXReadout.textContent = "X: " + (dx * fx).toFixed(2) + " " + unitLabel();
-      dimYReadout.textContent = "Y: " + (dy * fy).toFixed(2) + " " + unitLabel();
-      dimZReadout.textContent = "Z: " + (dz * fz).toFixed(2) + " " + unitLabel();
+      dimXReadout.textContent = "X: " + (dx * multX).toFixed(2) + " " + unitLabel();
+      dimYReadout.textContent = "Y: " + (dy * multY).toFixed(2) + " " + unitLabel();
+      dimZReadout.textContent = "Z: " + (dz * multZ).toFixed(2) + " " + unitLabel();
+      var lwhEl = panel.querySelector("[data-testid='model3d-bbox-lwh']");
+      if (lwhEl) {
+        var isScaled = Math.abs(fx - 1) > 1e-4 || Math.abs(fy - 1) > 1e-4 || Math.abs(fz - 1) > 1e-4;
+        lwhEl.textContent = (dx * multX).toFixed(2) + " x " + (dy * multY).toFixed(2) + " x " + (dz * multZ).toFixed(2) + " " + unitLabel() + (isScaled ? " (scaled)" : "");
+      }
+    }
+
+    var liveScaleSynced = false;
+
+    function onScaleInputChanged() {
+      var factor = parseFloat(factorInput.value || "1.0");
+      var fx = uniformCheck.checked ? factor : parseFloat(scaleXInput.value || factorInput.value || "1.0");
+      var fy = uniformCheck.checked ? factor : parseFloat(scaleYInput.value || factorInput.value || "1.0");
+      var fz = uniformCheck.checked ? factor : parseFloat(scaleZInput.value || factorInput.value || "1.0");
+      if (!Number.isFinite(fx) || fx <= 0) fx = 1.0;
+      if (!Number.isFinite(fy) || fy <= 0) fy = 1.0;
+      if (!Number.isFinite(fz) || fz <= 0) fz = 1.0;
+      if (Math.abs(fx - 1) > 1e-4 || Math.abs(fy - 1) > 1e-4 || Math.abs(fz - 1) > 1e-4) {
+        liveDraftOps.scale = {
+          op: "scale",
+          factor: factor,
+          factor_x: fx,
+          factor_y: fy,
+          factor_z: fz,
+          label: uniformCheck.checked ? ("Scale x" + fx) : ("Scale (" + fx + ", " + fy + ", " + fz + ")")
+        };
+      } else {
+        liveDraftOps.scale = null;
+      }
+      liveScaleSynced = false;
+      updateDimReadouts();
+      scheduleLivePreview(function () {
+        liveScaleSynced = Boolean(liveDraftOps.scale);
+        updateInspectorData();
+      });
     }
 
     factorInput.addEventListener("input", function () {
@@ -1641,12 +1732,12 @@ window.FOSS = window.FOSS || {};
         scaleYInput.value = factorInput.value;
         scaleZInput.value = factorInput.value;
       }
-      updateDimReadouts();
+      onScaleInputChanged();
     });
 
-    scaleXInput.addEventListener("input", updateDimReadouts);
-    scaleYInput.addEventListener("input", updateDimReadouts);
-    scaleZInput.addEventListener("input", updateDimReadouts);
+    scaleXInput.addEventListener("input", onScaleInputChanged);
+    scaleYInput.addEventListener("input", onScaleInputChanged);
+    scaleZInput.addEventListener("input", onScaleInputChanged);
 
     uniformCheck.addEventListener("change", function () {
       if (uniformCheck.checked) {
@@ -1654,7 +1745,7 @@ window.FOSS = window.FOSS || {};
         scaleYInput.value = factorInput.value;
         scaleZInput.value = factorInput.value;
       }
-      updateDimReadouts();
+      onScaleInputChanged();
     });
 
     var scaleResultHost = window.FOSS.dom.el("div", {
@@ -1666,7 +1757,7 @@ window.FOSS = window.FOSS || {};
     var applyScaleBtn = window.FOSS.dom.el("button", {
       className: "btn btn-primary btn-sm",
       "data-testid": "model3d-apply-scale-btn",
-      title: "Queue scale factor and update live 3D preview",
+      title: "Commit current scale to operations queue",
       text: "Apply Scale",
       onClick: function () {
         if (!currentModelPath) return;
@@ -1674,6 +1765,8 @@ window.FOSS = window.FOSS || {};
         var fx = uniformCheck.checked ? factor : parseFloat(scaleXInput.value || factorInput.value || "1.0");
         var fy = uniformCheck.checked ? factor : parseFloat(scaleYInput.value || factorInput.value || "1.0");
         var fz = uniformCheck.checked ? factor : parseFloat(scaleZInput.value || factorInput.value || "1.0");
+        liveDraftOps.scale = null;
+        liveScaleSynced = false;
         opsQueue.push({
           op: "scale",
           factor: factor,
@@ -1682,6 +1775,10 @@ window.FOSS = window.FOSS || {};
           factor_z: fz,
           label: uniformCheck.checked ? ("Scale x" + fx) : ("Scale (" + fx + ", " + fy + ", " + fz + ")")
         });
+        factorInput.value = "1.0";
+        scaleXInput.value = "1.0";
+        scaleYInput.value = "1.0";
+        scaleZInput.value = "1.0";
         applyOperationsPreview(function () {
           scaleResultHost.replaceChildren(window.FOSS.components.resultCard({
             title: "Scale Queued in Preview",
@@ -1702,7 +1799,7 @@ window.FOSS = window.FOSS || {};
         scaleXInput.value = "25.4";
         scaleYInput.value = "25.4";
         scaleZInput.value = "25.4";
-        updateDimReadouts();
+        onScaleInputChanged();
       }
     });
 
@@ -1715,7 +1812,7 @@ window.FOSS = window.FOSS || {};
         scaleXInput.value = "0.03937";
         scaleYInput.value = "0.03937";
         scaleZInput.value = "0.03937";
-        updateDimReadouts();
+        onScaleInputChanged();
       }
     });
 
@@ -1839,16 +1936,51 @@ window.FOSS = window.FOSS || {};
       onClick: computeDistanceNow
     });
 
+    var clearMeasureBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-ghost btn-sm",
+      "data-testid": "model3d-clear-measure-btn",
+      title: "Clear measurement points from 3D viewport",
+      text: "Clear",
+      onClick: function () {
+        measureVisual.a = null;
+        measureVisual.b = null;
+        viewport.setPickMode(null);
+        var valEl = distanceDisplay.querySelector("[data-testid='model3d-distance-value']");
+        if (valEl) valEl.textContent = "--";
+        viewport.render();
+      }
+    });
+
     // Whole-Model Rotation Card
     var rotXInput = window.FOSS.dom.el("input", { type: "number", step: "15", value: "0", className: "input", "data-testid": "model3d-rot-x", "aria-label": "Rotate X (deg)", title: "Rotate around X axis (degrees)", style: "min-width: 0; width: 100%;" });
     var rotYInput = window.FOSS.dom.el("input", { type: "number", step: "15", value: "0", className: "input", "data-testid": "model3d-rot-y", "aria-label": "Rotate Y (deg)", title: "Rotate around Y axis (degrees)", style: "min-width: 0; width: 100%;" });
     var rotZInput = window.FOSS.dom.el("input", { type: "number", step: "15", value: "0", className: "input", "data-testid": "model3d-rot-z", "aria-label": "Rotate Z (deg)", title: "Rotate around Z axis (degrees)", style: "min-width: 0; width: 100%;" });
 
+    function onRotateInputChanged() {
+      var rx = parseFloat(rotXInput.value || "0") || 0;
+      var ry = parseFloat(rotYInput.value || "0") || 0;
+      var rz = parseFloat(rotZInput.value || "0") || 0;
+      if (rx || ry || rz) {
+        liveDraftOps.rotate = { op: "rotate", rx: rx, ry: ry, rz: rz, label: "Rotate (" + rx + ", " + ry + ", " + rz + " deg)" };
+      } else {
+        liveDraftOps.rotate = null;
+      }
+      scheduleLivePreview(function () {
+        statusBar.textContent = liveDraftOps.rotate
+          ? ("Live rotation preview (" + rx + ", " + ry + ", " + rz + " deg).")
+          : "Rotation reset to 0 deg.";
+      });
+    }
+
+    [rotXInput, rotYInput, rotZInput].forEach(function (inp) {
+      inp.addEventListener("input", onRotateInputChanged);
+    });
+
     var applyRotateBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
       type: "button",
       "data-testid": "model3d-apply-rotate-btn",
-      title: "Rotate whole model by X/Y/Z degrees in live preview and queue",
+      title: "Commit whole-model rotation to operations queue",
       text: "Rotate Model",
       onClick: function () {
         if (!currentModelPath) return;
@@ -1856,7 +1988,11 @@ window.FOSS = window.FOSS || {};
         var ry = parseFloat(rotYInput.value || "0");
         var rz = parseFloat(rotZInput.value || "0");
         if (!rx && !ry && !rz) return;
+        liveDraftOps.rotate = null;
         opsQueue.push({ op: "rotate", rx: rx, ry: ry, rz: rz, label: "Rotate (" + rx + ", " + ry + ", " + rz + " deg)" });
+        rotXInput.value = "0";
+        rotYInput.value = "0";
+        rotZInput.value = "0";
         applyOperationsPreview(function () {
           statusBar.textContent = "Queued rotation (" + rx + ", " + ry + ", " + rz + " deg).";
         });
@@ -1874,31 +2010,67 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("div", { className: "axis-triple-row gap-1 w-full" }, [rotXInput, rotYInput, rotZInput])
     ]);
 
-    // Simplify Mesh Card
+    // Simplify Mesh Card (default 100%, live face estimate + live preview on input)
     var simplifyRatioInput = window.FOSS.dom.el("input", {
       type: "number",
-      min: "10",
-      max: "95",
+      min: "5",
+      max: "100",
       step: "5",
-      value: "50",
+      value: "100",
       className: "input",
       "data-testid": "model3d-simplify-ratio",
       "aria-label": "Keep face percentage",
-      title: "Target percentage of triangles to keep (10-95%)",
-      style: "width: 5rem;"
+      title: "Target percentage of triangles to keep (5-100%)",
+      style: "width: 4.5rem;"
+    });
+
+    var simplifyEstLabel = window.FOSS.dom.el("div", {
+      className: "text-xs text-muted font-mono",
+      "data-testid": "model3d-simplify-est",
+      text: "100% (no reduction)"
+    });
+
+    function updateSimplifyEstimate() {
+      var pct = Math.max(5, Math.min(100, parseFloat(simplifyRatioInput.value || "100") || 100));
+      var baseFaces = (currentModelInfo && currentModelInfo.triangle_count) ? Number(currentModelInfo.triangle_count) : 0;
+      if (baseFaces > 0) {
+        var estFaces = Math.max(4, Math.round(baseFaces * (pct / 100.0)));
+        simplifyEstLabel.textContent = "Est. " + estFaces + " / " + baseFaces + " faces (" + Math.round(pct) + "%)";
+      } else {
+        simplifyEstLabel.textContent = Math.round(pct) + "% target faces";
+      }
+    }
+
+    simplifyRatioInput.addEventListener("input", function () {
+      var pct = Math.max(5, Math.min(100, parseFloat(simplifyRatioInput.value || "100") || 100));
+      updateSimplifyEstimate();
+      if (pct < 100) {
+        liveDraftOps.simplify = { op: "simplify", ratio: pct / 100.0, label: "Simplify (" + Math.round(pct) + "%)" };
+      } else {
+        liveDraftOps.simplify = null;
+      }
+      scheduleLivePreview(function (res) {
+        if (res) {
+          statusBar.textContent = "Live simplified preview: " + res.face_count + " faces (" + Math.round(pct) + "%).";
+        }
+      });
     });
 
     var simplifyBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
       type: "button",
       "data-testid": "model3d-simplify-btn",
-      title: "Reduce triangle count cleanly in live preview and queue",
+      title: "Commit mesh simplification to operations queue",
       text: "Simplify",
       onClick: function () {
         if (!currentModelPath) return;
-        var pct = Math.max(5, Math.min(98, parseFloat(simplifyRatioInput.value || "50")));
+        var rawPct = parseFloat(simplifyRatioInput.value || "100");
+        var pct = Math.max(5, Math.min(98, rawPct >= 100 ? 50 : rawPct));
         var ratio = Math.round(pct) / 100.0;
+        liveDraftOps.simplify = null;
         opsQueue.push({ op: "simplify", ratio: ratio, label: "Simplify (" + Math.round(pct) + "%)" });
+        simplifyRatioInput.value = "100";
+        updateSimplifyEstimate();
         applyOperationsPreview(function (res) {
           if (res) {
             statusBar.textContent = "Simplified mesh preview to " + res.face_count + " faces.";
@@ -1915,7 +2087,7 @@ window.FOSS = window.FOSS || {};
         window.FOSS.dom.el("div", { className: "card-title text-xs font-semibold", text: "Simplify Mesh (%)" }),
         window.FOSS.dom.el("div", { className: "row items-center gap-1" }, [simplifyRatioInput, simplifyBtn])
       ]),
-      window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Reduces triangle count for lighter prints and fast exports." })
+      simplifyEstLabel
     ]);
 
     // Operations Queue & Save Card
@@ -1936,8 +2108,18 @@ window.FOSS = window.FOSS || {};
       title: "Clear all queued operations and revert preview to original file",
       text: "Reset Ops",
       onClick: function () {
-        if (!opsQueue.length) return;
+        if (!opsQueue.length && !liveDraftOps.scale && !liveDraftOps.rotate && !liveDraftOps.simplify) return;
         opsQueue = [];
+        liveDraftOps = { scale: null, rotate: null, simplify: null };
+        liveScaleSynced = false;
+        factorInput.value = "1.0";
+        scaleXInput.value = "1.0";
+        scaleYInput.value = "1.0";
+        scaleZInput.value = "1.0";
+        rotXInput.value = "0";
+        rotYInput.value = "0";
+        rotZInput.value = "0";
+        simplifyRatioInput.value = "100";
         applyOperationsPreview(function () {
           statusBar.textContent = "Cleared operation queue; reverted to source model.";
         });
@@ -1956,7 +2138,7 @@ window.FOSS = window.FOSS || {};
           if (!outP) return;
           window.FOSS.api("model3d_apply_ops", {
             file_path: currentModelPath,
-            operations: opsQueue,
+            operations: getEffectiveOperations(),
             output_path: outP
           }).then(function (res) {
             if (res && res.output_path) {
@@ -2023,7 +2205,8 @@ window.FOSS = window.FOSS || {};
         window.FOSS.dom.el("div", { className: "card-title text-xs font-semibold", text: "Measure" }),
         window.FOSS.dom.el("div", { className: "row items-center gap-1" }, [
           distanceDisplay,
-          calcDistanceBtn
+          calcDistanceBtn,
+          clearMeasureBtn
         ])
       ]),
       window.FOSS.dom.el("div", { className: "row items-center gap-1" }, [
@@ -2230,25 +2413,27 @@ window.FOSS = window.FOSS || {};
       planesListEl.replaceChildren();
       cuttingPlanes.forEach(function (pl, idx) {
         var isSel = idx === selectedPlaneIdx;
-        var pItem = window.FOSS.dom.el("div", {
-          className: "row justify-between items-center p-1 cursor-pointer rounded border border-border" + (isSel ? " bg-raised border-accent" : ""),
-          "data-testid": "model3d-plane-item-" + idx,
-          title: "Click to edit Plane " + (idx + 1),
-          onClick: function () {
+        var origText = pl.origin.map(function (v) { return Number(v).toFixed(1); }).join(", ");
+        var normText = pl.normal.map(function (v) { return Number(v).toFixed(2); }).join(", ");
+        var editBtn = window.FOSS.dom.el("button", {
+          type: "button",
+          className: "btn btn-xs " + (isSel ? "btn-primary" : "btn-secondary"),
+          "data-testid": "model3d-edit-plane-btn-" + idx,
+          title: "Edit Plane " + (idx + 1) + " Origin and Orientation",
+          onClick: function (ev) {
+            ev.stopPropagation();
             selectedPlaneIdx = idx;
             syncInputsWithCurrentPlane();
             updatePlanesUI();
             viewport.render();
+            if (origX) origX.focus();
           }
-        }, [
-          window.FOSS.dom.el("span", { className: "text-xs font-semibold", text: "Plane " + (idx + 1) + (isSel ? " (Active)" : "") }),
-          window.FOSS.dom.el("span", {
-            className: "text-xs text-muted font-mono",
-            text: "O:[" + pl.origin.map(function (v) { return Number(v).toFixed(1); }).join(",") + "] N:[" + pl.normal.map(function (v) { return Number(v).toFixed(2); }).join(",") + "]"
-          })
-        ]);
+        }, [window.FOSS.icons.el("edit", 12), window.FOSS.dom.el("span", { text: isSel ? "Editing" : "Edit" })]);
+
+        var rowActions = [editBtn];
         if (cuttingPlanes.length > 1) {
-          var delBtn = window.FOSS.dom.el("button", {
+          rowActions.push(window.FOSS.dom.el("button", {
+            type: "button",
             className: "btn btn-ghost btn-xs text-danger",
             title: "Delete Plane",
             onClick: function (ev) {
@@ -2259,9 +2444,26 @@ window.FOSS = window.FOSS || {};
               updatePlanesUI();
               viewport.render();
             }
-          }, [window.FOSS.icons.el("trash", 12)]);
-          pItem.appendChild(delBtn);
+          }, [window.FOSS.icons.el("trash", 12)]));
         }
+
+        var pItem = window.FOSS.dom.el("div", {
+          className: "row justify-between items-center gap-2 p-2 rounded border border-border" + (isSel ? " bg-raised border-accent" : ""),
+          "data-testid": "model3d-plane-item-" + idx,
+          onClick: function () {
+            selectedPlaneIdx = idx;
+            syncInputsWithCurrentPlane();
+            updatePlanesUI();
+            viewport.render();
+          }
+        }, [
+          window.FOSS.dom.el("div", { className: "row items-center gap-1 flex-wrap" }, [
+            window.FOSS.dom.el("span", { className: "badge " + (isSel ? "accent" : "neutral") + " text-xs font-semibold", text: "Plane " + (idx + 1) }),
+            window.FOSS.dom.el("span", { className: "badge neutral text-xs font-mono", text: "Pos (" + origText + ")" }),
+            window.FOSS.dom.el("span", { className: "badge neutral text-xs font-mono", text: "Dir (" + normText + ")" })
+          ]),
+          window.FOSS.dom.el("div", { className: "row items-center gap-1" }, rowActions)
+        ]);
         planesListEl.appendChild(pItem);
       });
     }
@@ -2451,7 +2653,7 @@ window.FOSS = window.FOSS || {};
           window.FOSS.api("model3d_cut", {
             file_path: currentModelPath,
             planes: cuttingPlanes.map(function (pl) { return { origin: pl.origin, normal: pl.normal }; }),
-            operations: opsQueue,
+            operations: getEffectiveOperations(),
             output_dir: outDir,
             cap: solidCapCheck.checked
           }).then(function (res) {
@@ -2556,7 +2758,7 @@ window.FOSS = window.FOSS || {};
           window.FOSS.api("model3d_export", {
             file_path: currentModelPath,
             output_path: outP,
-            operations: opsQueue
+            operations: getEffectiveOperations()
           }).then(function (res) {
             if (res && res.output_path) {
               window.FOSS.toast.show({ message: "Exported to " + res.output_path, type: "success" });

@@ -240,8 +240,7 @@ def _capture_headless_screenshot(raw_out: str) -> int:
         return 1
     out_path = Path(raw_out).expanduser().resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    ui_dist = calc_app_base_dir() / "ui" / "dist"
-    web_root = ui_dist if ui_dist.is_dir() else (calc_app_base_dir() / "app" / "web")
+    web_root = calc_app_base_dir() / "app" / "web"
     handler = partial(_QuietWebHandler, directory=str(web_root))
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     port = int(server.server_address[1])

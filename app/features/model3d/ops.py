@@ -227,6 +227,55 @@ def repair(model: Model3D) -> Model3D:
     return Model3D(backend="mesh", mesh=mesh, source_path=model.source_path, source_format=model.source_format, warnings=list(model.warnings))
 
 
+def make_watertight(model: Model3D) -> Model3D:
+    """Convert and repair a model into a watertight closed solid mesh."""
+    tr = get_trimesh()
+    warnings = list(model.warnings)
+    if model.backend == "brep":
+        verts, faces = tessellated_preview(model)
+        mesh = tr.Trimesh(vertices=verts, faces=faces, process=True)
+        warnings.append("Tessellated BREP solid into triangle mesh for watertight solid conversion.")
+    else:
+        mesh = model.mesh.copy()
+
+    mesh.merge_vertices()
+    mesh.update_faces(mesh.unique_faces())
+    mesh.update_faces(mesh.nondegenerate_faces())
+    mesh.remove_unreferenced_vertices()
+    tr.repair.fill_holes(mesh)
+    tr.repair.fix_winding(mesh)
+    tr.repair.fix_inversion(mesh)
+    tr.repair.fix_normals(mesh)
+
+    if not mesh.is_watertight:
+        # Voxel solid remesh fallback closes larger gaps/open shells into a manifold solid.
+        try:
+            extents = np.maximum(mesh.bounds[1] - mesh.bounds[0], 1e-6)
+            pitch = float(np.max(extents)) / 64.0
+            vox = mesh.voxelized(pitch=pitch).fill()
+            solid = vox.marching_cubes
+            if len(solid.faces) > 0:
+                solid.apply_transform(vox.transform)
+                tr.repair.fix_normals(solid)
+                if solid.is_watertight:
+                    mesh = solid
+                    warnings.append("Closed open shell via solid voxel reconstruction.")
+        except Exception as exc:
+            logging.getLogger(__name__).debug("Voxel watertight fallback skipped: %s", exc)
+
+    if not mesh.is_watertight:
+        # Final manifold hull fallback if shell cannot be closed by hole filling or voxel fill.
+        try:
+            hull = mesh.convex_hull
+            if hull is not None and hull.is_watertight and len(hull.faces) > 0:
+                mesh = hull
+                warnings.append("Applied watertight convex hull closure on open shell.")
+        except Exception as exc:
+            logging.getLogger(__name__).debug("Convex hull closure skipped: %s", exc)
+
+    return Model3D(backend="mesh", mesh=mesh, source_path=model.source_path, source_format=model.source_format, warnings=warnings)
+
+
 def scale(model: Model3D, factor_x: float, factor_y: float | None = None, factor_z: float | None = None) -> Model3D:
     """Scale *model* by the given per-axis factors (uniform if only factor_x is given)."""
     fy = factor_y if factor_y is not None else factor_x
@@ -369,6 +418,8 @@ def apply_operations(model: Model3D, operations: list[dict[str, Any]]) -> Model3
             cur = center_origin(cur)
         elif op_name == "repair":
             cur = repair(cur)
+        elif op_name == "make_watertight":
+            cur = make_watertight(cur)
         elif op_name == "scale":
             factor = float(step.get("factor", 1.0))
             fx = float(step.get("factor_x", factor))

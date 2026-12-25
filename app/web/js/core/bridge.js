@@ -9,8 +9,15 @@ window.FOSS = window.FOSS || {};
     isReady = true;
   });
 
+  function isTauriReady() {
+    return Boolean(
+      window.__TAURI_INTERNALS__ &&
+      typeof window.__TAURI_INTERNALS__.invoke === "function"
+    );
+  }
+
   function isApiReady() {
-    if (isReady) return true;
+    if (isReady || isTauriReady()) return true;
     if (window.pywebview && window.pywebview.api) {
       if (typeof window.pywebview.api.ping === "function" || Object.keys(window.pywebview.api).length > 0) {
         return true;
@@ -49,6 +56,16 @@ window.FOSS = window.FOSS || {};
 
   function resolveMethod(name) {
     return waitForReady().then(function () {
+      if (isTauriReady()) {
+        return function (params) {
+          return window.__TAURI_INTERNALS__.invoke("foss_api", {
+            method: name,
+            paramsJson: JSON.stringify(params || {})
+          }).then(function (raw) {
+            return typeof raw === "string" ? JSON.parse(raw) : raw;
+          });
+        };
+      }
       if (window.pywebview && window.pywebview.api && typeof window.pywebview.api[name] === "function") {
         return window.pywebview.api[name];
       }

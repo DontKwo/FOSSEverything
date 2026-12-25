@@ -219,11 +219,9 @@ def build(onefile: bool = False, skip_tests: bool = False, version: str | None =
         icon_file = os.path.join(assets_dir, icon_name)
         if os.path.isfile(icon_file):
             cmd.extend(["--add-data", f"{icon_file}{os.pathsep}assets"])
-    ui_dist_dir = os.path.join(ROOT_DIR, "ui", "dist")
-    web_dir = ui_dist_dir if os.path.isdir(ui_dist_dir) else os.path.join(ROOT_DIR, "app", "web")
+    web_dir = os.path.join(ROOT_DIR, "app", "web")
     if os.path.exists(web_dir):
-        rel_web = "ui/dist" if web_dir == ui_dist_dir else "app/web"
-        cmd.extend(["--add-data", f"{web_dir}{os.pathsep}{rel_web}"])
+        cmd.extend(["--add-data", f"{web_dir}{os.pathsep}app/web"])
     cmd.extend(["--add-data", f"{app_version_path}{os.pathsep}."])
 
     if sys.platform == "win32":
