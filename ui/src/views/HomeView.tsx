@@ -1,18 +1,32 @@
 import React, { useMemo } from 'react';
 import * as stylex from '@stylexjs/stylex';
+import { FossIcon } from '../components/FossIcon';
 import { TOOL_CATALOG, TOOL_CATEGORIES } from '../lib/catalog';
 import { useObservable } from '../lib/observable';
-import { favoritesList, homeCategory, openTool, searchQuery, toggleFavorite } from '../lib/stores';
+import {
+  favoritesList,
+  hiddenTools,
+  homeCategory,
+  homeDensity,
+  openTool,
+  searchQuery,
+  toggleFavorite,
+} from '../lib/stores';
 import { fossStyles } from '../styles';
 
 export function HomeView(): React.ReactElement {
   const query = useObservable(searchQuery);
   const category = useObservable(homeCategory);
   const favs = useObservable(favoritesList);
+  const hidden = useObservable(hiddenTools);
+  const density = useObservable(homeDensity);
 
   const visibleTools = useMemo(() => {
     const searchText = query.trim().toLowerCase();
     return TOOL_CATALOG.filter((tool) => {
+      if (hidden.includes(tool.id) && !searchText) {
+        return false;
+      }
       if (category === 'Favorites' && !favs.includes(tool.id)) {
         return false;
       }
@@ -25,7 +39,7 @@ export function HomeView(): React.ReactElement {
       const hay = `${tool.name} ${tool.category} ${tool.description} ${tool.keywords.join(' ')}`.toLowerCase();
       return searchText.split(/\s+/).every((tok) => hay.includes(tok));
     });
-  }, [query, category, favs]);
+  }, [query, category, favs, hidden]);
 
   return (
     <section {...stylex.props(fossStyles.sectionStack)} aria-label="All Studios Home Hub" data-testid="home.view">
@@ -33,7 +47,7 @@ export function HomeView(): React.ReactElement {
         <div>
           <h1 {...stylex.props(fossStyles.titleHero)}>FOSSEverything</h1>
           <p {...stylex.props(fossStyles.muted)} data-testid="home-hero-sub">
-            {TOOL_CATALOG.length} tools for PDFs, images, media, 3D models, archives, and structured data. Files stay on this device.
+            {TOOL_CATALOG.length} tools for PDFs, images, media, 3D models, archives, privacy, and structured data. Everything runs locally on your device.
           </p>
         </div>
       </div>
@@ -71,7 +85,12 @@ export function HomeView(): React.ReactElement {
         {visibleTools.map((tool) => {
           const starred = favs.includes(tool.id);
           return (
-            <div key={tool.id} {...stylex.props(fossStyles.surfaceCard)} data-testid={`home.tile.${tool.id}`}>
+            <div
+              key={tool.id}
+              {...stylex.props(fossStyles.surfaceCard)}
+              className={density === 'compact' ? 'compact-card' : undefined}
+              data-testid={`home.tile.${tool.id}`}
+            >
               <div {...stylex.props(fossStyles.rowBetween)}>
                 <button
                   type="button"
@@ -81,7 +100,8 @@ export function HomeView(): React.ReactElement {
                   data-testid={`home.open.${tool.id}`}
                   onClick={() => openTool(tool.id)}
                 >
-                  {tool.name}
+                  <FossIcon name={tool.icon} size={18} />
+                  <span>{tool.name}</span>
                 </button>
                 <button
                   type="button"
@@ -91,15 +111,17 @@ export function HomeView(): React.ReactElement {
                   data-testid={`home.fav.${tool.id}`}
                   onClick={() => toggleFavorite(tool.id)}
                 >
-                  {starred ? 'Starred' : 'Pin'}
+                  <FossIcon name={starred ? 'star_filled' : 'star'} size={15} />
                 </button>
               </div>
-              <p {...stylex.props(fossStyles.muted, fossStyles.cardDesc)}>
-                {tool.description}
-              </p>
+              {density === 'comfortable' ? (
+                <p {...stylex.props(fossStyles.muted, fossStyles.cardDesc)}>
+                  {tool.description}
+                </p>
+              ) : null}
               <div {...stylex.props(fossStyles.rowBetween)}>
-                <span {...stylex.props(fossStyles.badge)}>
-                  {tool.runtime === 'wasm' ? 'Offline Core' : tool.runtime === 'hybrid' ? 'Core + Desktop' : 'Desktop Worker'}
+                <span {...stylex.props(fossStyles.badge, tool.runtime === 'wasm' ? fossStyles.badgeAccent : undefined)}>
+                  {tool.runtime === 'wasm' ? 'Browser Ready' : 'Browser + Desktop'}
                 </span>
                 {tool.usesNetwork ? (
                   <span {...stylex.props(fossStyles.badge, fossStyles.badgeWarn)} data-testid={`home-tile-net-${tool.id}`}>

@@ -1,5 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_THEMES, TOOL_CATALOG, TOOL_CATEGORIES, getToolById } from '../catalog';
+import {
+  analyzeWords,
+  computeLineDiff,
+  convertUnitPair,
+  evaluateUnitExpression,
+  renderMarkdownHtml,
+  transformEncoding,
+  transformTextCase,
+} from '../browser/textEncodingUnits';
+import {
+  auditResumeAts,
+  convertStructuredData,
+  createZipFromFiles,
+  inspectAndScrubMetadata,
+  inspectZipBytes,
+  previewBatchRename,
+  renderCode39Svg,
+} from '../browser/dataQrRenamerArchiveMeta';
+import {
+  analyzeMesh,
+  createDefaultBoxMesh,
+  exportBinaryStl,
+  makeWatertightSolid,
+  parseMeshBytes,
+  simplifyMeshRatio,
+  sliceMeshByPlane,
+} from '../browser/model3dEngine';
+import { exportPlaylistText, parsePlaylistText } from '../browser/mediaPlaylistPdfSvg';
 
 describe('FOSSEverything Astryx UI catalog and theme invariants', () => {
   it('registers all 24 unique studios across 7 categories', () => {
@@ -20,5 +48,70 @@ describe('FOSSEverything Astryx UI catalog and theme invariants', () => {
     expect(ALL_THEMES).toHaveLength(7);
     expect(ALL_THEMES.some((t) => t.scheme === 'dark')).toBe(true);
     expect(ALL_THEMES.some((t) => t.scheme === 'light')).toBe(true);
+  });
+});
+
+describe('Browser client engines across tools', () => {
+  it('runs encoding, text transforms, LCS diff, markdown, and readability', () => {
+    const enc = transformEncoding('FOSSEverything', 'base64', 'encode');
+    expect(enc.ok).toBe(true);
+    expect(transformEncoding(String(enc.result), 'base64', 'decode').result).toBe('FOSSEverything');
+    expect(transformTextCase('hello world', 'kebab')).toBe('hello-world');
+    expect(computeLineDiff('a\nb', 'a\nc').some((r) => r.type === 'added' && r.text === 'c')).toBe(true);
+    expect(analyzeWords('One two three.').words).toBe(3);
+    expect(renderMarkdownHtml('# Hello\n- item').html).toContain('<h1>Hello</h1>');
+  });
+
+  it('converts scientific units and compound expressions', () => {
+    const c = convertUnitPair(100, 'C', 'F', 5);
+    expect(c.ok).toBe(true);
+    expect(Number(c.result)).toBeCloseTo(212, 3);
+    const ex = evaluateUnitExpression('100 km / 2 hr', 'km_h', 5);
+    expect(ex.ok).toBe(true);
+    expect(Number(ex.result)).toBeCloseTo(50, 3);
+  });
+
+  it('handles structured data, ZIP archives, PNG metadata scrub, renamer, barcode & ATS', async () => {
+    const yamlRes = convertStructuredData('{"app":"foss","ok":true}', 'json', 'yaml');
+    expect(yamlRes.ok).toBe(true);
+    expect(String(yamlRes.result)).toContain('app: foss');
+
+    const { bytes, sha256 } = await createZipFromFiles([{ name: 'hello.txt', bytes: new TextEncoder().encode('world') }], 6);
+    expect(sha256).toHaveLength(64);
+    const listing = await inspectZipBytes(bytes);
+    expect(listing.ok).toBe(true);
+    expect((listing.entries as { name: string }[])[0].name).toBe('hello.txt');
+
+    const cleanRes = inspectAndScrubMetadata(new Uint8Array([1, 2, 3]), 'test.bin');
+    expect(cleanRes.cleanBytes.byteLength).toBe(3);
+
+    const ren = previewBatchRename(['My Photo.PNG', 'My Photo.PNG'], {
+      prefix: '01_', suffix: '', find: '', replace: '', useRegex: false,
+      caseMode: 'snake', addCounter: false, counterPad: 2, counterStart: 1, extMode: 'lower',
+    });
+    expect(ren[0].next).toBe('01_my_photo.png');
+    expect(ren[1].next).toBe('01_my_photo_2.png');
+
+    expect(renderCode39Svg('FOSS')).toContain('<svg');
+    expect(auditResumeAts({
+      name: 'Alex', contact: 'a@b.com', summary: 'One two three four five six seven eight nine ten eleven twelve thirteen.',
+      skills: 'a,b,c,d,e', experience: 'Cut latency 50%', education: 'BS CS',
+    }).score).toBe(100);
+  });
+
+  it('parses, simplifies, repairs watertightness, slices & exports 3D meshes and playlists', () => {
+    const box = createDefaultBoxMesh(10);
+    const stl = exportBinaryStl(box);
+    const parsed = parseMeshBytes(stl, 'box.stl');
+    const diag = analyzeMesh(parsed, 'stl');
+    expect(diag.watertight).toBe(true);
+    expect(diag.faces).toBe(12);
+    expect(simplifyMeshRatio(parsed, 1).indices.length).toBe(parsed.indices.length);
+    const sliced = sliceMeshByPlane(parsed, { nx: 0, ny: 0, nz: 1, d: 0 });
+    expect(makeWatertightSolid(sliced).indices.length).toBeGreaterThan(0);
+
+    const tracks = parsePlaylistText('#EXTM3U\n#EXTINF:120,Artist - Song\nhttps://example.com/1.mp3', 'm3u8');
+    expect(tracks).toHaveLength(1);
+    expect(exportPlaylistText(tracks, 'json')).toContain('Song');
   });
 });

@@ -5,6 +5,7 @@ import { isTauriDesktop } from '../lib/fossBridge';
 import { helpToolId } from '../lib/stores';
 import { useObservable } from '../lib/observable';
 import { fossStyles, withClass } from '../styles';
+import { FossIcon } from './FossIcon';
 
 export interface WorkspaceTab {
   id: string;
@@ -40,6 +41,7 @@ export function ToolWorkspace({
     <section {...stylex.props(fossStyles.sectionStack)} aria-label={tool.name} data-testid={`workspace.${tool.id}`}>
       <div {...stylex.props(fossStyles.hairlineBar)}>
         <div {...stylex.props(fossStyles.rowWrap)}>
+          <FossIcon name={tool.icon} size={20} />
           <h1 {...stylex.props(fossStyles.titleStudio)}>{tool.name}</h1>
           {tabs.length > 0 && onTabChange ? (
             <div {...stylex.props(fossStyles.rowWrap)} role="tablist" aria-label={`${tool.name} sections`}>
@@ -73,12 +75,10 @@ export function ToolWorkspace({
             {desktop
               ? tool.runtime === 'desktop'
                 ? 'Desktop Worker'
-                : 'Rust Native'
+                : 'Native Engine'
               : tool.runtime === 'wasm'
-                ? 'Rust WASM Offline'
-                : tool.runtime === 'hybrid'
-                  ? 'WASM Core + Desktop'
-                  : 'Desktop App Feature'}
+                ? 'Browser Offline'
+                : 'Browser + Desktop'}
           </span>
           {tool.usesNetwork ? (
             <span {...stylex.props(fossStyles.badge, fossStyles.badgeWarn)} data-testid={`${tool.id}.net_badge`}>

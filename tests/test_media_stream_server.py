@@ -46,7 +46,10 @@ class TestMediaStreamServer(TempDirTestCase):
         self.server = MediaStreamServer()
         self.url = self.server.register(self.media_path)
         self.port = urlsplit(self.url).port
-        self.addCleanup(self.server.stop)
+
+    def tearDown(self) -> None:
+        self.server.stop()
+        super().tearDown()
 
     def _request(self, method: str, target: str, headers: dict[str, str] | None = None) -> tuple[int, Any, bytes]:
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)

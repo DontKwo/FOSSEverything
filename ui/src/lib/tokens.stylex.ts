@@ -63,3 +63,20 @@ export const DEFAULT_PALETTE_COLORS = {
   foreground: rgbToHex(15, 23, 42),
   background: rgbToHex(248, 250, 252),
 } as const;
+
+export const DEFAULT_TOOL_COLORS = {
+  darkInk: rgbToHex(0, 0, 0),
+  whitePaper: rgbToHex(255, 255, 255),
+  slateText: rgbToHex(15, 23, 42),
+  midnightSurface: rgbToHex(11, 15, 23),
+  accentBlue: rgbToHex(37, 99, 235),
+  successGreen: rgbToHex(22, 163, 74),
+  amberGold: rgbToHex(217, 119, 6),
+  crimsonRed: rgbToHex(220, 38, 38),
+  violetPurple: rgbToHex(124, 58, 237),
+  cyanTeal: rgbToHex(8, 145, 178),
+  pdfTextMuted: rgbToHex(64, 71, 89),
+  pdfWatermark: rgbToHex(140, 140, 158),
+} as const;
+
+export const COLLAGE_CAPTION_FONT = 'bold 24px sans-serif';

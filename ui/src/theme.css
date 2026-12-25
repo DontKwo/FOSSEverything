@@ -210,6 +210,161 @@ body {
   overscroll-behavior: contain;
 }
 
+.desktop-sidebar {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.compact-card {
+  padding: 10px;
+  gap: 4px;
+}
+
+.table-scroll-wrap {
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+
+.preview-media-box {
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.checker-canvas-bg {
+  max-width: 100%;
+  max-height: 440px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: repeating-conic-gradient(#1f2937 0% 25%, #111827 0% 50%) 50% / 16px 16px;
+}
+
+.dark-canvas-bg {
+  width: 100%;
+  max-height: 360px;
+  border-radius: 6px;
+  background: #0b0f17;
+}
+
+.white-paper-card {
+  background: #ffffff;
+  color: #111827;
+  border-radius: 6px;
+  padding: 8px;
+}
+
+.sig-canvas-pad {
+  background: #ffffff;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  max-width: 420px;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.vector-swatch-chip {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.diff-row-added {
+  padding: 2px 8px;
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.diff-row-removed {
+  padding: 2px 8px;
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.diff-row-same {
+  padding: 2px 8px;
+}
+
+.data-table-cell-hdr {
+  text-align: left;
+  padding: 6px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.data-table-cell-body {
+  padding: 6px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.iframe-resume-preview {
+  width: 100%;
+  min-height: 460px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.canvas-full-box {
+  width: 100%;
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.media-audio-box {
+  width: 100%;
+}
+
+.crosshair-cursor {
+  cursor: crosshair;
+}
+
+.pdf-page-deleted {
+  opacity: 0.4;
+}
+
+.table-full-width {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.qr-img-preview {
+  max-width: 260px;
+  height: auto;
+  display: block;
+}
+
+.svg-details-box {
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.svg-details-summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.ui-numeric-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ui-numeric-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ui-fg-muted);
+  line-height: 1.1;
+}
+
 .mobile-tabbar {
   display: none;
 }

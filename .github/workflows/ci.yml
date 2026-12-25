@@ -75,6 +75,8 @@ jobs:
           wasm-pack build crates/foss-wasm --target web --out-dir ../../target/wasm-pkg
           npm --prefix ui ci
           npm --prefix ui run build
+          mkdir -p ui/dist/wasm
+          cp target/wasm-pkg/foss_wasm.js target/wasm-pkg/foss_wasm_bg.wasm ui/dist/wasm/ || true
           npm --prefix ui test
 
       - name: Upload WASM Package Artifact
@@ -82,6 +84,12 @@ jobs:
         with:
           name: wasm-pkg
           path: target/wasm-pkg
+
+      - name: Upload Built React UI Bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-dist
+          path: ui/dist
 
       - name: Run Unit Test Suite
         run: uv run pytest --ignore=tests/ui -q
@@ -138,6 +146,12 @@ jobs:
         with:
           name: wasm-pkg
           path: target/wasm-pkg
+
+      - name: Download Built React UI Bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: ui-dist
+          path: ui/dist
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -308,6 +322,12 @@ jobs:
           name: wasm-pkg
           path: target/wasm-pkg
 
+      - name: Download Built React UI Bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: ui-dist
+          path: ui/dist
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -370,6 +390,12 @@ jobs:
         with:
           name: wasm-pkg
           path: target/wasm-pkg
+
+      - name: Download Built React UI Bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: ui-dist
+          path: ui/dist
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -439,6 +465,12 @@ jobs:
           name: wasm-pkg
           path: target/wasm-pkg
 
+      - name: Download Built React UI Bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: ui-dist
+          path: ui/dist
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -451,7 +483,7 @@ jobs:
 
       - name: Run Web UI & Offline Bridge Playwright E2E
         run: |
-          uv run pytest tests/test_offline_bridge.py tests/ui/test_offline_bridge_e2e.py tests/ui/test_ui_shell.py tests/ui/test_ui_tools.py tests/ui/scenarios/test_layout_and_new_tools.py tests/ui/scenarios/test_tool_defaults_settings.py -q
+          uv run pytest tests/test_offline_bridge.py tests/ui/test_browser_full_e2e.py -q
 
   build-android:
     name: Build Android APK
@@ -486,6 +518,12 @@ jobs:
           name: wasm-pkg
           path: target/wasm-pkg
 
+      - name: Download Built React UI Bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: ui-dist
+          path: ui/dist
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -495,7 +533,7 @@ jobs:
         run: |
           rm -rf android/app/src/main/assets
           mkdir -p android/app/src/main/assets
-          cp -r app/web/* android/app/src/main/assets/
+          cp -r ui/dist/* android/app/src/main/assets/
 
       - name: Build Signed Release APK
         env:
@@ -561,6 +599,12 @@ jobs:
           name: wasm-pkg
           path: target/wasm-pkg
 
+      - name: Download Built React UI Bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: ui-dist
+          path: ui/dist
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -569,7 +613,7 @@ jobs:
       - name: Prepare Pages Bundle
         run: |
           mkdir -p dist-pages
-          cp -r app/web/* dist-pages/
+          cp -r ui/dist/* dist-pages/
           cp assets/icon.png dist-pages/icon.png
           touch dist-pages/.nojekyll
 
@@ -693,6 +737,12 @@ jobs:
         with:
           name: wasm-pkg
           path: target/wasm-pkg
+
+      - name: Download Built React UI Bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: ui-dist
+          path: ui/dist
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

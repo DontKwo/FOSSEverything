@@ -235,6 +235,7 @@ export function NumericField({
   min,
   max,
   step = "any",
+  showLabel = true,
 }: {
   value: number;
   onChange: (nextVal: number) => void;
@@ -244,25 +245,33 @@ export function NumericField({
   min?: number;
   max?: number;
   step?: string | number;
+  showLabel?: boolean;
 }): React.ReactElement {
   return (
-    <input
-      data-testid="numeric.input"
-      id={id || testId}
-      type="number"
-      aria-label={ariaLabel}
-      value={value}
-      min={min}
-      max={max}
-      step={step}
-      onWheel={(ev: React.WheelEvent<HTMLInputElement>): void => ev.currentTarget.blur()}
-      onChange={(ev: React.ChangeEvent<HTMLInputElement>): void => {
-        const parsed = Number(ev.target.value);
-        if (!Number.isNaN(parsed)) {
-          onChange(parsed);
-        }
-      }}
-    />
+    <span className="ui-numeric-wrap">
+      {showLabel ? (
+        <label htmlFor={id || testId} className="ui-numeric-label">
+          {ariaLabel}
+        </label>
+      ) : null}
+      <input
+        data-testid="numeric.input"
+        id={id || testId}
+        type="number"
+        aria-label={ariaLabel}
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        onWheel={(ev: React.WheelEvent<HTMLInputElement>): void => ev.currentTarget.blur()}
+        onChange={(ev: React.ChangeEvent<HTMLInputElement>): void => {
+          const parsed = Number(ev.target.value);
+          if (!Number.isNaN(parsed)) {
+            onChange(parsed);
+          }
+        }}
+      />
+    </span>
   );
 }
 
