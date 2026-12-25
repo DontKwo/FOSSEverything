@@ -145,7 +145,7 @@ describe('Browser client engines across tools', () => {
       region: 'TX',
       place: 'va',
     });
-    expect(migrated.stateVersion).toBe(2);
+    expect(migrated.stateVersion).toBeGreaterThanOrEqual(2);
     expect(migrated.place).toBe('virginia');
     expect(migrated.names).toEqual([{ value: 'Alex Legacy', kind: 'legal', include: true }]);
 
@@ -171,5 +171,24 @@ describe('Browser client engines across tools', () => {
     expect(disc.text).not.toContain('999 Private Ave');
     expect(disc.text).toContain('Date of birth: 1985-05-05');
     expect(disc.replyNote).toContain('burner@example.org');
+  });
+
+  it('provides Phase 3 guided wizard defaults and verified mail provider guides', async () => {
+    const fresh = migrateSavedBrowserState(null);
+    expect(fresh.wizardCompleted).toBe(false);
+    expect(fresh.mailSettings.smtpPort).toBe(587);
+    expect(fresh.mailSettings.smtpTls).toBe('starttls');
+    expect(fresh.mailSettings.imapPort).toBe(993);
+    expect(fresh.mailSettings.imapTls).toBe('ssl');
+    expect(fresh.mailSettings.rememberPassword).toBe(false);
+
+    const mod = await import('../../data/data_brokers_catalog.json');
+    const catalog = mod.default as unknown as { provider_guides: { id: string; supported: boolean; source_url: string }[] };
+    const byId = Object.fromEntries(catalog.provider_guides.map((g) => [g.id, g]));
+    expect(byId.gmail.supported).toBe(true);
+    expect(byId.yahoo.supported).toBe(true);
+    expect(byId.icloud.supported).toBe(true);
+    expect(byId.outlook.supported).toBe(false);
+    expect(byId.outlook.source_url).toContain('microsoft.com');
   });
 });

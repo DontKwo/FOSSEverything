@@ -28,9 +28,9 @@ def check_sign_in(profile):
     """Outlook.com, Hotmail and Live take only Microsoft's own sign-in (Modern Auth, OAuth2), never a password or an app
     password: https://support.microsoft.com/office/d088b986-291d-42b8-9564-9c414e2aa040 (issue 52). Say so before
     asking for a password the mailbox refuses whatever it is."""
-    if smtp_host(profile) == FREE_MAIL['outlook.com']:
+    if smtp_host(profile) == FREE_MAIL['outlook.com'] or addresses.email_domain(profile.get('email')) in ('outlook.com', 'hotmail.com', 'live.com'):
         raise errors.Oops('Outlook.com, Hotmail and Live mailboxes take only Microsoft\'s own sign-in, not a password or app password, '
-                   'so this tool cannot send or read mail there. Use the send page instead; it needs nothing.')
+                   'so this tool cannot send or read mail there. Create a free Gmail/Yahoo/iCloud burner mailbox or use the send page instead.')
 
 
 def make_email(profile, to, subject, body, cte=None):
@@ -47,17 +47,60 @@ def write_draft(profile, to, subject, body, ref, label):
     return str(storage.outbox(ref + '-' + label + '.eml'))
 
 
-def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: None):
+def smtp_connect_config(profile, host_override='', port_override=None, tls_mode=''):
+    """FOSSEverything: Resolve SMTP host, port, and implicit SSL vs STARTTLS (465 SSL vs 587 STARTTLS)."""
+    host = str(host_override or '').strip() or smtp_host(profile)
+    port_raw = port_override or os.environ.get('FDB_SMTP_PORT') or (465 if str(tls_mode).lower() == 'ssl' else 587)
+    port = int(port_raw)
+    mode = str(tls_mode or '').strip().lower()
+    if mode in ('ssl', 'smtps'):
+        implicit = True
+    elif mode == 'starttls':
+        implicit = False
+    else:
+        implicit = port == 465 or os.environ.get('FDB_SMTP_SSL') == '1'
+    return host, port, implicit
+
+
+def open_smtp_client(profile, password=None, host_override='', port_override=None, tls_mode='', factory=None):
+    """Open an authenticated TLS SMTP client cleanly without transmitting any email."""
+    check_sign_in(profile)
+    host, port, implicit = smtp_connect_config(profile, host_override, port_override, tls_mode)
+    if not host:
+        raise errors.Oops('This tool does not know the sending server for ' + (addresses.email_domain(profile['email']) or 'your address') + '. Enter your provider\'s SMTP server manually.')
+    context = ssl.create_default_context()
+    if factory:
+        server = factory(host, port, implicit, context)
+    else:
+        server = (smtplib.SMTP_SSL(host, port, local_hostname='localhost', timeout=30, context=context) if implicit
+                  else smtplib.SMTP(host, port, local_hostname='localhost', timeout=30))
+    if not implicit and hasattr(server, 'starttls'):
+        server.starttls(context=context)
+    server.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
+    return server
+
+
+def test_smtp_connection(profile, password, host_override='', port_override=None, tls_mode='', factory=None):
+    """Log into the configured SMTP server over TLS/STARTTLS and disconnect immediately without sending mail."""
+    host, port, implicit = smtp_connect_config(profile, host_override, port_override, tls_mode)
+    with open_smtp_client(profile, password=password, host_override=host_override, port_override=port_override, tls_mode=tls_mode, factory=factory) as server:
+        if hasattr(server, 'noop'):
+            server.noop()
+    return {'ok': True, 'host': host, 'port': port, 'tls': 'SSL/TLS' if implicit else 'STARTTLS'}
+
+
+def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: None, host_override='', port_override=None, tls_mode=''):
     """Send through your own mailbox. The password is read from the environment or asked for, and never saved.
     The connection is encrypted and the server's identity is checked before the password is given.
     `sent` is called after each email the server accepts, so a failure half way never causes a second copy,
     and with bounced=True for one whose address the server says does not exist; the rest still go."""
-    if not smtp_host(profile):
+    host, port, implicit = smtp_connect_config(profile, host_override, port_override, tls_mode)
+    if not host:
         raise errors.Oops('This tool does not know the sending server for ' + (addresses.email_domain(profile['email']) or 'your address') + '. Your provider\'s help pages list it (search its name and "SMTP server"). '
                    'Type it when "send" asks, or set FDB_SMTP_HOST to it. No server or app password? Use the send page instead; it needs nothing.')
-    check_sign_in(profile)
-    host, port = smtp_host(profile), int(os.environ.get('FDB_SMTP_PORT') or 587)
-    context, implicit = ssl.create_default_context(), port == 465 or os.environ.get('FDB_SMTP_SSL') == '1'  # 465 is encrypted from the first byte (SMTPS); 587 upgrades with STARTTLS
+    if not host_override:
+        check_sign_in(profile)
+    context = ssl.create_default_context()  # 465 is encrypted from the first byte (SMTPS); 587 upgrades with STARTTLS
     with (smtplib.SMTP_SSL(host, port, local_hostname='localhost', timeout=60, context=context) if implicit
           else smtplib.SMTP(host, port, local_hostname='localhost', timeout=60)) as server:  # your computer's name is never given; outlook.com also refuses some names
         if not implicit:

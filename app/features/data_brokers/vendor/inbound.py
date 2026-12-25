@@ -32,15 +32,49 @@ def imap_host(profile):  # the reading server is the sending server's twin: smtp
 MAILBOX_WAIT = 120  # seconds of silence from the mail server before the run gives up
 
 
-def reach(connect, host):
+def imap_connect_config(profile, host_override='', port_override=None, tls_mode=''):
+    """FOSSEverything: Resolve IMAP host, port (default 993 SSL or 143 STARTTLS), and TLS mode."""
+    host = str(host_override or '').strip() or imap_host(profile)
+    mode = str(tls_mode or '').strip().lower()
+    if mode == 'starttls':
+        port = int(port_override or 143)
+        implicit = False
+    else:
+        port = int(port_override or os.environ.get('FDB_IMAP_PORT') or 993)
+        implicit = mode == 'ssl' or port != 143
+    return host, port, implicit
+
+
+def reach(connect, host, port=None, implicit=True):
     """The connection to your mailbox, with a limit on how long the server may stay silent. One run works at a time, so
     a server that never answers must not hold up every run after it."""
     before = socket.getdefaulttimeout()
     socket.setdefaulttimeout(MAILBOX_WAIT)  # the connection made now keeps this limit for as long as it lives
     try:
-        return connect(host, ssl_context=ssl.create_default_context())
+        ctx = ssl.create_default_context()
+        if not implicit and connect is imaplib.IMAP4_SSL:
+            box = imaplib.IMAP4(host, port or 143)
+            box.starttls(ssl_context=ctx)
+            return box
+        if port and port != 993:
+            return connect(host, port=port, ssl_context=ctx)
+        return connect(host, ssl_context=ctx)
     finally:
         socket.setdefaulttimeout(before)
+
+
+def test_imap_connection(profile, password, host_override='', port_override=None, tls_mode='', connect=None):
+    """Log into the user's IMAP server in read-only INBOX mode without reading or changing any messages."""
+    outbound.check_sign_in(profile)
+    host, port, implicit = imap_connect_config(profile, host_override, port_override, tls_mode)
+    connector = connect or imaplib.IMAP4_SSL
+    try:
+        with reach(connector, host, port=port, implicit=implicit) as box:
+            box.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
+            box.select('INBOX', readonly=True)
+    except imaplib.IMAP4.error as problem:
+        raise errors.Oops('Your mailbox said no (' + str(problem)[:120] + '). It wants an app password, and IMAP access switched on.')
+    return {'ok': True, 'host': host, 'port': port, 'tls': 'SSL/TLS' if implicit else 'STARTTLS'}
 
 
 def imap_day(stamp):
@@ -147,7 +181,7 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw):
     return {'ref': ref, 'broker': broker['name'], 'kind': 'stranger', 'answer': None, 'meaning': 'A reply came from ' + (sender or 'an unknown address') + ', which is not the broker\'s own address, so I changed nothing. Read it yourself; if it is theirs, paste it with "reply".'}
 
 
-def inbox(state, password=None, connect=imaplib.IMAP4_SSL):
+def inbox(state, password=None, connect=None):
     """Read the brokers' replies straight from your own mailbox, the way a mail app does: this computer to your
     provider, nobody in between. It only looks, it changes nothing there, and it asks only for mail about your requests:
     mail whose subject carries one of your references, bounces, whose copy of your letter carries one, and mail from the
@@ -158,7 +192,8 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL):
     letter failed. Mail from the broker's domain that does not name the request, such as a receipt from a company you
     are also a customer of, is listed for you to read and changes nothing."""
     profile, out, seen = person.need_profile(state), [], set(state.get('read', []))
-    host, mine = imap_host(profile), {address.lower() for address in person.own_emails(profile)}
+    host, port, implicit = imap_connect_config(profile, tls_mode=os.environ.get('FDB_IMAP_TLS', ''))
+    mine = {address.lower() for address in person.own_emails(profile)}
     sent = {ref: r for ref, r in state['requests'].items() if r['sent_at'] and r['state'] != 'draft'}
     domains = {}
     for ref, request in sent.items():
@@ -166,7 +201,7 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL):
         if domain and request['state'] not in CLOSED and domain not in SHARED_MAIL | {a.split('@')[-1] for a in mine}:
             domains.setdefault(domain, []).append(ref)
     try:
-        with reach(connect, host) as box:
+        with reach(connect or imaplib.IMAP4_SSL, host, port=port, implicit=implicit) as box:
             box.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
             box.select('INBOX', readonly=True)
             # One search for everything since the first letter went out, and three header lines of each; the matching is

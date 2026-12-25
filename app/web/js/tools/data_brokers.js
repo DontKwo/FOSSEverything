@@ -230,6 +230,104 @@ window.FOSS = window.FOSS || {};
       }
     });
 
+    var wizardBtn = window.FOSS.dom.el("button", {
+      title: "Re-run Guided Setup & Connection Test",
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-rerun-setup-btn",
+      text: "Re-run Setup / Test Mail",
+      onClick: function () {
+        openSetupWizardDialog(cachedSummary || {});
+      }
+    });
+
+    function openSetupWizardDialog(summaryData) {
+      var ms = (summaryData && summaryData.mail_settings) || {};
+      var smtpHostIn = window.FOSS.dom.el("input", { type: "text", className: "input input-sm", value: ms.smtp_host || "", placeholder: "Auto-detected for Gmail/Yahoo/iCloud" });
+      var smtpPortIn = window.FOSS.dom.el("input", { type: "number", className: "input input-sm", value: String(ms.smtp_port || 587) });
+      var smtpTlsSel = window.FOSS.dom.el("select", { className: "select select-sm", "aria-label": "SMTP TLS mode" }, [
+        window.FOSS.dom.el("option", { value: "starttls", text: "STARTTLS (Port 587)" }),
+        window.FOSS.dom.el("option", { value: "ssl", text: "SSL/TLS (Port 465)" })
+      ]);
+      smtpTlsSel.value = ms.smtp_tls === "ssl" ? "ssl" : "starttls";
+
+      var imapHostIn = window.FOSS.dom.el("input", { type: "text", className: "input input-sm", value: ms.imap_host || "", placeholder: "Auto-detected for Gmail/Yahoo/iCloud" });
+      var imapPortIn = window.FOSS.dom.el("input", { type: "number", className: "input input-sm", value: String(ms.imap_port || 993) });
+      var imapTlsSel = window.FOSS.dom.el("select", { className: "select select-sm", "aria-label": "IMAP TLS mode" }, [
+        window.FOSS.dom.el("option", { value: "ssl", text: "SSL/TLS (Port 993)" }),
+        window.FOSS.dom.el("option", { value: "starttls", text: "STARTTLS (Port 143)" })
+      ]);
+      imapTlsSel.value = ms.imap_tls === "starttls" ? "starttls" : "ssl";
+
+      var pwIn = window.FOSS.dom.el("input", { type: "password", className: "input input-sm", placeholder: "App password (not your regular password)" });
+      var remSw = window.FOSS.components.switch({ testid: "data_brokers-remember-pw-sw", label: "Remember password in OS keyring only (off by default)", checked: Boolean(ms.remember_password) });
+      var testStatus = window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Test logs in over SMTP + IMAP and disconnects without sending anything." });
+      var testBtn = window.FOSS.dom.el("button", {
+        title: "Test SMTP & IMAP Connection",
+        className: "btn btn-secondary btn-sm",
+        type: "button",
+        text: "Test Connection (No Send)",
+        onClick: function () {
+          testStatus.textContent = "Testing SMTP and IMAP login...";
+          window.FOSS.api("data_brokers_test_connection", {
+            email: emailInput.value,
+            password: pwIn.value,
+            smtp_host: smtpHostIn.value,
+            smtp_port: parseInt(smtpPortIn.value, 10) || 587,
+            smtp_tls: smtpTlsSel.value,
+            imap_host: imapHostIn.value,
+            imap_port: parseInt(imapPortIn.value, 10) || 993,
+            imap_tls: imapTlsSel.value
+          }, { silent: true }).then(function (r) {
+            if (!r || r.ok === false) {
+              testStatus.textContent = (r && r.error) || "Connection failed.";
+              return;
+            }
+            testStatus.textContent = "Connected cleanly (SMTP " + r.smtp.port + " " + r.smtp.tls + ", IMAP " + r.imap.port + " " + r.imap.tls + ").";
+          });
+        }
+      });
+
+      var body = window.FOSS.dom.el("div", { className: "stack-sm" }, [
+        window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Data flow: requests go only from your device to chosen brokers via your mailbox. Outlook.com, Hotmail, and Live are NOT supported for SMTP or IMAP; use a Gmail/Yahoo/iCloud burner mailbox or the browser Send Page." }),
+        window.FOSS.dom.el("div", { className: "tool-setup-grid" }, [
+          window.FOSS.components.field("SMTP Host", smtpHostIn),
+          window.FOSS.components.field("SMTP Port", smtpPortIn),
+          window.FOSS.components.field("SMTP Security", smtpTlsSel),
+          window.FOSS.components.field("IMAP Host", imapHostIn),
+          window.FOSS.components.field("IMAP Port", imapPortIn),
+          window.FOSS.components.field("IMAP Security", imapTlsSel),
+          window.FOSS.components.field("App Password", pwIn)
+        ]),
+        remSw.el,
+        window.FOSS.dom.el("p", { className: "text-xs text-muted", text: (summaryData && summaryData.keyring_warning) || "Off by default. Passwords are never saved to state.json." }),
+        testBtn,
+        testStatus
+      ]);
+
+      window.FOSS.dialogs.custom({
+        title: "Guided Mailbox Setup (Gmail / Yahoo / iCloud)",
+        body: body,
+        confirmText: "Save Mail Settings"
+      }).then(function (okSave) {
+        if (!okSave) return;
+        window.FOSS.api("data_brokers_save_mail_settings", {
+          smtp_host: smtpHostIn.value,
+          smtp_port: parseInt(smtpPortIn.value, 10) || 587,
+          smtp_tls: smtpTlsSel.value,
+          imap_host: imapHostIn.value,
+          imap_port: parseInt(imapPortIn.value, 10) || 993,
+          imap_tls: imapTlsSel.value,
+          wizard_completed: true,
+          remember_password: remSw.isChecked(),
+          password: remSw.isChecked() ? pwIn.value : ""
+        }).then(function () {
+          window.FOSS.toast.show("Mail transport settings saved", "success");
+          refreshView();
+        });
+      });
+    }
+
     var setupCard = window.FOSS.dom.el("div", {
       className: "card card-compact tool-setup-panel",
       "data-testid": "data_brokers-setup-panel"
@@ -259,6 +357,7 @@ window.FOSS = window.FOSS || {};
         includeStreetChk.el,
         includeDobChk.el,
         businessSwitch.el,
+        wizardBtn,
         saveBtn
       ])
     ]);
@@ -716,20 +815,37 @@ window.FOSS = window.FOSS || {};
     }
 
     function openSmtpDialog() {
+      var ms = (cachedSummary && cachedSummary.mail_settings) || {};
       var passInput = window.FOSS.dom.el("input", {
         type: "password",
         className: "input input-sm",
-        placeholder: "Mailbox app password (never saved)"
+        placeholder: ms.remember_password ? "Using OS keyring unless entered here" : "Mailbox app password (never saved)"
       });
       var hostInput = window.FOSS.dom.el("input", {
         type: "text",
         className: "input input-sm",
+        value: ms.smtp_host || "",
         placeholder: "Optional SMTP host (auto-detected for Gmail/Yahoo/iCloud)"
       });
+      var portInput = window.FOSS.dom.el("input", {
+        type: "number",
+        className: "input input-sm",
+        value: String(ms.smtp_port || 587)
+      });
+      var tlsSelect = window.FOSS.dom.el("select", {
+        className: "select select-sm",
+        "aria-label": "SMTP TLS mode"
+      }, [
+        window.FOSS.dom.el("option", { value: "starttls", text: "STARTTLS (Port 587)" }),
+        window.FOSS.dom.el("option", { value: "ssl", text: "SSL/TLS (Port 465)" })
+      ]);
+      tlsSelect.value = ms.smtp_tls === "ssl" ? "ssl" : "starttls";
       var box = window.FOSS.dom.el("div", { className: "stack-sm" }, [
-        window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Your app password is used once in memory and never saved. Outlook/Hotmail requires using the browser Send Page instead." }),
+        window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Your app password is never saved to state.json. Outlook.com, Hotmail, and Live are not supported for SMTP or IMAP; use the browser Send Page or a dedicated Gmail/Yahoo/iCloud burner mailbox." }),
         window.FOSS.components.field("App Password", passInput),
-        window.FOSS.components.field("Custom SMTP Host (Optional)", hostInput)
+        window.FOSS.components.field("Custom SMTP Host (Optional)", hostInput),
+        window.FOSS.components.field("SMTP Port", portInput),
+        window.FOSS.components.field("SMTP TLS Mode", tlsSelect)
       ]);
       window.FOSS.dialogs.custom({
         title: "Send Drafts via SMTP",
@@ -740,7 +856,9 @@ window.FOSS = window.FOSS || {};
         window.FOSS.job("data_brokers_send_smtp", {
           limit: parseInt(limitSelect.value, 10) || 25,
           password: passInput.value,
-          smtp_host: hostInput.value
+          smtp_host: hostInput.value,
+          smtp_port: parseInt(portInput.value, 10) || 587,
+          smtp_tls: tlsSelect.value
         }).then(function (res) {
           if (res.ok === false) {
             window.FOSS.toast.show(res.error || "SMTP send failed", "error");

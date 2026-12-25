@@ -126,24 +126,56 @@ class DataBrokersApiMixin:
         return ok(**engine.build_send_page())
 
     @api_method
-    def data_brokers_send_smtp(self, params: dict[str, Any]) -> dict[str, Any]:
-        # Send queued drafts via user's own SMTP server without saving password.
-        require(params, "password")
-        res = _load_data_brokers_engine().send_drafts_smtp(
-            limit=int(params.get("limit", 20) or 20),
-            password=str(params["password"]),
+    def data_brokers_save_mail_settings(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Persist non-secret SMTP/IMAP transport configuration and wizard completion status.
+        res = _load_data_brokers_engine().save_mail_settings(
+            smtp_host=str(params.get("smtp_host", "")),
+            smtp_port=int(params.get("smtp_port", 587) or 587),
+            smtp_tls=str(params.get("smtp_tls", "starttls")),
+            imap_host=str(params.get("imap_host", "")),
+            imap_port=int(params.get("imap_port", 993) or 993),
+            imap_tls=str(params.get("imap_tls", "ssl")),
+            wizard_completed=params.get("wizard_completed") if "wizard_completed" in params else None,
+            remember_password=bool(params.get("remember_password", False)),
+            password=str(params.get("password", "")),
+        )
+        return ok(**res)
+
+    @api_method
+    def data_brokers_test_connection(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Test authenticated SMTP + IMAP connectivity without sending any message.
+        res = _load_data_brokers_engine().test_mail_connection(
+            email=str(params.get("email", "")),
+            password=str(params.get("password", "")),
             smtp_host=str(params.get("smtp_host", "")),
             smtp_port=int(params["smtp_port"]) if params.get("smtp_port") else None,
+            smtp_tls=str(params.get("smtp_tls", "")),
+            imap_host=str(params.get("imap_host", "")),
+            imap_port=int(params["imap_port"]) if params.get("imap_port") else None,
+            imap_tls=str(params.get("imap_tls", "")),
+        )
+        return ok(**res)
+
+    @api_method
+    def data_brokers_send_smtp(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Send queued drafts via user's own SMTP server without saving password to disk.
+        res = _load_data_brokers_engine().send_drafts_smtp(
+            limit=int(params.get("limit", 20) or 20),
+            password=str(params.get("password", "")),
+            smtp_host=str(params.get("smtp_host", "")),
+            smtp_port=int(params["smtp_port"]) if params.get("smtp_port") else None,
+            smtp_tls=str(params.get("smtp_tls", "")),
         )
         return ok(**res)
 
     @api_method
     def data_brokers_check_replies(self, params: dict[str, Any]) -> dict[str, Any]:
-        # Check user's mailbox via IMAP for broker replies without saving password.
-        require(params, "password")
+        # Check user's mailbox via IMAP for broker replies without saving password to disk.
         res = _load_data_brokers_engine().check_replies_imap(
-            password=str(params["password"]),
+            password=str(params.get("password", "")),
             imap_host=str(params.get("imap_host", "")),
+            imap_port=int(params["imap_port"]) if params.get("imap_port") else None,
+            imap_tls=str(params.get("imap_tls", "")),
         )
         return ok(**res)
 

@@ -255,3 +255,100 @@ def test_phase2_richer_profile_lists_and_burner_guard(tmp_path: Path, monkeypatc
             locations=[],
             phones=[],
         )
+
+
+def test_phase3_wizard_mail_settings_and_connection_test(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Mail settings persist ports/TLS/wizard state without saving passwords; connection test logs in without sending."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    engine.save_profile(name="Jordan Example", email="jordan@example.org", place="california")
+
+    # Never store passwords in state.json even if save_mail_settings runs with opt-in disabled
+    saved = engine.save_mail_settings(
+        smtp_host="smtp.gmail.com",
+        smtp_port=465,
+        smtp_tls="ssl",
+        imap_host="imap.gmail.com",
+        imap_port=993,
+        imap_tls="ssl",
+        wizard_completed=True,
+        remember_password=False,
+        password="secret-app-password",
+    )
+    assert saved["wizard_completed"] is True
+    assert saved["mail_settings"]["smtp_port"] == 465
+    assert saved["mail_settings"]["smtp_tls"] == "ssl"
+    assert saved["mail_settings"]["remember_password"] is False
+    raw_disk = (tmp_path / "fdb" / "state.json").read_text(encoding="utf-8")
+    assert "secret-app-password" not in raw_disk
+
+    # Outlook/Hotmail/Live must fail fast with a clear unsupported message
+    outlook_addr = "alex@" + "outlook.com"
+    engine.save_profile(name="Alex Mailbox", email=outlook_addr, place="us_other")
+    with pytest.raises(fdb_errors.Oops, match="Outlook.com"):
+        engine.test_mail_connection(password="test-token-value", smtp_host="", imap_host="")
+
+    # Mocked SMTP & IMAP connection test verifies login + NOOP + readonly INBOX without sending
+    engine.save_profile(name="Jordan Example", email="jordan@example.org", place="california")
+    smtp_events: list[str] = []
+    imap_events: list[str] = []
+
+    class FakeSMTP:
+        def __init__(self, host: str, port: int, **kwargs: object) -> None:
+            smtp_events.append(f"init:{host}:{port}")
+
+        def __enter__(self) -> "FakeSMTP":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            smtp_events.append("close")
+
+        def starttls(self, **kwargs: object) -> None:
+            smtp_events.append("starttls")
+
+        def login(self, user: str, pw: str) -> None:
+            smtp_events.append(f"login:{user}")
+
+        def noop(self) -> tuple[int, bytes]:
+            smtp_events.append("noop")
+            return (250, b"OK")
+
+        def send_message(self, *args: object) -> None:
+            raise AssertionError("test_mail_connection must never send mail")
+
+    class FakeIMAP:
+        def __init__(self, host: str, **kwargs: object) -> None:
+            imap_events.append(f"init:{host}:{kwargs.get('port', 993)}")
+
+        def __enter__(self) -> "FakeIMAP":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            imap_events.append("close")
+
+        def login(self, user: str, pw: str) -> None:
+            imap_events.append(f"login:{user}")
+
+        def select(self, mailbox: str, readonly: bool = False) -> None:
+            imap_events.append(f"select:{mailbox}:ro={readonly}")
+
+    with patch("smtplib.SMTP_SSL", FakeSMTP), patch("smtplib.SMTP", FakeSMTP), patch("imaplib.IMAP4_SSL", FakeIMAP):
+        out = engine.test_mail_connection(
+            email="jordan@example.org",
+            password="abcd efgh ijkl mnop",
+            smtp_host="smtp.gmail.com",
+            smtp_port=465,
+            smtp_tls="ssl",
+            imap_host="imap.gmail.com",
+            imap_port=993,
+            imap_tls="ssl",
+        )
+    assert out["smtp"]["port"] == 465
+    assert out["smtp"]["tls"] == "SSL/TLS"
+    assert "noop" in smtp_events
+    assert "select:INBOX:ro=True" in imap_events
+
+    summary = engine.get_state_summary()
+    guides = {g["id"]: g for g in summary["provider_guides"]}
+    assert {"gmail", "yahoo", "icloud", "outlook"} <= set(guides.keys())
+    assert guides["outlook"]["supported"] is False
+    assert guides["gmail"]["source_url"].startswith("https://support.google.com/")

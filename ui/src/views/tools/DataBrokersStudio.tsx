@@ -40,6 +40,32 @@ interface BrokerEntry {
   notes?: string;
 }
 
+interface MailProviderGuide {
+  id: string;
+  name: string;
+  supported: boolean;
+  smtp_host?: string;
+  smtp_port?: number;
+  smtp_tls?: string;
+  alt_smtp_port?: number;
+  imap_host?: string;
+  imap_port?: number;
+  imap_tls?: string;
+  source_url: string;
+  limits_note: string;
+  steps: string[];
+}
+
+interface MailTransportSettings {
+  smtpHost: string;
+  smtpPort: number;
+  smtpTls: 'starttls' | 'ssl';
+  imapHost: string;
+  imapPort: number;
+  imapTls: 'ssl' | 'starttls';
+  rememberPassword: boolean;
+}
+
 interface CatalogData {
   places: Record<string, [string, string]>;
   deadline_days: Record<string, number>;
@@ -49,6 +75,8 @@ interface CatalogData {
   us_places?: string[];
   registry_obligations?: Record<string, string>;
   regional_tips?: Record<string, string[]>;
+  provider_guides?: MailProviderGuide[];
+  keyring_warning?: string;
   brokers: BrokerEntry[];
 }
 
@@ -93,6 +121,8 @@ interface SavedState {
   includeStreetAddress: boolean;
   dateOfBirth: string;
   includeDateOfBirth: boolean;
+  wizardCompleted: boolean;
+  mailSettings: MailTransportSettings;
   sentIds: string[];
   skippedIds: string[];
 }
@@ -145,6 +175,16 @@ export function migrateSavedBrowserState(raw: Partial<SavedState> | null): Saved
     includeStreetAddress: false,
     dateOfBirth: '',
     includeDateOfBirth: false,
+    wizardCompleted: false,
+    mailSettings: {
+      smtpHost: '',
+      smtpPort: 587,
+      smtpTls: 'starttls',
+      imapHost: '',
+      imapPort: 993,
+      imapTls: 'ssl',
+      rememberPassword: false,
+    },
     sentIds: [],
     skippedIds: [],
   };
@@ -177,8 +217,11 @@ export function migrateSavedBrowserState(raw: Partial<SavedState> | null): Saved
     : [];
   const streetAddress = String(raw.streetAddress || '');
   const dateOfBirth = String(raw.dateOfBirth || '');
+  const rawMail = (raw.mailSettings || {}) as Partial<MailTransportSettings>;
+  const smtpTls = rawMail.smtpTls === 'ssl' ? 'ssl' : 'starttls';
+  const imapTls = rawMail.imapTls === 'starttls' ? 'starttls' : 'ssl';
   return {
-    stateVersion: Math.max(2, Number(raw.stateVersion || 0)),
+    stateVersion: Math.max(3, Number(raw.stateVersion || 0)),
     name: names[0]?.value || String(raw.name || ''),
     email: emails[0]?.value || String(raw.email || ''),
     city: locations[0]?.city || String(raw.city || ''),
@@ -193,6 +236,16 @@ export function migrateSavedBrowserState(raw: Partial<SavedState> | null): Saved
     includeStreetAddress: Boolean(streetAddress && raw.includeStreetAddress),
     dateOfBirth,
     includeDateOfBirth: Boolean(dateOfBirth && raw.includeDateOfBirth),
+    wizardCompleted: Boolean(raw.wizardCompleted),
+    mailSettings: {
+      smtpHost: String(rawMail.smtpHost || ''),
+      smtpPort: Number(rawMail.smtpPort) || (smtpTls === 'ssl' ? 465 : 587),
+      smtpTls,
+      imapHost: String(rawMail.imapHost || ''),
+      imapPort: Number(rawMail.imapPort) || (imapTls === 'starttls' ? 143 : 993),
+      imapTls,
+      rememberPassword: Boolean(rawMail.rememberPassword),
+    },
     sentIds: Array.isArray(raw.sentIds) ? raw.sentIds : [],
     skippedIds: Array.isArray(raw.skippedIds) ? raw.skippedIds : [],
   };
@@ -320,6 +373,10 @@ export default function DataBrokersStudio(): React.ReactElement {
 
   const disclosure = useMemo(() => buildDisclosureDetails(state), [state]);
   const [profileNotice, setProfileNotice] = useState<string>('');
+  const [wizardOpen, setWizardOpen] = useState<boolean>(() => !state.wizardCompleted);
+  const [wizardStep, setWizardStep] = useState<number>(0);
+  const [mailPassword, setMailPassword] = useState<string>('');
+  const [connectionStatus, setConnectionStatus] = useState<string>('');
 
   const syncPrimaryFields = (next: SavedState): SavedState => ({
     ...next,
@@ -365,6 +422,47 @@ export default function DataBrokersStudio(): React.ReactElement {
     }
   };
 
+  const handleTestConnection = async (): Promise<void> => {
+    setConnectionStatus('Testing encrypted SMTP and IMAP login without sending any mail...');
+    const res = await callApi('data_brokers_test_connection', {
+      email: state.email,
+      password: mailPassword,
+      smtp_host: state.mailSettings.smtpHost,
+      smtp_port: state.mailSettings.smtpPort,
+      smtp_tls: state.mailSettings.smtpTls,
+      imap_host: state.mailSettings.imapHost,
+      imap_port: state.mailSettings.imapPort,
+      imap_tls: state.mailSettings.imapTls,
+    }, { silent: true });
+    if (res.desktop_only) {
+      setConnectionStatus('Desktop runtime required: pure browser tabs cannot open raw SMTP/IMAP sockets. Use Export .eml ZIP / Open in Email Client in Browser mode, or run the Desktop installer for direct SMTP/IMAP tests.');
+      return;
+    }
+    if (res.ok === false) {
+      setConnectionStatus(res.error || 'Connection test failed.');
+      return;
+    }
+    const smtpInfo = res.smtp as { host?: string; port?: number; tls?: string } | undefined;
+    const imapInfo = res.imap as { host?: string; port?: number; tls?: string } | undefined;
+    setConnectionStatus(`Connected cleanly without sending: SMTP ${smtpInfo?.host}:${smtpInfo?.port} (${smtpInfo?.tls}) and IMAP ${imapInfo?.host}:${imapInfo?.port} (${imapInfo?.tls}).`);
+  };
+
+  const handleFinishWizard = async (): Promise<void> => {
+    setState((s) => ({ ...s, wizardCompleted: true }));
+    setWizardOpen(false);
+    await callApi('data_brokers_save_mail_settings', {
+      smtp_host: state.mailSettings.smtpHost,
+      smtp_port: state.mailSettings.smtpPort,
+      smtp_tls: state.mailSettings.smtpTls,
+      imap_host: state.mailSettings.imapHost,
+      imap_port: state.mailSettings.imapPort,
+      imap_tls: state.mailSettings.imapTls,
+      wizard_completed: true,
+      remember_password: state.mailSettings.rememberPassword,
+      password: state.mailSettings.rememberPassword ? mailPassword : '',
+    }, { silent: true });
+  };
+
   const buildLetter = (b: BrokerEntry): { subject: string; body: string } => {
     const sender = state.names.find((n) => n.kind === 'legal' && n.value.trim())?.value.trim() || state.name.trim() || '[Your Name]';
     const ref = `FOSS-${b.id.toUpperCase().slice(0, 8)}`;
@@ -406,7 +504,236 @@ export default function DataBrokersStudio(): React.ReactElement {
         <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)}>Sent / Marked: {state.sentIds.length}</span>
         <span {...stylex.props(fossStyles.badge)}>Skipped: {state.skippedIds.length}</span>
         <span {...stylex.props(fossStyles.badge)}>Deadline: {deadlineDays} days</span>
+        <button
+          type="button"
+          data-testid="data_brokers.rerun_setup_btn"
+          {...stylex.props(fossStyles.btn)}
+          onClick={() => { setWizardStep(0); setWizardOpen((v) => !v); }}
+        >
+          {wizardOpen ? 'Hide Setup Wizard' : state.wizardCompleted ? 'Re-run Setup' : 'Open Setup Wizard'}
+        </button>
       </div>
+
+      {wizardOpen ? (
+        <div {...stylex.props(fossStyles.surfaceCard)}>
+          <div {...stylex.props(fossStyles.rowBetween)}>
+            <strong>Guided Setup Wizard (Step {wizardStep + 1} of 7)</strong>
+            <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)}>
+              {['Overview', 'Data Flow', 'Burner Mailbox', 'App Passwords', 'Test Connection', 'Jurisdiction', 'Save & Finish'][wizardStep]}
+            </span>
+          </div>
+
+          {wizardStep === 0 ? (
+            <span {...stylex.props(fossStyles.muted)}>
+              This tool drafts deletion and opt-out requests tailored to registered and evidence-backed data brokers, sends them only when you trigger a send or export, tracks 30/45/90-day statutory deadlines, and prepares follow-up reminders or regulator complaints locally on your computer.
+            </span>
+          ) : null}
+
+          {wizardStep === 1 ? (
+            <span {...stylex.props(fossStyles.muted)}>
+              Plain-language data-flow summary: Your profile stays strictly in local storage or state.json on this machine. Only the search identifiers you check are included in outgoing requests to brokers you choose. Nothing is uploaded to any server run by this project.
+            </span>
+          ) : null}
+
+          {wizardStep === 2 ? (
+            <span {...stylex.props(fossStyles.muted)}>
+              Burner mailbox recommendation: Create a fresh free email used only for privacy requests, enter it first, and mark it &quot;Reply-only / Burner&quot; in Profile &amp; Law. That lets you track broker replies cleanly while never listing your burner inbox as a lookup identifier.
+            </span>
+          ) : null}
+
+          {wizardStep === 3 && catalog?.provider_guides ? (
+            <div {...stylex.props(fossStyles.sectionStack)}>
+              {catalog.provider_guides.map((g) => (
+                <div key={g.id} {...stylex.props(fossStyles.surfaceCard)}>
+                  <div {...stylex.props(fossStyles.rowBetween)}>
+                    <strong>{g.name}</strong>
+                    <span {...stylex.props(fossStyles.badge, g.supported ? fossStyles.badgeAccent : fossStyles.badge)}>
+                      {g.supported ? `SMTP ${g.smtp_port} / IMAP ${g.imap_port}` : 'SMTP & IMAP Unsupported'}
+                    </span>
+                  </div>
+                  {g.steps.map((stepText, idx) => (
+                    <span key={`${g.id}-s-${idx}`} {...stylex.props(fossStyles.muted)}>{idx + 1}. {stepText}</span>
+                  ))}
+                  <div {...stylex.props(fossStyles.rowWrap)}>
+                    <a data-testid={`data_brokers.provider_link_${g.id}`} href={g.source_url} target="_blank" rel="noopener noreferrer" {...stylex.props(fossStyles.muted)}>
+                      Official provider documentation: {g.source_url}
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {wizardStep === 4 ? (
+            <div {...stylex.props(fossStyles.sectionStack)}>
+              <div {...stylex.props(fossStyles.rowWrap)}>
+                <input
+                  type="text"
+                  data-testid="data_brokers.smtp_host_input"
+                  value={state.mailSettings.smtpHost}
+                  onChange={(e) => setState((s) => ({ ...s, mailSettings: { ...s.mailSettings, smtpHost: e.target.value } }))}
+                  placeholder="SMTP host (auto for Gmail/Yahoo/iCloud)"
+                  aria-label="SMTP Host"
+                  {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+                />
+                <input
+                  type="number"
+                  data-testid="data_brokers.smtp_port_input"
+                  value={state.mailSettings.smtpPort}
+                  onWheel={(e) => e.currentTarget.blur()}
+                  onChange={(e) => setState((s) => ({ ...s, mailSettings: { ...s.mailSettings, smtpPort: Number(e.target.value) || 587 } }))}
+                  placeholder="SMTP port (587 or 465)"
+                  aria-label="SMTP Port"
+                  {...stylex.props(fossStyles.input)}
+                />
+                <select
+                  data-testid="data_brokers.smtp_tls_select"
+                  value={state.mailSettings.smtpTls}
+                  aria-label="SMTP TLS Mode"
+                  onChange={(e) => {
+                    const tls = e.target.value === 'ssl' ? 'ssl' : 'starttls';
+                    setState((s) => ({
+                      ...s,
+                      mailSettings: { ...s.mailSettings, smtpTls: tls, smtpPort: tls === 'ssl' ? 465 : 587 },
+                    }));
+                  }}
+                  {...stylex.props(fossStyles.input)}
+                >
+                  <option value="starttls">SMTP STARTTLS (Port 587)</option>
+                  <option value="ssl">SMTP SSL/TLS (Port 465)</option>
+                </select>
+              </div>
+              <div {...stylex.props(fossStyles.rowWrap)}>
+                <input
+                  type="text"
+                  data-testid="data_brokers.imap_host_input"
+                  value={state.mailSettings.imapHost}
+                  onChange={(e) => setState((s) => ({ ...s, mailSettings: { ...s.mailSettings, imapHost: e.target.value } }))}
+                  placeholder="IMAP host (auto for Gmail/Yahoo/iCloud)"
+                  aria-label="IMAP Host"
+                  {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+                />
+                <input
+                  type="number"
+                  data-testid="data_brokers.imap_port_input"
+                  value={state.mailSettings.imapPort}
+                  onWheel={(e) => e.currentTarget.blur()}
+                  onChange={(e) => setState((s) => ({ ...s, mailSettings: { ...s.mailSettings, imapPort: Number(e.target.value) || 993 } }))}
+                  placeholder="IMAP port (993 or 143)"
+                  aria-label="IMAP Port"
+                  {...stylex.props(fossStyles.input)}
+                />
+                <select
+                  data-testid="data_brokers.imap_tls_select"
+                  value={state.mailSettings.imapTls}
+                  aria-label="IMAP TLS Mode"
+                  onChange={(e) => {
+                    const tls = e.target.value === 'starttls' ? 'starttls' : 'ssl';
+                    setState((s) => ({
+                      ...s,
+                      mailSettings: { ...s.mailSettings, imapTls: tls, imapPort: tls === 'starttls' ? 143 : 993 },
+                    }));
+                  }}
+                  {...stylex.props(fossStyles.input)}
+                >
+                  <option value="ssl">IMAP SSL/TLS (Port 993)</option>
+                  <option value="starttls">IMAP STARTTLS (Port 143)</option>
+                </select>
+              </div>
+              <div {...stylex.props(fossStyles.rowWrap)}>
+                <input
+                  type="password"
+                  data-testid="data_brokers.wizard_pass_input"
+                  value={mailPassword}
+                  onChange={(e) => setMailPassword(e.target.value)}
+                  placeholder="App password (memory only by default)"
+                  aria-label="Mailbox app password"
+                  {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+                />
+                <button
+                  type="button"
+                  data-testid="data_brokers.test_connection_btn"
+                  {...stylex.props(fossStyles.btn)}
+                  onClick={() => void handleTestConnection()}
+                >
+                  Test Connection (No Send)
+                </button>
+              </div>
+              <label {...stylex.props(fossStyles.rowWrap)}>
+                <input
+                  type="checkbox"
+                  data-testid="data_brokers.remember_pw_chk"
+                  checked={state.mailSettings.rememberPassword}
+                  onChange={(e) => setState((s) => ({
+                    ...s,
+                    mailSettings: { ...s.mailSettings, rememberPassword: e.target.checked },
+                  }))}
+                />
+                <span>Remember app password in OS keyring only (off by default)</span>
+              </label>
+              <span {...stylex.props(fossStyles.muted)}>
+                {catalog?.keyring_warning || 'Off by default. Passwords are never written to disk or state.json; opt-in storage uses only the OS keyring.'}
+              </span>
+              {connectionStatus ? <span {...stylex.props(fossStyles.muted)}>{connectionStatus}</span> : null}
+            </div>
+          ) : null}
+
+          {wizardStep === 5 ? (
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <select
+                value={state.place}
+                onChange={(e) => setState((s) => ({ ...s, place: e.target.value }))}
+                aria-label="Wizard privacy jurisdiction"
+                data-testid="data_brokers.wizard_place_select"
+                {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+              >
+                {catalog
+                  ? Object.entries(catalog.places).map(([id, [label]]) => (
+                      <option key={`wiz-${id}`} value={id}>{label}</option>
+                    ))
+                  : null}
+              </select>
+            </div>
+          ) : null}
+
+          {wizardStep === 6 ? (
+            <span {...stylex.props(fossStyles.muted)}>
+              Review your Profile &amp; Law fields below, check your Live Disclosure Preview, then click Save &amp; Complete Setup to store wizard completion.
+            </span>
+          ) : null}
+
+          <div {...stylex.props(fossStyles.rowBetween)}>
+            <button
+              type="button"
+              data-testid="data_brokers.wizard_prev_btn"
+              {...stylex.props(fossStyles.btn)}
+              disabled={wizardStep === 0}
+              onClick={() => setWizardStep((s) => Math.max(0, s - 1))}
+            >
+              Previous Step
+            </button>
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <button
+                type="button"
+                data-testid="data_brokers.wizard_next_btn"
+                {...stylex.props(fossStyles.btn)}
+                disabled={wizardStep >= 6}
+                onClick={() => setWizardStep((s) => Math.min(6, s + 1))}
+              >
+                Next Step
+              </button>
+              <button
+                type="button"
+                data-testid="data_brokers.wizard_finish_btn"
+                {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                onClick={() => void handleFinishWizard()}
+              >
+                Save &amp; Finish Setup
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {tab === 'profile' ? (
         <div {...stylex.props(fossStyles.sectionStack)}>

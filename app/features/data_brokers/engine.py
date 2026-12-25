@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import csv
+import ctypes
+import importlib
+import importlib.util
 import json
 import logging
 import os
@@ -141,6 +144,279 @@ def get_state_summary() -> dict[str, Any]:
         "regional_tips": tips,
         "jurisdictions": get_jurisdictions(),
         "smtp_help": fdb_outbound.SMTP_HELP,
+        **_get_wizard_summary_fields(state),
+    }
+
+
+_KEYRING_SERVICE = "FOSSEverything:data_brokers"
+_KEYRING_WARNING = (
+    "Off by default. When disabled, passwords stay in memory only for this session and are never written anywhere. "
+    "Enabling Remember Password stores your app password only in your operating system keyring (Windows Credential "
+    "Manager, macOS Keychain, or Linux Secret Service) — never in state.json — but any process running under your OS user account may query it."
+)
+
+MAIL_PROVIDER_GUIDES: list[dict[str, Any]] = [
+    {
+        "id": "gmail",
+        "name": "Gmail (Recommended free burner or dedicated inbox)",
+        "supported": True,
+        "smtp_host": "smtp.gmail.com",
+        "smtp_port": 587,
+        "smtp_tls": "starttls",
+        "alt_smtp_port": 465,
+        "imap_host": "imap.gmail.com",
+        "imap_port": 993,
+        "imap_tls": "ssl",
+        "source_url": "https://support.google.com/accounts/answer/185833",
+        "limits_note": "Personal Gmail accounts allow up to 500 recipients per rolling 24 hours (https://support.google.com/mail/answer/22839).",
+        "steps": [
+            "Create a dedicated free Gmail address used only for privacy requests so brokers cannot harvest your main email.",
+            "Enable 2-Step Verification in Google Account Security.",
+            "Open myaccount.google.com/apppasswords, name the app 'FOSSEverything', and generate a 16-character App Password.",
+            "Enter that 16-character App Password (spaces optional). Use SMTP smtp.gmail.com port 587 (STARTTLS) or 465 (SSL/TLS) and IMAP imap.gmail.com port 993 (SSL/TLS).",
+        ],
+    },
+    {
+        "id": "yahoo",
+        "name": "Yahoo Mail",
+        "supported": True,
+        "smtp_host": "smtp.mail.yahoo.com",
+        "smtp_port": 465,
+        "smtp_tls": "ssl",
+        "alt_smtp_port": 587,
+        "imap_host": "imap.mail.yahoo.com",
+        "imap_port": 993,
+        "imap_tls": "ssl",
+        "source_url": "https://help.yahoo.com/kb/SLN15241.html",
+        "limits_note": "Yahoo uses dynamic anti-spam rate throttling and does not publish a fixed daily quota.",
+        "steps": [
+            "Sign in at login.yahoo.com/account/security using a trusted browser.",
+            "Turn on two-step verification if prompted.",
+            "Under External connections / App passwords, click Generate app password, name it, and copy the 16-character password without spaces.",
+            "Use SMTP smtp.mail.yahoo.com port 465 (SSL/TLS) or 587 (STARTTLS) and IMAP imap.mail.yahoo.com port 993 (SSL/TLS).",
+        ],
+    },
+    {
+        "id": "icloud",
+        "name": "iCloud Mail",
+        "supported": True,
+        "smtp_host": "smtp.mail.me.com",
+        "smtp_port": 587,
+        "smtp_tls": "starttls",
+        "alt_smtp_port": 587,
+        "imap_host": "imap.mail.me.com",
+        "imap_port": 993,
+        "imap_tls": "ssl",
+        "source_url": "https://support.apple.com/en-us/102654",
+        "limits_note": "Apple limits iCloud Mail to 1,000 messages and 1,000 recipients per day (https://support.apple.com/en-us/102568).",
+        "steps": [
+            "Turn on Two-Factor Authentication for your Apple Account.",
+            "Sign in at account.apple.com, open Sign-In and Security, and select App-Specific Passwords.",
+            "Generate a new app-specific password (formatted xxxx-xxxx-xxxx-xxxx).",
+            "Use SMTP smtp.mail.me.com port 587 (STARTTLS) with your full @icloud.com address and IMAP imap.mail.me.com port 993 (SSL/TLS).",
+        ],
+    },
+    {
+        "id": "outlook",
+        "name": "Outlook.com / Hotmail / Live (Not supported for SMTP or IMAP)",
+        "supported": False,
+        "source_url": "https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com",
+        "limits_note": "Microsoft disabled basic password and app-password SMTP/IMAP authentication on consumer Outlook/Hotmail/Live mailboxes.",
+        "steps": [
+            "Microsoft Outlook.com, Hotmail, and Live block app passwords for SMTP and IMAP in favor of Modern Authentication (OAuth2).",
+            "Recommended alternative: create a dedicated free Gmail burner mailbox, or keep Outlook/Hotmail and send letters manually via the local Send Page.",
+        ],
+    },
+]
+
+
+def _win32_cred_target(account: str) -> str:
+    return f"{_KEYRING_SERVICE}:{account.strip().lower()}"
+
+
+if os.name == "nt":
+    from ctypes import wintypes  # noqa: 13 (platform-specific Windows Credential Manager struct)
+
+    class _CREDENTIALW(ctypes.Structure):
+        _fields_ = [
+            ("Flags", wintypes.DWORD),
+            ("Type", wintypes.DWORD),
+            ("TargetName", wintypes.LPWSTR),
+            ("Comment", wintypes.LPWSTR),
+            ("LastWritten", wintypes.FILETIME),
+            ("CredentialBlobSize", wintypes.DWORD),
+            ("CredentialBlob", ctypes.POINTER(ctypes.c_byte)),
+            ("Persist", wintypes.DWORD),
+            ("AttributeCount", wintypes.DWORD),
+            ("Attributes", ctypes.c_void_p),
+            ("TargetAlias", wintypes.LPWSTR),
+            ("UserName", wintypes.LPWSTR),
+        ]
+
+
+def _load_optional_keyring() -> Any | None:
+    if importlib.util.find_spec("keyring") is None:
+        return None
+    return importlib.import_module("keyring")
+
+
+def _os_keyring_get(account: str) -> str:
+    """Read an opted-in mailbox password from the OS keyring, returning '' when absent or unavailable."""
+    acct = account.strip().lower()
+    if not acct:
+        return ""
+    if os.name == "nt":
+        advapi32 = ctypes.windll.advapi32
+        pcred = ctypes.POINTER(_CREDENTIALW)()
+        if advapi32.CredReadW(_win32_cred_target(acct), 1, 0, ctypes.byref(pcred)):
+            try:
+                blob = ctypes.string_at(pcred.contents.CredentialBlob, pcred.contents.CredentialBlobSize)
+                return blob.decode("utf-16-le", errors="ignore")
+            finally:
+                advapi32.CredFree(pcred)
+        return ""
+    kr = _load_optional_keyring()
+    return str(kr.get_password(_KEYRING_SERVICE, acct) or "") if kr is not None else ""
+
+
+def _os_keyring_set(account: str, password: str) -> bool:
+    """Store an opted-in mailbox password strictly in the OS keyring (never in files)."""
+    acct = account.strip().lower()
+    if not acct or not password:
+        return False
+    if os.name == "nt":
+        raw = password.encode("utf-16-le")
+        buf = (ctypes.c_byte * len(raw))(*raw)
+        cred = _CREDENTIALW(
+            Flags=0,
+            Type=1,
+            TargetName=_win32_cred_target(acct),
+            Comment="FOSSEverything Data Broker Remover optional mailbox password",
+            CredentialBlobSize=len(raw),
+            CredentialBlob=buf,
+            Persist=2,
+            AttributeCount=0,
+            Attributes=None,
+            TargetAlias=None,
+            UserName=acct,
+        )
+        return bool(ctypes.windll.advapi32.CredWriteW(ctypes.byref(cred), 0))
+    kr = _load_optional_keyring()
+    if kr is None:
+        return False
+    kr.set_password(_KEYRING_SERVICE, acct, password)
+    return True
+
+
+def _os_keyring_delete(account: str) -> bool:
+    acct = account.strip().lower()
+    if not acct:
+        return False
+    if os.name == "nt":
+        return bool(ctypes.windll.advapi32.CredDeleteW(_win32_cred_target(acct), 1, 0))
+    kr = _load_optional_keyring()
+    if kr is None:
+        return False
+    kr.delete_password(_KEYRING_SERVICE, acct)
+    return True
+
+
+def save_mail_settings(
+    smtp_host: str = "",
+    smtp_port: int = 587,
+    smtp_tls: str = "starttls",
+    imap_host: str = "",
+    imap_port: int = 993,
+    imap_tls: str = "ssl",
+    wizard_completed: bool | None = None,
+    remember_password: bool = False,
+    password: str = "",
+) -> dict[str, Any]:
+    """Save non-secret mailbox transport settings & wizard state, plus optional opt-in OS keyring password."""
+    clean_smtp_tls = "ssl" if str(smtp_tls).strip().lower() == "ssl" else "starttls"
+    clean_imap_tls = "starttls" if str(imap_tls).strip().lower() == "starttls" else "ssl"
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        settings = dict(state.get("mail_settings") or {})
+        settings.update({
+            "smtp_host": str(smtp_host or "").strip(),
+            "smtp_port": max(1, min(65535, int(smtp_port or (465 if clean_smtp_tls == "ssl" else 587)))),
+            "smtp_tls": clean_smtp_tls,
+            "imap_host": str(imap_host or "").strip(),
+            "imap_port": max(1, min(65535, int(imap_port or (143 if clean_imap_tls == "starttls" else 993)))),
+            "imap_tls": clean_imap_tls,
+            "remember_password": bool(remember_password),
+        })
+        state["mail_settings"] = settings
+        if wizard_completed is not None:
+            state["wizard_completed"] = bool(wizard_completed)
+        acct = str((state.get("profile") or {}).get("email") or "").strip()
+        if acct:
+            if bool(remember_password) and password:
+                _os_keyring_set(acct, password)
+            elif not bool(remember_password):
+                _os_keyring_delete(acct)
+        fdb_storage.save(state)
+    return {
+        "mail_settings": settings,
+        "wizard_completed": bool(state.get("wizard_completed")),
+        "has_keyring_password": bool(settings["remember_password"] and acct and _os_keyring_get(acct)),
+    }
+
+
+def _resolve_password(state: dict[str, Any], explicit_password: str) -> str:
+    if explicit_password:
+        return explicit_password
+    settings = state.get("mail_settings") or {}
+    acct = str((state.get("profile") or {}).get("email") or "").strip()
+    if settings.get("remember_password") is True and acct:
+        return _os_keyring_get(acct)
+    return ""
+
+
+def test_mail_connection(
+    email: str = "",
+    password: str = "",
+    smtp_host: str = "",
+    smtp_port: int | None = None,
+    smtp_tls: str = "",
+    imap_host: str = "",
+    imap_port: int | None = None,
+    imap_tls: str = "",
+) -> dict[str, Any]:
+    """Verify both SMTP and IMAP credentials over encrypted channels without sending or changing mail."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+    profile = dict(state.get("profile") or {})
+    if email.strip():
+        profile["email"] = email.strip()
+    if not profile.get("email"):
+        raise fdb_errors.Oops("Enter an email address first to test SMTP and IMAP login.")
+    settings = dict(state.get("mail_settings") or {})
+    pw = password or _resolve_password(state, "")
+    if not pw:
+        raise fdb_errors.Oops("App password is required to test SMTP and IMAP connection.")
+    s_host = smtp_host.strip() or str(settings.get("smtp_host") or "")
+    s_port = smtp_port or int(settings.get("smtp_port") or 587)
+    s_tls = smtp_tls.strip() or str(settings.get("smtp_tls") or "starttls")
+    i_host = imap_host.strip() or str(settings.get("imap_host") or "")
+    i_port = imap_port or int(settings.get("imap_port") or 993)
+    i_tls = imap_tls.strip() or str(settings.get("imap_tls") or "ssl")
+
+    smtp_res = fdb_outbound.test_smtp_connection(profile, pw, host_override=s_host, port_override=s_port, tls_mode=s_tls)
+    imap_res = fdb_inbound.test_imap_connection(profile, pw, host_override=i_host, port_override=i_port, tls_mode=i_tls)
+    return {"smtp": smtp_res, "imap": imap_res, "email": profile["email"]}
+
+
+def _get_wizard_summary_fields(state: dict[str, Any]) -> dict[str, Any]:
+    settings = dict(state.get("mail_settings") or fdb_storage.DEFAULT_MAIL_SETTINGS)
+    acct = str((state.get("profile") or {}).get("email") or "").strip()
+    return {
+        "wizard_completed": bool(state.get("wizard_completed", False)),
+        "mail_settings": settings,
+        "has_keyring_password": bool(settings.get("remember_password") and acct and _os_keyring_get(acct)),
+        "keyring_warning": _KEYRING_WARNING,
+        "provider_guides": MAIL_PROVIDER_GUIDES,
     }
 
 
@@ -426,23 +702,34 @@ def send_drafts_smtp(
     password: str = "",
     smtp_host: str = "",
     smtp_port: int | None = None,
+    smtp_tls: str = "",
 ) -> dict[str, Any]:
-    """Send queued drafts through the user's own mailbox. Password is never saved."""
-    if not password:
-        raise fdb_errors.Oops("App password is required to send via SMTP (it is never saved).")
+    """Send queued drafts through the user's own mailbox. Password is never saved to disk."""
     ctx = get_current_job_ctx()
     prev_host = os.environ.get("FDB_SMTP_HOST")
     prev_port = os.environ.get("FDB_SMTP_PORT")
+    prev_ssl = os.environ.get("FDB_SMTP_SSL")
     try:
-        if smtp_host:
-            os.environ["FDB_SMTP_HOST"] = smtp_host.strip()
-        if smtp_port:
-            os.environ["FDB_SMTP_PORT"] = str(int(smtp_port))
         with fdb_storage.one_at_a_time():
             state = fdb_storage.load()
+            settings = dict(state.get("mail_settings") or {})
+            pw = password or _resolve_password(state, "")
+            if not pw:
+                raise fdb_errors.Oops("App password is required to send via SMTP (never written to state.json).")
+            eff_host = smtp_host.strip() or str(settings.get("smtp_host") or "")
+            eff_port = smtp_port or int(settings.get("smtp_port") or 587)
+            eff_tls = (smtp_tls.strip() or str(settings.get("smtp_tls") or "")).lower()
+            if eff_host:
+                os.environ["FDB_SMTP_HOST"] = eff_host
+            if eff_port:
+                os.environ["FDB_SMTP_PORT"] = str(int(eff_port))
+            if eff_tls == "ssl":
+                os.environ["FDB_SMTP_SSL"] = "1"
+            elif eff_tls == "starttls":
+                os.environ["FDB_SMTP_SSL"] = "0"
             if ctx:
                 ctx.update(15, "Connecting to your mail server...")
-            sent_refs = fdb_tracker.send_all(state, limit=max(1, int(limit)), password=password)
+            sent_refs = fdb_tracker.send_all(state, limit=max(1, int(limit)), password=pw)
             fdb_storage.save(state)
             if ctx:
                 ctx.update(100, f"Sent {len(sent_refs)} email(s)")
@@ -456,22 +743,42 @@ def send_drafts_smtp(
             os.environ.pop("FDB_SMTP_PORT", None)
         else:
             os.environ["FDB_SMTP_PORT"] = prev_port
+        if prev_ssl is None:
+            os.environ.pop("FDB_SMTP_SSL", None)
+        else:
+            os.environ["FDB_SMTP_SSL"] = prev_ssl
 
 
-def check_replies_imap(password: str = "", imap_host: str = "") -> dict[str, Any]:
-    """Read broker replies from the user's mailbox via IMAP. Password is never saved."""
-    if not password:
-        raise fdb_errors.Oops("App password is required to check replies via IMAP (it is never saved).")
+def check_replies_imap(
+    password: str = "",
+    imap_host: str = "",
+    imap_port: int | None = None,
+    imap_tls: str = "",
+) -> dict[str, Any]:
+    """Read broker replies from the user's mailbox via IMAP. Password is never saved to disk."""
     ctx = get_current_job_ctx()
     prev_host = os.environ.get("FDB_IMAP_HOST")
+    prev_port = os.environ.get("FDB_IMAP_PORT")
+    prev_tls = os.environ.get("FDB_IMAP_TLS")
     try:
-        if imap_host:
-            os.environ["FDB_IMAP_HOST"] = imap_host.strip()
         with fdb_storage.one_at_a_time():
             state = fdb_storage.load()
+            settings = dict(state.get("mail_settings") or {})
+            pw = password or _resolve_password(state, "")
+            if not pw:
+                raise fdb_errors.Oops("App password is required to check replies via IMAP (never written to state.json).")
+            eff_host = imap_host.strip() or str(settings.get("imap_host") or "")
+            eff_port = imap_port or int(settings.get("imap_port") or 993)
+            eff_tls = (imap_tls.strip() or str(settings.get("imap_tls") or "ssl")).lower()
+            if eff_host:
+                os.environ["FDB_IMAP_HOST"] = eff_host
+            if eff_port:
+                os.environ["FDB_IMAP_PORT"] = str(int(eff_port))
+            if eff_tls:
+                os.environ["FDB_IMAP_TLS"] = eff_tls
             if ctx:
                 ctx.update(20, "Checking mailbox for broker replies...")
-            found = fdb_inbound.inbox(state, password=password)
+            found = fdb_inbound.inbox(state, password=pw)
             fdb_storage.save(state)
             if ctx:
                 ctx.update(100, f"Processed {len(found)} reply(s)")
@@ -481,6 +788,14 @@ def check_replies_imap(password: str = "", imap_host: str = "") -> dict[str, Any
             os.environ.pop("FDB_IMAP_HOST", None)
         else:
             os.environ["FDB_IMAP_HOST"] = prev_host
+        if prev_port is None:
+            os.environ.pop("FDB_IMAP_PORT", None)
+        else:
+            os.environ["FDB_IMAP_PORT"] = prev_port
+        if prev_tls is None:
+            os.environ.pop("FDB_IMAP_TLS", None)
+        else:
+            os.environ["FDB_IMAP_TLS"] = prev_tls
 
 
 def generate_chases() -> dict[str, Any]:

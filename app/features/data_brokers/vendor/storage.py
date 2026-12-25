@@ -49,7 +49,16 @@ def home():
 
 
 # FOSSEverything: Schema migration so existing users' state.json upgrades cleanly without data loss.
-STATE_VERSION = 2
+STATE_VERSION = 3
+DEFAULT_MAIL_SETTINGS = {
+    'smtp_host': '',
+    'smtp_port': 587,
+    'smtp_tls': 'starttls',
+    'imap_host': '',
+    'imap_port': 993,
+    'imap_tls': 'ssl',
+    'remember_password': False,
+}
 
 
 def migrate_state(state):
@@ -57,10 +66,16 @@ def migrate_state(state):
     from . import person  # local import avoids circular dependency at module load
 
     if not isinstance(state, dict):
-        return {'state_version': STATE_VERSION, 'profile': None, 'brokers': {}, 'requests': {}}
+        return {'state_version': STATE_VERSION, 'profile': None, 'brokers': {}, 'requests': {}, 'wizard_completed': False, 'mail_settings': dict(DEFAULT_MAIL_SETTINGS)}
     for key, empty in (('profile', None), ('brokers', {}), ('requests', {}), ('skip', []), ('mail', []), ('read', []), ('learned', [])):
         if key not in state or state[key] is None and empty is not None:
             state[key] = list(empty) if isinstance(empty, list) else dict(empty) if isinstance(empty, dict) else empty
+    state['wizard_completed'] = bool(state.get('wizard_completed', False))
+    saved_mail = state.get('mail_settings') if isinstance(state.get('mail_settings'), dict) else {}
+    # Never allow plaintext email passwords persisted inside state.json
+    saved_mail.pop('password', None)
+    saved_mail.pop('smtp_password', None)
+    state['mail_settings'] = {**DEFAULT_MAIL_SETTINGS, **saved_mail, 'remember_password': bool(saved_mail.get('remember_password', False))}
     profile = state.get('profile')
     if isinstance(profile, dict):
         place_val = str(profile.get('place') or 'us_other').strip().lower()
