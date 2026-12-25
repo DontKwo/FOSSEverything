@@ -56,13 +56,31 @@ class DataBrokersApiMixin:
 
     @api_method
     def data_brokers_list_brokers(self, params: dict[str, Any]) -> dict[str, Any]:
-        # List known data brokers filtered by query, channel, and business class.
+        # List known data brokers filtered by query, channel, tier, status, applicability, and sort order.
         res = _load_data_brokers_engine().list_brokers(
             query=str(params.get("query", "")),
             kind=str(params.get("kind", "all")),
             include_business=bool(params.get("include_business", False)),
             only_applicable=bool(params.get("only_applicable", True)),
             limit=int(params.get("limit", 200) or 200),
+            tier=str(params.get("tier", "all")),
+            status=str(params.get("status", "all")),
+            sort_by=str(params.get("sort_by", "importance")),
+            sort_dir=str(params.get("sort_dir", "asc")),
+            top_n=int(params.get("top_n", 0) or 0),
+        )
+        return ok(**res)
+
+    @api_method
+    def data_brokers_bulk_action(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Execute bulk Draft, Skip, or Unskip across selected broker keys.
+        require(params, "broker_keys", "action")
+        raw_keys = params.get("broker_keys")
+        keys = [str(k) for k in raw_keys] if isinstance(raw_keys, list) else []
+        res = _load_data_brokers_engine().bulk_broker_action(
+            broker_keys=keys,
+            action=str(params.get("action", "draft")),
+            delete_unsent_drafts=bool(params.get("delete_unsent_drafts", False)),
         )
         return ok(**res)
 

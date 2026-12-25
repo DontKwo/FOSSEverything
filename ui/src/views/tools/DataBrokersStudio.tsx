@@ -38,6 +38,11 @@ interface BrokerEntry {
   regions?: string[];
   b2b?: boolean;
   notes?: string;
+  priority?: 'Major' | 'Large' | 'Standard';
+  priority_rank?: number;
+  priority_reason?: string;
+  priority_source_url?: string;
+  priority_last_verified?: string;
 }
 
 interface MailProviderGuide {
@@ -184,6 +189,17 @@ const ACTION_TIPS: Record<string, string> = {
   startBatch: 'Begin sending or recording this batch one broker at a time (crash-safe; nothing is sent twice).',
   pauseResumeBatch: 'Pause or resume the active batch without duplicating sent requests.',
   cancelBatch: 'Stop the remaining batch after the active broker finishes.',
+  tierFilter: 'Filter brokers by evidence-backed prominence tier (Major, Large, Standard).',
+  channelFilter: 'Filter by opt-out channel (Email, Web Form only, or First-party Platform).',
+  statusFilter: 'Filter by your current request state for each broker.',
+  sortBy: 'Sort the directory by importance, name, channel, status, or due date.',
+  applicableOnly: 'Show only brokers that hold data on people in your selected jurisdiction.',
+  topNInput: 'How many top-importance brokers to select with the Top N Important preset.',
+  topNPreset: 'Filter and sort the directory to the Top N highest-importance brokers.',
+  bulkSelectRow: 'Select broker for bulk Draft, Skip, or Unskip actions.',
+  bulkDraft: 'Build tailored request drafts or queue form drafts for all checked brokers.',
+  bulkSkip: 'Exclude all checked brokers from batches and overdue follow-ups.',
+  bulkUnskip: 'Restore all checked skipped brokers back into your active queue.',
 };
 
 function HelpBadge({ tip }: { tip: string }): React.ReactElement {
@@ -421,19 +437,63 @@ export default function DataBrokersStudio(): React.ReactElement {
   const regionalTips = catalog?.regional_tips?.[state.place] || [];
   const registryNote = catalog?.registry_obligations?.[lawKey] || '';
 
+  const [tierFilter, setTierFilter] = useState<string>('all');
+  const [channelFilter, setChannelFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<'importance' | 'name' | 'channel' | 'status' | 'due_date'>('importance');
+  const [applicableOnly, setApplicableOnly] = useState<boolean>(true);
+  const [topNValue, setTopNValue] = useState<number>(25);
+  const [topNActive, setTopNActive] = useState<boolean>(false);
+  const [selectedBrokerKeys, setSelectedBrokerKeys] = useState<Record<string, boolean>>({});
+  const [draftedIds, setDraftedIds] = useState<string[]>([]);
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const sentSet = useMemo(() => new Set(state.sentIds), [state.sentIds]);
+  const skippedSet = useMemo(() => new Set(state.skippedIds), [state.skippedIds]);
+  const draftedSet = useMemo(() => new Set(draftedIds), [draftedIds]);
+  const queuedFormsSet = useMemo(() => new Set(state.queuedFormsIds), [state.queuedFormsIds]);
+
+  const brokerChannel = (b: BrokerEntry): 'email' | 'form' | 'site' => (b.email ? 'email' : (b.form ? 'form' : 'site'));
+  const brokerStatus = (b: BrokerEntry): 'skipped' | 'sent' | 'form' | 'draft' | 'uncontacted' => {
+    if (skippedSet.has(b.id)) return 'skipped';
+    if (sentSet.has(b.id)) return 'sent';
+    if (queuedFormsSet.has(b.id)) return 'form';
+    if (draftedSet.has(b.id)) return 'draft';
+    return 'uncontacted';
+  };
+
   const filteredBrokers = useMemo(() => {
     if (!catalog) return [];
     const q = search.trim().toLowerCase();
     const usSet = new Set(catalog.us_places || ['california', 'us_other']);
-    return catalog.brokers.filter((b) => {
+    const list = catalog.brokers.filter((b) => {
       if (q && !b.name.toLowerCase().includes(q) && !(b.email || '').toLowerCase().includes(q)) return false;
-      if (b.only && b.only.length > 0) {
+      if (applicableOnly && b.only && b.only.length > 0) {
         const matchesPlace = b.only.includes(state.place) || (usSet.has(state.place) && b.only.includes('us_other'));
         if (!matchesPlace) return false;
       }
+      if (tierFilter !== 'all' && (b.priority || 'Standard') !== tierFilter) return false;
+      if (channelFilter === 'email' && !b.email) return false;
+      if (channelFilter === 'form' && (Boolean(b.email) || !b.form)) return false;
+      if (channelFilter === 'platform' && !b.id.startsWith('app-')) return false;
+      const st = brokerStatus(b);
+      if (statusFilter !== 'all' && st !== statusFilter) return false;
       return true;
     });
-  }, [catalog, search, state.place]);
+    const statusOrder: Record<string, number> = { uncontacted: 1, draft: 2, form: 3, sent: 4, skipped: 5 };
+    list.sort((a, b) => {
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (sortBy === 'channel') return brokerChannel(a).localeCompare(brokerChannel(b)) || a.name.localeCompare(b.name);
+      if (sortBy === 'status') return (statusOrder[brokerStatus(a)] || 9) - (statusOrder[brokerStatus(b)] || 9) || a.name.localeCompare(b.name);
+      if (sortBy === 'due_date') {
+        const aSent = sentSet.has(a.id) ? 0 : 1;
+        const bSent = sentSet.has(b.id) ? 0 : 1;
+        return aSent - bSent || a.name.localeCompare(b.name);
+      }
+      return (a.priority_rank || 3) - (b.priority_rank || 3) || a.name.localeCompare(b.name);
+    });
+    return topNActive ? list.slice(0, Math.max(1, topNValue)) : list;
+  }, [catalog, search, applicableOnly, state.place, tierFilter, channelFilter, statusFilter, sortBy, topNActive, topNValue, sentSet, skippedSet, draftedSet, queuedFormsSet]);
 
   const activeBroker = useMemo(
     () => catalog?.brokers.find((b) => b.id === selectedBrokerId) ?? filteredBrokers[0] ?? null,
@@ -559,9 +619,6 @@ export default function DataBrokersStudio(): React.ReactElement {
     return { subject, body: parts.join('\n\n') };
   };
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const sentSet = useMemo(() => new Set(state.sentIds), [state.sentIds]);
-  const skippedSet = useMemo(() => new Set(state.skippedIds), [state.skippedIds]);
   const eligibleEmailBrokers = useMemo(
     () => filteredBrokers.filter((b) => Boolean(b.email) && !sentSet.has(b.id) && !skippedSet.has(b.id)),
     [filteredBrokers, sentSet, skippedSet],
@@ -707,6 +764,28 @@ export default function DataBrokersStudio(): React.ReactElement {
     batchPausedRef.current = false;
     setBatchStatus('cancelled');
     await callApi('data_brokers_send_control', { action: 'cancel' }, { silent: true });
+  };
+
+  const handleBulkDirectoryAction = async (action: 'draft' | 'skip' | 'unskip'): Promise<void> => {
+    const chosen = Object.entries(selectedBrokerKeys).filter(([, checked]) => checked).map(([id]) => id);
+    if (chosen.length === 0) return;
+    if (action === 'skip') {
+      setState((s) => ({ ...s, skippedIds: Array.from(new Set([...s.skippedIds, ...chosen])) }));
+    } else if (action === 'unskip') {
+      const drop = new Set(chosen);
+      setState((s) => ({ ...s, skippedIds: s.skippedIds.filter((id) => !drop.has(id)) }));
+    } else {
+      setDraftedIds((prev) => Array.from(new Set([...prev, ...chosen])));
+      const formAdds = chosen.filter((id) => {
+        const b = catalog?.brokers.find((item) => item.id === id);
+        return Boolean(b && !b.email && b.form);
+      });
+      if (formAdds.length > 0) {
+        setState((s) => ({ ...s, queuedFormsIds: Array.from(new Set([...s.queuedFormsIds, ...formAdds])) }));
+      }
+    }
+    await callApi('data_brokers_bulk_action', { broker_keys: chosen, action }, { silent: true });
+    setSelectedBrokerKeys({});
   };
 
   const preview = activeBroker ? buildLetter(activeBroker) : null;
@@ -1335,20 +1414,93 @@ export default function DataBrokersStudio(): React.ReactElement {
 
       {tab === 'directory' ? (
         <div {...stylex.props(fossStyles.sectionStack)}>
-          <div {...stylex.props(fossStyles.rowWrap)}>
-            <input type="text" title={ACTION_TIPS.searchBrokers} data-testid="data_brokers.search_input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Search ${catalog?.brokers.length || 0} brokers by name or email...`} aria-label="Filter brokers" {...stylex.props(fossStyles.input, fossStyles.inputGrow)} />
-            <HelpBadge tip={ACTION_TIPS.searchBrokers} />
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <input type="text" title={ACTION_TIPS.searchBrokers} data-testid="data_brokers.search_input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Search ${catalog?.brokers.length || 0} brokers by name or email...`} aria-label="Filter brokers" {...stylex.props(fossStyles.input, fossStyles.inputGrow)} />
+              <select title={ACTION_TIPS.tierFilter} data-testid="data_brokers.tier_filter_select" aria-label="Filter by tier" value={tierFilter} onChange={(e) => setTierFilter(e.target.value)} {...stylex.props(fossStyles.input)}>
+                <option value="all">All Tiers</option>
+                <option value="Major">Major</option>
+                <option value="Large">Large</option>
+                <option value="Standard">Standard</option>
+              </select>
+              <select title={ACTION_TIPS.channelFilter} data-testid="data_brokers.channel_filter_select" aria-label="Filter by channel" value={channelFilter} onChange={(e) => setChannelFilter(e.target.value)} {...stylex.props(fossStyles.input)}>
+                <option value="all">All Channels</option>
+                <option value="email">Email</option>
+                <option value="form">Web Form Only</option>
+                <option value="platform">Platforms</option>
+              </select>
+              <select title={ACTION_TIPS.statusFilter} data-testid="data_brokers.status_filter_select" aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} {...stylex.props(fossStyles.input)}>
+                <option value="all">All Statuses</option>
+                <option value="uncontacted">Uncontacted</option>
+                <option value="draft">Draft</option>
+                <option value="form">Web Form Waiting</option>
+                <option value="sent">Sent &amp; Waiting</option>
+                <option value="skipped">Skipped</option>
+              </select>
+              <select title={ACTION_TIPS.sortBy} data-testid="data_brokers.sort_select" aria-label="Sort brokers" value={sortBy} onChange={(e) => setSortBy(e.target.value as 'importance' | 'name' | 'channel' | 'status' | 'due_date')} {...stylex.props(fossStyles.input)}>
+                <option value="importance">Sort: Importance</option>
+                <option value="name">Sort: Name</option>
+                <option value="channel">Sort: Channel</option>
+                <option value="status">Sort: Status</option>
+                <option value="due_date">Sort: Due Date</option>
+              </select>
+            </div>
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <label {...stylex.props(fossStyles.rowWrap)} title={ACTION_TIPS.applicableOnly}>
+                <input type="checkbox" data-testid="data_brokers.applicable_only_chk" checked={applicableOnly} onChange={(e) => setApplicableOnly(e.target.checked)} />
+                <span>Jurisdiction applicable only</span>
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={500}
+                title={ACTION_TIPS.topNInput}
+                data-testid="data_brokers.top_n_input"
+                aria-label="Top N important count"
+                value={topNValue}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) => setTopNValue(Math.max(1, Number(e.target.value) || 25))}
+                {...stylex.props(fossStyles.input)}
+              />
+              <button type="button" title={ACTION_TIPS.topNPreset} data-testid="data_brokers.top_n_preset_btn" {...stylex.props(fossStyles.btn)} onClick={() => { setSortBy('importance'); setTopNActive((v) => !v); }}>
+                {topNActive ? `Showing Top ${topNValue} (Reset)` : `Top ${topNValue} Most Important`}
+              </button>
+              <button type="button" title={ACTION_TIPS.bulkDraft} data-testid="data_brokers.bulk_draft_btn" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} onClick={() => void handleBulkDirectoryAction('draft')}>Bulk Draft</button>
+              <button type="button" title={ACTION_TIPS.bulkSkip} data-testid="data_brokers.bulk_skip_btn" {...stylex.props(fossStyles.btn)} onClick={() => void handleBulkDirectoryAction('skip')}>Bulk Skip</button>
+              <button type="button" title={ACTION_TIPS.bulkUnskip} data-testid="data_brokers.bulk_unskip_btn" {...stylex.props(fossStyles.btn)} onClick={() => void handleBulkDirectoryAction('unskip')}>Bulk Unskip</button>
+              <HelpBadge tip={ACTION_TIPS.searchBrokers} />
+            </div>
           </div>
           <div {...stylex.props(fossStyles.surfaceCard)}>
-            {filteredBrokers.slice(0, 60).map((b) => (
-              <div key={b.id} {...stylex.props(fossStyles.rowBetween)}>
-                <span title={ACTION_TIPS.directoryMeta}><strong>{b.name}</strong> {b.email ? `(${b.email})` : b.form ? '[Web Form]' : ''}</span>
-                <div {...stylex.props(fossStyles.rowWrap)}>
-                  <button type="button" title={getTip('Draft letter')} data-testid={`data_brokers.draft_${b.id}`} {...stylex.props(fossStyles.btn)} onClick={() => { setSelectedBrokerId(b.id); setTab('letters'); }}>Draft Letter</button>
-                  <button type="button" title={getTip('Skip broker')} data-testid={`data_brokers.skip_${b.id}`} {...stylex.props(fossStyles.btn)} onClick={() => setState((s) => ({ ...s, skippedIds: Array.from(new Set([...s.skippedIds, b.id])) }))}>Skip</button>
+            {filteredBrokers.slice(0, 60).map((b) => {
+              const ch = brokerChannel(b);
+              const st = brokerStatus(b);
+              const tierTip = b.priority_reason
+                ? `${b.priority || 'Standard'}: ${b.priority_reason} (verified ${b.priority_last_verified || ''})`
+                : ACTION_TIPS.directoryMeta;
+              return (
+                <div key={b.id} {...stylex.props(fossStyles.rowBetween)}>
+                  <div {...stylex.props(fossStyles.rowWrap)}>
+                    <input
+                      type="checkbox"
+                      title={ACTION_TIPS.bulkSelectRow}
+                      data-testid={`data_brokers.select_${b.id}`}
+                      aria-label={`Select ${b.name}`}
+                      checked={Boolean(selectedBrokerKeys[b.id])}
+                      onChange={(e) => setSelectedBrokerKeys((prev) => ({ ...prev, [b.id]: e.target.checked }))}
+                    />
+                    <span title={tierTip}><strong>{b.name}</strong> {b.email ? `(${b.email})` : ''}</span>
+                    <span title={tierTip} {...stylex.props(fossStyles.badge, b.priority === 'Major' ? fossStyles.badgeAccent : fossStyles.badge)}>{b.priority || 'Standard'}</span>
+                    <span {...stylex.props(fossStyles.badge)}>{ch === 'email' ? 'Email' : ch === 'form' ? 'Web Form' : 'Site'}</span>
+                    <span {...stylex.props(fossStyles.badge)}>{st === 'skipped' ? 'Skipped' : st === 'sent' ? 'Sent & Waiting' : st === 'form' ? 'Web Form Waiting' : st === 'draft' ? 'Draft' : 'Uncontacted'}</span>
+                  </div>
+                  <div {...stylex.props(fossStyles.rowWrap)}>
+                    <button type="button" title={getTip('Draft letter')} data-testid={`data_brokers.draft_${b.id}`} {...stylex.props(fossStyles.btn)} onClick={() => { setDraftedIds((prev) => Array.from(new Set([...prev, b.id]))); setSelectedBrokerId(b.id); setTab('letters'); }}>Draft Letter</button>
+                    <button type="button" title={getTip('Skip broker')} data-testid={`data_brokers.skip_${b.id}`} {...stylex.props(fossStyles.btn)} onClick={() => setState((s) => ({ ...s, skippedIds: Array.from(new Set([...s.skippedIds, b.id])) }))}>Skip</button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       ) : null}

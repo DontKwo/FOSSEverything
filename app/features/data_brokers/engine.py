@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import ctypes
+from functools import lru_cache
 import importlib
 import importlib.util
 import json
@@ -31,6 +32,110 @@ from app.features.data_brokers.vendor import (
     tracker as fdb_tracker,
 )
 from app.system.jobs import get_current_job_ctx
+
+
+@lru_cache(maxsize=1)
+def _load_broker_tiers() -> dict[str, Any]:
+    path = fdb_storage.DATA / "broker_tiers.json"
+    if not path.exists():
+        return {"last_verified": "2026-12-25", "major_rules": [], "source_tiers": {}}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
+def _load_more_brokers_evidence() -> dict[str, tuple[str, str]]:
+    path = fdb_storage.DATA / "more_brokers.json"
+    if not path.exists():
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    out: dict[str, tuple[str, str]] = {}
+    for entry in raw.get("brokers", []):
+        name = str(entry.get("name") or "").strip().lower()
+        ev = str(entry.get("evidence") or "").strip()
+        chk = str(entry.get("checked") or "2026-12-25").strip()
+        if name and ev:
+            out[name] = (ev, chk)
+    return out
+
+
+@lru_cache(maxsize=1)
+def _bundled_registry_presence_counts() -> dict[str, int]:
+    """Count distinct official state registries per normalized company name across bundled data."""
+    if not fdb_registry.BUNDLED_LIST.exists():
+        return {}
+    shipped = json.loads(fdb_registry.BUNDLED_LIST.read_text(encoding="utf-8"))
+    by_name: dict[str, set[str]] = {}
+    for broker in (shipped.get("brokers") or {}).values():
+        src = str(broker.get("source") or "")
+        if "registry" not in src:
+            continue
+        nk = fdb_registry.name_key(str(broker.get("name") or ""))
+        if nk:
+            by_name.setdefault(nk, set()).add(src)
+    return {nk: len(srcs) for nk, srcs in by_name.items()}
+
+
+def _registry_presence_counts(brokers: dict[str, Any]) -> dict[str, int]:
+    counts = dict(_bundled_registry_presence_counts())
+    by_name: dict[str, set[str]] = {}
+    for broker in brokers.values():
+        src = str(broker.get("source") or "")
+        if "registry" not in src:
+            continue
+        nk = fdb_registry.name_key(str(broker.get("name") or ""))
+        if nk:
+            by_name.setdefault(nk, set()).add(src)
+    for nk, srcs in by_name.items():
+        if len(srcs) > counts.get(nk, 0):
+            counts[nk] = len(srcs)
+    return counts
+
+
+def broker_priority_info(broker: dict[str, Any], registry_counts: dict[str, int]) -> dict[str, Any]:
+    """Return evidence-backed importance tier, reason, verified source URL, and date for one broker."""
+    tiers_data = _load_broker_tiers()
+    name = str(broker.get("name") or "")
+    lower_name = name.lower()
+    for rule in tiers_data.get("major_rules", []):
+        if any(term in lower_name for term in rule.get("match_terms", [])):
+            return {
+                "priority": str(rule.get("tier") or "Major"),
+                "priority_rank": int(rule.get("rank") or 1),
+                "priority_reason": str(rule.get("reason") or ""),
+                "priority_source_url": str(rule.get("source_url") or ""),
+                "priority_last_verified": str(rule.get("last_verified") or tiers_data.get("last_verified") or "2026-12-25"),
+            }
+    source_tiers = tiers_data.get("source_tiers") or {}
+    nk = fdb_registry.name_key(name)
+    reg_count = registry_counts.get(nk, 0)
+    if reg_count >= 2:
+        meta = source_tiers.get("multi_registry") or {}
+        return {
+            "priority": str(meta.get("tier") or "Large"),
+            "priority_rank": int(meta.get("rank") or 2),
+            "priority_reason": f"Registered simultaneously across {reg_count} official US state data-broker registries.",
+            "priority_source_url": str(meta.get("source_url") or "https://cppa.ca.gov/data_broker_registry/"),
+            "priority_last_verified": str(meta.get("last_verified") or "2026-12-25"),
+        }
+    source = str(broker.get("source") or "california registry")
+    base = source_tiers.get(source) or source_tiers.get("california registry") or {}
+    src_url = str(base.get("source_url") or "https://cppa.ca.gov/data_broker_registry/")
+    verified = str(base.get("last_verified") or "2026-12-25")
+    if source == "reported, with evidence":
+        ev_map = _load_more_brokers_evidence()
+        if lower_name in ev_map:
+            src_url, verified = ev_map[lower_name]
+    elif source == "platform, read on its own pages":
+        direct = str(broker.get("rights_url") or broker.get("website") or "").strip()
+        if direct.startswith(("http://", "https://")):
+            src_url = direct
+    return {
+        "priority": str(base.get("tier") or "Standard"),
+        "priority_rank": int(base.get("rank") or 3),
+        "priority_reason": str(base.get("reason") or f"Listed under {source}."),
+        "priority_source_url": src_url,
+        "priority_last_verified": verified,
+    }
 
 
 def _ensure_brokers_loaded(state: dict[str, Any]) -> None:
@@ -541,22 +646,31 @@ def list_brokers(
     include_business: bool = False,
     only_applicable: bool = True,
     limit: int = 200,
+    tier: str = "all",
+    status: str = "all",
+    sort_by: str = "importance",
+    sort_dir: str = "asc",
+    top_n: int = 0,
 ) -> dict[str, Any]:
-    """Return filterable broker directory with status and opt-out channel."""
+    """Return filterable, sortable broker directory with verified importance tier, status, and opt-out channel."""
     with fdb_storage.one_at_a_time():
         state = fdb_storage.load()
         _ensure_brokers_loaded(state)
     profile = state.get("profile") or {}
     place = profile.get("place", "us_other")
     skipped = set(state.get("skip", []))
+    brokers_map = state.get("brokers", {})
+    reg_counts = _registry_presence_counts(brokers_map)
     req_by_broker: dict[str, dict[str, Any]] = {}
     for req in state.get("requests", {}).values():
         req_by_broker[req["broker"]] = req
 
     q_lower = str(query or "").strip().lower()
+    tier_filter = str(tier or "all").strip().lower()
+    status_filter = str(status or "all").strip().lower()
     show_business = bool(include_business or state.get("business"))
     rows: list[dict[str, Any]] = []
-    for key, broker in sorted(state.get("brokers", {}).items(), key=lambda item: item[1].get("name", "").lower()):
+    for key, broker in brokers_map.items():
         if broker.get("same_as"):
             continue
         if q_lower and q_lower not in broker.get("name", "").lower() and q_lower not in key.lower():
@@ -572,25 +686,119 @@ def list_brokers(
             continue
         if kind == "form" and (has_email or not form_url):
             continue
+        if kind == "b2b" and not broker.get("business"):
+            continue
         if kind == "skipped" and not is_skipped:
             continue
         if kind == "platform" and not key.startswith("app-"):
             continue
 
+        prio = broker_priority_info(broker, reg_counts)
+        if tier_filter != "all" and prio["priority"].lower() != tier_filter:
+            continue
+
         req = req_by_broker.get(key)
+        req_state = "skipped" if is_skipped else (str(req.get("state") or "draft") if req else "uncontacted")
+        if req and not is_skipped and fdb_records.form_waiting(req):
+            req_state = "form"
+        if status_filter != "all" and req_state != status_filter:
+            continue
+
+        channel_label = "email" if has_email else ("form" if form_url else "site")
+        due_at = int(req.get("due_at") or 0) if req else 0
         rows.append({
             "key": key,
             "name": broker.get("name", key),
             "email": broker.get("email", ""),
             "website": broker.get("website", ""),
             "form_url": form_url or "",
+            "channel": channel_label,
             "source": broker.get("source", ""),
             "business": bool(broker.get("business")),
             "skipped": is_skipped,
             "request_ref": req.get("ref", "") if req else "",
             "request_state": req.get("state", "") if req else "",
+            "effective_status": req_state,
+            "due_at": due_at,
+            "due_day": fdb_clock.day(due_at) if due_at else "",
+            **prio,
         })
-    return {"total": len(rows), "brokers": rows[: max(1, int(limit))]}
+
+    reverse = str(sort_dir or "asc").strip().lower() == "desc"
+    sort_field = str(sort_by or "importance").strip().lower()
+    if sort_field == "name":
+        rows.sort(key=lambda r: r["name"].lower(), reverse=reverse)
+    elif sort_field == "channel":
+        rows.sort(key=lambda r: (r["channel"], r["name"].lower()), reverse=reverse)
+    elif sort_field == "status":
+        rows.sort(key=lambda r: (r["effective_status"], r["name"].lower()), reverse=reverse)
+    elif sort_field == "due_date":
+        rows.sort(key=lambda r: (r["due_at"] == 0, r["due_at"] or 9_999_999_999, r["name"].lower()), reverse=reverse)
+    else:
+        rows.sort(key=lambda r: (-r["priority_rank"] if reverse else r["priority_rank"], r["name"].lower()))
+
+    eff_limit = max(1, int(top_n)) if top_n and int(top_n) > 0 else max(1, int(limit))
+    return {"total": len(rows), "brokers": rows[:eff_limit]}
+
+
+def bulk_broker_action(
+    broker_keys: list[str],
+    action: str = "draft",
+    delete_unsent_drafts: bool = False,
+) -> dict[str, Any]:
+    """Perform bulk Draft, Skip, or Unskip across a selected list of broker keys."""
+    clean_action = str(action or "draft").strip().lower()
+    keys = [str(k).strip() for k in broker_keys if str(k).strip()]
+    if not keys:
+        return {"action": clean_action, "affected": 0, "refs": []}
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        brokers = state.get("brokers", {})
+        if clean_action == "skip":
+            skipped = list(state.get("skip", []))
+            key_set = set(keys)
+            for k in keys:
+                if k in brokers and k not in skipped:
+                    skipped.append(k)
+            state["skip"] = skipped
+            removed_drafts = 0
+            if delete_unsent_drafts:
+                for ref, req in list(state.get("requests", {}).items()):
+                    if req.get("broker") in key_set and fdb_tracker.not_gone_out(req):
+                        fdb_records.clear_mail(state, lambda m, r=ref: m["ref"] == r, sent=False)
+                        del state["requests"][ref]
+                        removed_drafts += 1
+            fdb_storage.save(state)
+            return {"action": "skip", "affected": len(keys), "removed_drafts": removed_drafts, "refs": []}
+        if clean_action == "unskip":
+            key_set = set(keys)
+            state["skip"] = [k for k in state.get("skip", []) if k not in key_set]
+            fdb_storage.save(state)
+            return {"action": "unskip", "affected": len(key_set), "refs": []}
+        if clean_action == "draft":
+            profile = fdb_person.need_profile(state)
+            law = fdb_person.law_of(state)
+            existing = {r["broker"] for r in state.get("requests", {}).values() if r.get("state") not in ("done", "no_record")}
+            refs: list[str] = []
+            for k in keys:
+                broker = brokers.get(k)
+                if not broker or k in existing:
+                    continue
+                forms = not broker.get("email") and bool(fdb_addresses.form_url(broker))
+                if not broker.get("email") and not forms:
+                    continue
+                ref = fdb_records.new_ref()
+                subject, body = fdb_tracker.write_letter(profile, broker, k, law, ref, forms=forms)
+                request = {"ref": ref, "broker": k, "law": law, "state": "draft", "subject": subject, "body": body, "sent_at": 0, "due_at": 0, "answers": []}
+                request.update({"via": "form"} if forms else {"draft": fdb_outbound.write_draft(profile, broker["email"], subject, body, ref, "request")})
+                fdb_records.log(request, "Form sheet written." if forms else "Letter written.")
+                state["requests"][ref] = request
+                existing.add(k)
+                refs.append(ref)
+            fdb_storage.save(state)
+            return {"action": "draft", "affected": len(refs), "refs": refs}
+    raise fdb_errors.Oops(f"Unsupported bulk action: {action}")
 
 
 def toggle_broker_skip(broker_key: str, skip: bool | None = None) -> dict[str, Any]:

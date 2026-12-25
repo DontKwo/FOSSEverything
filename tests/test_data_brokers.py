@@ -488,3 +488,52 @@ def test_phase5_batch_sending_daily_resume_pause_cancel_and_automate_all(
     assert len(sent_msgs) == 3
     assert len(set(sent_msgs)) == 3
 
+
+def test_phase6_broker_tiers_evidence_filtering_sorting_and_bulk_actions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every broker priority tier carries verified evidence URL + date; sort, filter, Top-N, and bulk actions work."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    engine.save_profile(name="Riley Example", email="riley@example.org", place="california")
+
+    tiers_file = Path("app/features/data_brokers/vendor/data/broker_tiers.json")
+    raw_tiers = json.loads(tiers_file.read_text(encoding="utf-8"))
+    for rule in raw_tiers["major_rules"]:
+        assert str(rule.get("source_url", "")).startswith("https://"), rule
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(rule.get("last_verified", ""))), rule
+    for src_meta in raw_tiers["source_tiers"].values():
+        assert str(src_meta.get("source_url", "")).startswith("https://"), src_meta
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(src_meta.get("last_verified", ""))), src_meta
+
+    all_rows = engine.list_brokers(limit=5000, include_business=True, only_applicable=False)["brokers"]
+    assert len(all_rows) > 500
+    seen_tiers: set[str] = set()
+    for row in all_rows:
+        assert row["priority"] in ("Major", "Large", "Standard"), row
+        assert row["priority_reason"].strip(), row
+        assert row["priority_source_url"].startswith(("http://", "https://")), row
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["priority_last_verified"]), row
+        seen_tiers.add(row["priority"])
+    assert {"Major", "Large", "Standard"} <= seen_tiers
+
+    # Sort modes & Top-N preset
+    top5 = engine.list_brokers(tier="Major", sort_by="importance", top_n=5)["brokers"]
+    assert len(top5) == 5
+    assert all(r["priority"] == "Major" for r in top5)
+    by_name = engine.list_brokers(sort_by="name", limit=20)["brokers"]
+    assert [r["name"].lower() for r in by_name] == sorted(r["name"].lower() for r in by_name)
+
+    # Bulk Draft, Skip, Unskip
+    keys = [top5[0]["key"], top5[1]["key"]]
+    draft_res = engine.bulk_broker_action(keys, action="draft")
+    assert draft_res["affected"] == 2
+    assert len(engine.list_brokers(status="draft")["brokers"]) >= 2
+
+    engine.bulk_broker_action(keys, action="skip")
+    assert len(engine.list_brokers(kind="skipped")["brokers"]) >= 2
+
+    engine.bulk_broker_action(keys, action="unskip")
+    assert not any(r["skipped"] for r in engine.list_brokers(query=top5[0]["name"])["brokers"])
+
+

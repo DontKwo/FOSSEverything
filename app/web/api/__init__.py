@@ -50,6 +50,7 @@ setattr(WebApi, "compressor_estimate_savings", LazyMethod("compressor_estimate_s
 setattr(WebApi, "compressor_scan_inputs", LazyMethod("compressor_scan_inputs", "app.web.api.tool_compressor", "CompressorApiMixin"))
 setattr(WebApi, "conversion_summary", LazyMethod("conversion_summary", "app.web.api.tool_converter", "ConverterApiMixin"))
 setattr(WebApi, "data_brokers_build_send_page", LazyMethod("data_brokers_build_send_page", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
+setattr(WebApi, "data_brokers_bulk_action", LazyMethod("data_brokers_bulk_action", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
 setattr(WebApi, "data_brokers_check_replies", LazyMethod("data_brokers_check_replies", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
 setattr(WebApi, "data_brokers_export_report", LazyMethod("data_brokers_export_report", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))
 setattr(WebApi, "data_brokers_generate_chases", LazyMethod("data_brokers_generate_chases", "app.web.api.tool_data_brokers", "DataBrokersApiMixin"))

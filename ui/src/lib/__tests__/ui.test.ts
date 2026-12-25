@@ -206,4 +206,29 @@ describe('Browser client engines across tools', () => {
     expect(fresh.queuedFormsIds).toEqual([]);
     expect(fresh.dailySendLog).toEqual({});
   });
+
+  it('includes evidence-backed priority tiers with source URLs and verified dates for every UI catalog broker', async () => {
+    const mod = await import('../../data/data_brokers_catalog.json');
+    const catalog = mod.default as unknown as {
+      brokers: {
+        id: string;
+        priority?: string;
+        priority_reason?: string;
+        priority_source_url?: string;
+        priority_last_verified?: string;
+      }[];
+    };
+    expect(catalog.brokers.length).toBeGreaterThan(500);
+    const seen = new Set<string>();
+    for (const b of catalog.brokers) {
+      expect(['Major', 'Large', 'Standard']).toContain(b.priority);
+      expect((b.priority_reason || '').length).toBeGreaterThan(5);
+      expect(b.priority_source_url || '').toMatch(/^https?:\/\//);
+      expect(b.priority_last_verified || '').toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      if (b.priority) seen.add(b.priority);
+    }
+    expect(seen.has('Major')).toBe(true);
+    expect(seen.has('Large')).toBe(true);
+    expect(seen.has('Standard')).toBe(true);
+  });
 });

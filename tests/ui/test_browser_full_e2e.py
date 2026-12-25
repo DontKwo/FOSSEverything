@@ -714,6 +714,27 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     _record_interaction(interactions, "data_brokers.law_source_link", "mouse", "enabled", manifest_ids)
     _record_interaction(interactions, "data_brokers.law_preview", "mouse", "enabled", manifest_ids)
     _act_click(page, interactions, "workspace.tab.directory", manifest_ids)
+    _act_select(page, interactions, "data_brokers.tier_filter_select", "Major", manifest_ids)
+    _act_select(page, interactions, "data_brokers.tier_filter_select", "all", manifest_ids)
+    _act_select(page, interactions, "data_brokers.channel_filter_select", "email", manifest_ids)
+    _act_select(page, interactions, "data_brokers.channel_filter_select", "all", manifest_ids)
+    _act_select(page, interactions, "data_brokers.status_filter_select", "uncontacted", manifest_ids)
+    _act_select(page, interactions, "data_brokers.status_filter_select", "all", manifest_ids)
+    _act_select(page, interactions, "data_brokers.sort_select", "name", manifest_ids)
+    _act_select(page, interactions, "data_brokers.sort_select", "importance", manifest_ids)
+    _act_click(page, interactions, "data_brokers.applicable_only_chk", manifest_ids)
+    _act_click(page, interactions, "data_brokers.applicable_only_chk", manifest_ids)
+    _act_fill(page, interactions, "data_brokers.top_n_input", "10", manifest_ids)
+    _act_click(page, interactions, "data_brokers.top_n_preset_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.top_n_preset_btn", manifest_ids)
+    first_sel = page.locator('[data-testid^="data_brokers.select_"]').first
+    sel_id = first_sel.get_attribute("data-testid") or "data_brokers.select_0"
+    _act_click(page, interactions, sel_id, manifest_ids)
+    _act_click(page, interactions, "data_brokers.bulk_skip_btn", manifest_ids)
+    _act_click(page, interactions, sel_id, manifest_ids)
+    _act_click(page, interactions, "data_brokers.bulk_unskip_btn", manifest_ids)
+    _act_click(page, interactions, sel_id, manifest_ids)
+    _act_click(page, interactions, "data_brokers.bulk_draft_btn", manifest_ids)
     _act_fill(page, interactions, "data_brokers.search_input", "acxiom", manifest_ids)
     first_skip = page.locator('[data-testid^="data_brokers.skip_"]').first
     skip_id = first_skip.get_attribute("data-testid") or "data_brokers.skip_0"

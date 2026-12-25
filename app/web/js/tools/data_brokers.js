@@ -495,8 +495,112 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("option", { value: "email", text: "Email Opt-Out" }),
       window.FOSS.dom.el("option", { value: "form", text: "Web Form Only" }),
       window.FOSS.dom.el("option", { value: "platform", text: "Platforms" }),
+      window.FOSS.dom.el("option", { value: "b2b", text: "B2B Work Contact" }),
       window.FOSS.dom.el("option", { value: "skipped", text: "Skipped" })
     ]);
+
+    var tierSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm metadata-select-compact",
+      "data-testid": "data_brokers-broker-tier",
+      "aria-label": "Filter importance tier"
+    }, [
+      window.FOSS.dom.el("option", { value: "all", text: "All Tiers" }),
+      window.FOSS.dom.el("option", { value: "Major", text: "Major" }),
+      window.FOSS.dom.el("option", { value: "Large", text: "Large" }),
+      window.FOSS.dom.el("option", { value: "Standard", text: "Standard" })
+    ]);
+
+    var statusFilterSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm metadata-select-compact",
+      "data-testid": "data_brokers-broker-status-filter",
+      "aria-label": "Filter request status"
+    }, [
+      window.FOSS.dom.el("option", { value: "all", text: "All Statuses" }),
+      window.FOSS.dom.el("option", { value: "uncontacted", text: "Uncontacted" }),
+      window.FOSS.dom.el("option", { value: "draft", text: "Draft" }),
+      window.FOSS.dom.el("option", { value: "form", text: "Web Form Waiting" }),
+      window.FOSS.dom.el("option", { value: "sent", text: "Sent & Waiting" }),
+      window.FOSS.dom.el("option", { value: "acknowledged", text: "Acknowledged" }),
+      window.FOSS.dom.el("option", { value: "answered", text: "Answered" }),
+      window.FOSS.dom.el("option", { value: "done", text: "Deleted" }),
+      window.FOSS.dom.el("option", { value: "no_record", text: "No Record" }),
+      window.FOSS.dom.el("option", { value: "skipped", text: "Skipped" })
+    ]);
+
+    var sortSelect = window.FOSS.dom.el("select", {
+      className: "select select-sm metadata-select-compact",
+      "data-testid": "data_brokers-broker-sort",
+      "aria-label": "Sort brokers by"
+    }, [
+      window.FOSS.dom.el("option", { value: "importance", text: "Sort: Importance" }),
+      window.FOSS.dom.el("option", { value: "name", text: "Sort: Name" }),
+      window.FOSS.dom.el("option", { value: "channel", text: "Sort: Channel" }),
+      window.FOSS.dom.el("option", { value: "status", text: "Sort: Status" }),
+      window.FOSS.dom.el("option", { value: "due_date", text: "Sort: Due Date" })
+    ]);
+
+    var applicableCheck = window.FOSS.dom.el("input", {
+      type: "checkbox",
+      checked: true,
+      "data-testid": "data_brokers-broker-applicable",
+      "aria-label": "Jurisdiction applicable only"
+    });
+    var applicableLabel = window.FOSS.dom.el("label", {
+      className: "row gap-1 text-xs",
+      title: "Show only brokers applicable to your selected jurisdiction"
+    }, [applicableCheck, document.createTextNode(" Applicable")]);
+
+    var topNInput = window.FOSS.dom.el("input", {
+      type: "number",
+      min: "1",
+      max: "500",
+      value: "25",
+      className: "input input-sm",
+      "data-testid": "data_brokers-top-n-input",
+      "aria-label": "Top N most important"
+    });
+    topNInput.addEventListener("wheel", function () { topNInput.blur(); });
+    var topNActive = 0;
+
+    var topNBtn = window.FOSS.dom.el("button", {
+      title: "Select the Top N highest-importance brokers",
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-top-n-btn",
+      text: "Top N Important",
+      onClick: function () {
+        topNActive = topNActive > 0 ? 0 : (parseInt(topNInput.value, 10) || 25);
+        sortSelect.value = "importance";
+        topNBtn.textContent = topNActive > 0 ? ("Showing Top " + topNActive) : "Top N Important";
+        loadBrokers();
+      }
+    });
+
+    var selectedKeys = {};
+    var bulkDraftBtn = window.FOSS.dom.el("button", {
+      title: "Draft requests for checked brokers",
+      className: "btn btn-primary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-bulk-draft-btn",
+      text: "Bulk Draft",
+      onClick: function () { runBulk("draft"); }
+    });
+    var bulkSkipBtn = window.FOSS.dom.el("button", {
+      title: "Skip checked brokers",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-bulk-skip-btn",
+      text: "Bulk Skip",
+      onClick: function () { runBulk("skip"); }
+    });
+    var bulkUnskipBtn = window.FOSS.dom.el("button", {
+      title: "Unskip checked brokers",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-bulk-unskip-btn",
+      text: "Bulk Unskip",
+      onClick: function () { runBulk("unskip"); }
+    });
 
     var refreshRegBtn = window.FOSS.dom.el("button", {
       title: "Refresh Registries",
@@ -526,6 +630,15 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
         searchInput,
         kindSelect,
+        tierSelect,
+        statusFilterSelect,
+        sortSelect,
+        applicableLabel,
+        topNInput,
+        topNBtn,
+        bulkDraftBtn,
+        bulkSkipBtn,
+        bulkUnskipBtn,
         refreshRegBtn
       ])
     ]);
@@ -541,10 +654,32 @@ window.FOSS = window.FOSS || {};
       tableHost
     ]));
 
+    function runBulk(action) {
+      var keys = Object.keys(selectedKeys).filter(function (k) { return selectedKeys[k]; });
+      if (!keys.length) {
+        window.FOSS.toast.show("Select one or more brokers with checkboxes first.", "info");
+        return;
+      }
+      window.FOSS.api("data_brokers_bulk_action", { broker_keys: keys, action: action }).then(function (res) {
+        if (res.ok === false) {
+          window.FOSS.toast.show(res.error || "Bulk action failed", "error");
+          return;
+        }
+        window.FOSS.toast.show("Bulk " + action + ": " + (res.affected || 0) + " broker(s) updated", "success");
+        selectedKeys = {};
+        loadBrokers();
+      });
+    }
+
     function loadBrokers() {
       window.FOSS.api("data_brokers_list_brokers", {
         query: searchInput.value,
         kind: kindSelect.value,
+        tier: tierSelect.value,
+        status: statusFilterSelect.value,
+        sort_by: sortSelect.value,
+        only_applicable: applicableCheck.checked,
+        top_n: topNActive,
         limit: 200
       }, { silent: true }).then(function (res) {
         if (res.ok === false) {
@@ -564,11 +699,29 @@ window.FOSS = window.FOSS || {};
           }));
           return;
         }
+        var selectAllChk = window.FOSS.dom.el("input", {
+          type: "checkbox",
+          title: "Select or clear all visible brokers",
+          "aria-label": "Select all visible brokers"
+        });
+        selectAllChk.addEventListener("change", function () {
+          rowsData.forEach(function (item) { selectedKeys[item.key] = selectAllChk.checked; });
+          loadBrokers();
+        });
         var trs = rowsData.map(function (b) {
-          var channelText = b.email || (b.form_url ? "Web Form" : "Website Only");
-          var statusText = b.skipped ? "Skipped" : (b.request_state || "Not drafted");
+          var channelText = b.email ? "Email" : (b.form_url ? "Web Form" : "Site");
+          var statusText = b.skipped ? "Skipped" : (b.request_state || "Uncontacted");
+          var tierTitle = (b.priority_reason || "") + (b.priority_source_url ? (" | Source: " + b.priority_source_url) : "") + (b.priority_last_verified ? (" (verified " + b.priority_last_verified + ")") : "");
+          var rowChk = window.FOSS.dom.el("input", {
+            type: "checkbox",
+            checked: Boolean(selectedKeys[b.key]),
+            "aria-label": "Select " + b.name
+          });
+          rowChk.addEventListener("change", function () {
+            selectedKeys[b.key] = rowChk.checked;
+          });
           var skipBtn = window.FOSS.dom.el("button", {
-            title: b.skipped,
+            title: b.skipped ? "Unskip" : "Skip",
             className: "btn btn-ghost btn-sm",
             type: "button",
             text: b.skipped ? "Unskip" : "Skip",
@@ -608,21 +761,23 @@ window.FOSS = window.FOSS || {};
           if (openFormBtn) actionBtns.push(openFormBtn);
 
           return window.FOSS.dom.el("tr", {}, [
+            window.FOSS.dom.el("td", {}, [rowChk]),
             window.FOSS.dom.el("td", { className: "font-semibold text-xs", text: b.name }),
-            window.FOSS.dom.el("td", { className: "font-mono text-xs", "data-truncate-ok": "true", title: channelText, text: channelText }),
-            window.FOSS.dom.el("td", { className: "text-xs text-muted", text: b.source || "" }),
-            window.FOSS.dom.el("td", { className: "text-xs", text: statusText }),
+            window.FOSS.dom.el("td", {}, [window.FOSS.dom.el("span", { className: "badge text-xs", title: tierTitle, text: b.priority || "Standard" })]),
+            window.FOSS.dom.el("td", {}, [window.FOSS.dom.el("span", { className: "badge text-xs", title: b.email || b.form_url || "", text: channelText })]),
+            window.FOSS.dom.el("td", {}, [window.FOSS.dom.el("span", { className: "badge text-xs", text: statusText })]),
             window.FOSS.dom.el("td", {}, [window.FOSS.dom.el("div", { className: "row gap-1" }, actionBtns)])
           ]);
         });
         var tbl = window.FOSS.dom.el("table", { className: "table" }, [
           window.FOSS.dom.el("thead", {}, [
             window.FOSS.dom.el("tr", {}, [
-              window.FOSS.dom.el("th", { text: "Broker" }),
-              window.FOSS.dom.el("th", { text: "Contact / Channel" }),
-              window.FOSS.dom.el("th", { text: "Registry Source" }),
-              window.FOSS.dom.el("th", { text: "Status" }),
-              window.FOSS.dom.el("th", { text: "Actions" })
+              window.FOSS.dom.el("th", {}, [selectAllChk]),
+              window.FOSS.dom.el("th", { text: "Broker", title: "Company or platform holding records" }),
+              window.FOSS.dom.el("th", { text: "Tier", title: "Evidence-backed importance tier and verified source" }),
+              window.FOSS.dom.el("th", { text: "Channel", title: "Email or manual web form opt-out channel" }),
+              window.FOSS.dom.el("th", { text: "Status", title: "Current request workflow status" }),
+              window.FOSS.dom.el("th", { text: "Actions", title: "Draft, Skip/Unskip, or open Web Form" })
             ])
           ]),
           window.FOSS.dom.el("tbody", {}, trs)
@@ -637,6 +792,10 @@ window.FOSS = window.FOSS || {};
       searchTimer = setTimeout(loadBrokers, 150);
     });
     kindSelect.addEventListener("change", loadBrokers);
+    tierSelect.addEventListener("change", loadBrokers);
+    statusFilterSelect.addEventListener("change", loadBrokers);
+    sortSelect.addEventListener("change", loadBrokers);
+    applicableCheck.addEventListener("change", loadBrokers);
     loadBrokers();
   }
 
