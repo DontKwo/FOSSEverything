@@ -323,18 +323,13 @@
       "jurisdiction_group": "us_fallback",
       "effective_date": null,
       "deletion_statute": "None (no general state consumer privacy law in effect; relies on the broker's own privacy policy and public data-broker registry obligations)",
-      "opt_out_statute": "Broker privacy policy opt-out and any applicable public data-broker registry commitments (such as 9 V.S.A. § 2446 for Vermont-registered brokers)",
+      "opt_out_statute": "Broker privacy policy opt-out and any applicable public data-broker registry commitments",
       "deadline_days": 30,
       "who_may_exercise": "Any individual requesting removal or opt-out under a broker's published privacy policy or state broker-registry disclosures.",
       "regulator_name": "Federal Trade Commission / State Attorney General (unfair or deceptive practices)",
       "complaint_route": "No state comprehensive privacy statute applies directly. If a broker breaks its own published privacy policy or registry promises, report it at https://reportfraud.ftc.gov/ or to your state Attorney General.",
-      "official_registry": {
-        "name": "National public broker lookup (Vermont Data Broker Registry lists opt-out contacts across US states)",
-        "statute": "9 V.S.A. § 2446",
-        "url": "https://bizfilings.vermont.gov/online/DataBrokerSearch",
-        "registry_url": "https://bizfilings.vermont.gov/online/DataBrokerSearch"
-      },
-      "source_url": "https://legislature.vermont.gov/statutes/section/09/062/02446",
+      "official_registry": null,
+      "source_url": "https://reportfraud.ftc.gov/",
       "last_verified": "2026-12-25"
     },
     "quebec": {

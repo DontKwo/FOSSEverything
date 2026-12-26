@@ -236,3 +236,53 @@ def test_data_brokers_formats_multi_addresses_law_preview_and_3tabs(page: Page) 
     expect(page.locator("[data-testid='data_brokers-generate-btn']")).to_be_visible()
     expect(page.locator("[data-testid='data_brokers-tracker-page']")).to_be_visible()
 
+
+def test_single_tooltip_and_past_locations_and_no_vermont_default(page: Page) -> None:
+    """Verify no duplicate native tooltip on hover, repeatable past countries/names/emails, and no Vermont label on us_other."""
+    page.evaluate("window.FOSS.router.open('data_brokers', 'profile')")
+    page.wait_for_timeout(250)
+
+    # 1. Hovering input moves title into data-foss-title cleanly so only 1 tooltip can appear
+    email_in = page.locator("[data-testid='data_brokers-email-input']")
+    expect(email_in).to_be_visible()
+    assert email_in.get_attribute("title")
+    email_in.hover()
+    page.wait_for_timeout(450)
+    assert email_in.get_attribute("title") is None
+    assert email_in.get_attribute("data-foss-title") is not None
+    expect(page.locator("[role='tooltip']")).to_have_count(1)
+    page.locator("[data-testid='data_brokers-autopilot-start-btn']").hover()
+    page.wait_for_timeout(50)
+    assert email_in.get_attribute("title") is not None
+
+    # 2. Other US state does not display Vermont as home official registry or source
+    page.select_option("[data-testid='data_brokers-place-select']", "us_other")
+    summary_header_txt = page.locator("[data-testid='data_brokers-law-summary']").inner_text()
+    visible_top_txt = summary_header_txt.split("Exact Legal Text")[0]
+    assert "vermont" not in visible_top_txt.lower()
+
+    # 3. Repeatable past locations (past country + state), names, emails, and inline phone error guard
+    page.click("[data-testid='data_brokers-add-name-btn']")
+    page.fill("[data-testid='data_brokers-name-input-1']", "Morgan Oldname")
+    page.click("[data-testid='data_brokers-add-email-btn']")
+    page.fill("[data-testid='data_brokers-email2-input-1']", "legacy.mail@example.org")
+    page.click("[data-testid='data_brokers-add-location-btn']")
+    page.fill("[data-testid='data_brokers-city-input-1']", "Toronto")
+    page.fill("[data-testid='data_brokers-region-input-1']", "Ontario")
+    page.locator("[data-testid='data_brokers-region-input-1']").blur()
+    page.fill("[data-testid='data_brokers-country-input-1']", "Canada")
+    page.locator("[data-testid='data_brokers-country-input-1']").blur()
+    expect(page.locator("[data-testid='data_brokers-region-input-1']")).to_have_value("ON")
+    expect(page.locator("[data-testid='data_brokers-country-input-1']")).to_have_value("CA")
+    disc_txt = page.locator("[data-testid='data_brokers-disclosure-preview']").input_value()
+    assert "Morgan Oldname" in disc_txt
+    assert "legacy.mail@example.org" in disc_txt
+    assert "Toronto, ON, CA" in disc_txt
+
+    # Invalid phone rejects inline before saving
+    ph_in = page.locator("[data-testid='data_brokers-phones-input']")
+    ph_in.fill("not-a-phone")
+    ph_in.blur()
+    expect(page.locator("[data-testid='data_brokers-field-error']")).to_be_visible()
+
+

@@ -31,8 +31,15 @@ window.FOSS = window.FOSS || {};
     return host;
   }
 
+  function clearTooltipDom() {
+    if (tooltipEl && tooltipEl.parentElement) {
+      tooltipEl.parentElement.removeChild(tooltipEl);
+    }
+    tooltipEl = null;
+  }
+
   function showTooltip(target, text) {
-    hideTooltip();
+    clearTooltipDom();
     var host = getTooltipHost();
     tooltipEl = window.FOSS.dom.el("div", {
       className: "tooltip",
@@ -58,11 +65,23 @@ window.FOSS = window.FOSS || {};
     tooltipEl.style.transform = "translate(" + Math.round(left) + "px, " + Math.round(top) + "px)";
   }
 
+  function restoreNativeTitle(el) {
+    if (!el) return;
+    var saved = el.getAttribute("data-foss-title");
+    if (saved !== null) {
+      el.setAttribute("title", saved);
+      el.removeAttribute("data-foss-title");
+    }
+  }
+
   function hideTooltip() {
     if (tooltipEl && tooltipEl.parentElement) {
       tooltipEl.parentElement.removeChild(tooltipEl);
     }
     tooltipEl = null;
+    if (activeTarget) {
+      restoreNativeTitle(activeTarget);
+    }
     activeTarget = null;
     if (hoverTimer) {
       clearTimeout(hoverTimer);
@@ -71,21 +90,27 @@ window.FOSS = window.FOSS || {};
   }
 
   function onMouseOver(e) {
-    var target = e.target.closest("[data-tip], [title]");
+    var target = e.target.closest("[data-tip], [title], [data-foss-title]");
     if (!target || target === activeTarget) return;
 
     hideTooltip();
     activeTarget = target;
 
     var tipKey = target.getAttribute("data-tip");
-    var tipText = (tipKey && tooltipsMap[tipKey]) || target.getAttribute("title");
+    var rawTitle = target.getAttribute("title");
+    if (rawTitle) {
+      // Suppress the browser's duplicate native title popup while our custom tooltip manages hover.
+      target.setAttribute("data-foss-title", rawTitle);
+      target.removeAttribute("title");
+    }
+    var tipText = (tipKey && tooltipsMap[tipKey]) || rawTitle || target.getAttribute("data-foss-title");
     if (!tipText) return;
 
     hoverTimer = setTimeout(function () {
       if (activeTarget === target) {
         showTooltip(target, tipText);
       }
-    }, 500);
+    }, 380);
   }
 
   function onMouseOut(e) {
