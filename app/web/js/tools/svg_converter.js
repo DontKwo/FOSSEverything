@@ -58,6 +58,16 @@ window.FOSS = window.FOSS || {};
     var zoomMode = "fit"; // "fit" | "actual"
     var activeJob = null;
 
+    var wipBanner = window.FOSS.dom.el("div", {
+      className: "banner warning text-xs",
+      "data-testid": "svg_converter-wip-banner"
+    }, [
+      window.FOSS.icons.el("alert", 16),
+      window.FOSS.dom.el("span", {
+        text: "Work in progress: The SVG vectorizer does not work very well yet and is still a feature in progress. Simple flat logos and high-contrast shapes work best."
+      })
+    ]);
+
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted",
       "data-testid": "svg_converter-status",
@@ -534,6 +544,7 @@ window.FOSS = window.FOSS || {};
     });
 
     panel.appendChild(window.FOSS.dom.el("div", { className: "tool-stack-workbench" }, [
+      wipBanner,
       statusBar,
       errorBanner,
       setupCard,
@@ -622,7 +633,7 @@ window.FOSS = window.FOSS || {};
 
       window.FOSS.dialogs.custom({
         title: "Custom Color Palette",
-        body: body,
+        content: body,
         confirmText: "Use Palette"
       });
     }

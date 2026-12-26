@@ -132,3 +132,52 @@ def test_images_pixel_resize_and_hdf5_row_col_plot_and_no_samples(
     page.click("[data-testid='data-hdf5-plot-btn']")
     page.wait_for_timeout(250)
     expect(page.locator("[data-testid='data-hdf5-plot-info']")).to_contain_text("Row 4")
+
+
+def test_user_reported_ux_fixes_verified_e2e(page: Page, api: Any) -> None:
+    """Verify Data Brokers Texas dropdown, burner popup, no opt-in jargon, SVG notice, 3D loading overlay, and zero sidebar duplicates."""
+    # 1. Sidebar zero duplicate nav items even with favorites + legacy layout
+    page.evaluate(
+        """() => {
+            window.FOSS.store.set("favorites", ["pdf", "converter"]);
+            window.FOSS.store.set("sidebar_layout", {
+                version: 1,
+                sections: [
+                    { id: "sec_favorites", name: "Favorites", collapsed: false, items: [{ id: "pdf", visible: true }] },
+                    { id: "sec_utilities", name: "Utilities", collapsed: false, items: [{ id: "converter", visible: true }, { id: "qr", visible: true }] },
+                    { id: "sec_files", name: "Files & Storage", collapsed: false, items: [{ id: "converter", visible: true }] }
+                ]
+            });
+            window.FOSS.router.renderSidebar();
+        }"""
+    )
+    labels = page.evaluate(
+        """() => Array.from(document.querySelectorAll('.sidebar .nav-item .nav-label')).map(el => el.textContent.trim())"""
+    )
+    assert len(labels) == len(set(labels)), f"Duplicate sidebar entries found: {labels}"
+
+    # 2. Data Brokers Texas dropdown updates immediately without resetting & enforces burner confirmation popup
+    page.evaluate("window.FOSS.router.open('data_brokers', 'profile')")
+    page.wait_for_timeout(200)
+    page.select_option("[data-testid='data_brokers-place-select']", "texas")
+    expect(page.locator("[data-testid='data_brokers-place-select']")).to_have_value("texas")
+    expect(page.locator("[data-testid='data_brokers-law-summary']")).to_contain_text("Texas")
+    setup_text = page.locator("[data-testid='data_brokers-setup-panel']").inner_text().lower()
+    assert "opt-in" not in setup_text
+    assert "burner email" in setup_text
+
+    page.fill("[data-testid='data_brokers-name-input']", "Sam Texas")
+    page.fill("[data-testid='data_brokers-email-input']", "sam.burner@example.org")
+    page.fill("[data-testid='data_brokers-email2-input']", "sam.real@example.com")
+    page.click("[data-testid='data_brokers-save-profile-btn']")
+    expect(page.locator("[data-testid='data_brokers-burner-modal']")).to_be_visible()
+    expect(page.locator("[data-testid='data_brokers-burner-modal']")).to_contain_text("BURNER email")
+
+    # 3. SVG Vectorizer WIP notice present
+    page.evaluate("window.FOSS.router.open('svg_converter', 'main')")
+    expect(page.locator("[data-testid='svg_converter-wip-banner']")).to_be_visible()
+    expect(page.locator("[data-testid='svg_converter-wip-banner']")).to_contain_text("feature in progress")
+
+    # 4. 3D Model Studio loading & freeze watchdog overlay attached
+    page.evaluate("window.FOSS.router.open('model3d', 'inspector')")
+    assert page.locator("[data-testid='model3d-loading-overlay']").count() == 1

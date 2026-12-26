@@ -92,6 +92,7 @@ setattr(WebApi, "converter_batch", LazyMethod("converter_batch", "app.web.api.to
 setattr(WebApi, "converter_batch_convert", LazyMethod("converter_batch_convert", "app.web.api.tool_converter", "ConverterApiMixin"))
 setattr(WebApi, "converter_convert_file", LazyMethod("converter_convert_file", "app.web.api.tool_converter", "ConverterApiMixin"))
 setattr(WebApi, "converter_export_enex", LazyMethod("converter_export_enex", "app.web.api.tool_converter", "ConverterApiMixin"))
+setattr(WebApi, "converter_import_playlist", LazyMethod("converter_import_playlist", "app.web.api.tool_converter", "ConverterApiMixin"))
 setattr(WebApi, "converter_scan_inputs", LazyMethod("converter_scan_inputs", "app.web.api.tool_converter", "ConverterApiMixin"))
 setattr(WebApi, "converter_source_family", LazyMethod("converter_source_family", "app.web.api.tool_converter", "ConverterApiMixin"))
 setattr(WebApi, "converter_summary", LazyMethod("converter_summary", "app.web.api.tool_converter", "ConverterApiMixin"))
@@ -316,15 +317,6 @@ setattr(WebApi, "pdf_to_docx", LazyMethod("pdf_to_docx", "app.web.api.tool_pdf",
 setattr(WebApi, "pdf_unlock", LazyMethod("pdf_unlock", "app.web.api.tool_pdf", "PdfApiMixin"))
 setattr(WebApi, "pdf_verify_signatures", LazyMethod("pdf_verify_signatures", "app.web.api.tool_pdf", "PdfApiMixin"))
 setattr(WebApi, "pdf_watermark", LazyMethod("pdf_watermark", "app.web.api.tool_pdf", "PdfApiMixin"))
-setattr(WebApi, "playlist_export_csv", LazyMethod("playlist_export_csv", "app.web.api.tool_playlist", "PlaylistApiMixin"))
-setattr(WebApi, "playlist_export_json", LazyMethod("playlist_export_json", "app.web.api.tool_playlist", "PlaylistApiMixin"))
-setattr(WebApi, "playlist_export_m3u8", LazyMethod("playlist_export_m3u8", "app.web.api.tool_playlist", "PlaylistApiMixin"))
-setattr(WebApi, "playlist_fetch", LazyMethod("playlist_fetch", "app.web.api.tool_playlist", "PlaylistApiMixin"))
-setattr(WebApi, "playlist_import_file", LazyMethod("playlist_import_file", "app.web.api.tool_playlist", "PlaylistApiMixin"))
-setattr(WebApi, "playlist_parse_text", LazyMethod("playlist_parse_text", "app.web.api.tool_playlist", "PlaylistApiMixin"))
-setattr(WebApi, "playlist_spotify_auth", LazyMethod("playlist_spotify_auth", "app.web.api.tool_playlist", "PlaylistApiMixin"))
-setattr(WebApi, "playlist_youtube_auth", LazyMethod("playlist_youtube_auth", "app.web.api.tool_playlist", "PlaylistApiMixin"))
-setattr(WebApi, "playlist_youtube_build", LazyMethod("playlist_youtube_build", "app.web.api.tool_playlist", "PlaylistApiMixin"))
 setattr(WebApi, "qr_build_payload", LazyMethod("qr_build_payload", "app.web.api.tool_qr", "QrApiMixin"))
 setattr(WebApi, "qr_decode", LazyMethod("qr_decode", "app.web.api.tool_qr", "QrApiMixin"))
 setattr(WebApi, "qr_decode_data_url", LazyMethod("qr_decode_data_url", "app.web.api.tool_qr", "QrApiMixin"))
@@ -422,8 +414,6 @@ def __getattr__(name: str) -> Any:
         return getattr(importlib.import_module("app.web.api.tool_palette"), "PaletteApiMixin")
     if name == "PdfApiMixin":
         return getattr(importlib.import_module("app.web.api.tool_pdf"), "PdfApiMixin")
-    if name == "PlaylistApiMixin":
-        return getattr(importlib.import_module("app.web.api.tool_playlist"), "PlaylistApiMixin")
     if name == "QrApiMixin":
         return getattr(importlib.import_module("app.web.api.tool_qr"), "QrApiMixin")
     if name == "RenamerApiMixin":
@@ -443,7 +433,7 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 def __dir__() -> list[str]:
-    return ["WebApi", "ArchiveApiMixin", "CollageApiMixin", "CompressorApiMixin", "ConverterApiMixin", "DataApiMixin", "DataBrokersApiMixin", "EncodingApiMixin", "ImagesApiMixin", "MarkdownApiMixin", "MediaApiMixin", "MetadataApiMixin", "Model3dApiMixin", "NetworkMonitorApiMixin", "OcrApiMixin", "PaletteApiMixin", "PdfApiMixin", "PlaylistApiMixin", "QrApiMixin", "RenamerApiMixin", "ResumeApiMixin", "SherlockApiMixin", "SvgConverterApiMixin", "TextToolsApiMixin", "UnitConverterApiMixin", "WordCounterApiMixin", ]
+    return ["WebApi", "ArchiveApiMixin", "CollageApiMixin", "CompressorApiMixin", "ConverterApiMixin", "DataApiMixin", "DataBrokersApiMixin", "EncodingApiMixin", "ImagesApiMixin", "MarkdownApiMixin", "MediaApiMixin", "MetadataApiMixin", "Model3dApiMixin", "NetworkMonitorApiMixin", "OcrApiMixin", "PaletteApiMixin", "PdfApiMixin", "QrApiMixin", "RenamerApiMixin", "ResumeApiMixin", "SherlockApiMixin", "SvgConverterApiMixin", "TextToolsApiMixin", "UnitConverterApiMixin", "WordCounterApiMixin", ]
 
-__all__ = ["WebApi", "ArchiveApiMixin", "CollageApiMixin", "CompressorApiMixin", "ConverterApiMixin", "DataApiMixin", "EncodingApiMixin", "ImagesApiMixin", "MarkdownApiMixin", "MediaApiMixin", "MetadataApiMixin", "Model3dApiMixin", "NetworkMonitorApiMixin", "OcrApiMixin", "PaletteApiMixin", "PdfApiMixin", "PlaylistApiMixin", "QrApiMixin", "RenamerApiMixin", "ResumeApiMixin", "SherlockApiMixin", "TextToolsApiMixin", "UnitConverterApiMixin", "WordCounterApiMixin", ]
+__all__ = ["WebApi", "ArchiveApiMixin", "CollageApiMixin", "CompressorApiMixin", "ConverterApiMixin", "DataApiMixin", "EncodingApiMixin", "ImagesApiMixin", "MarkdownApiMixin", "MediaApiMixin", "MetadataApiMixin", "Model3dApiMixin", "NetworkMonitorApiMixin", "OcrApiMixin", "PaletteApiMixin", "PdfApiMixin", "QrApiMixin", "RenamerApiMixin", "ResumeApiMixin", "SherlockApiMixin", "TextToolsApiMixin", "UnitConverterApiMixin", "WordCounterApiMixin", ]
 

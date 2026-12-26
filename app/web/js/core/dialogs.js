@@ -293,7 +293,8 @@ window.FOSS = window.FOSS || {};
 
       var scrim = window.FOSS.dom.el("div", { className: "scrim ui-focus-scrim", "data-overlay": "true" });
       var titleEl = window.FOSS.dom.el("h3", { className: "card-title", text: opts.title || "" });
-      var bodyEl = window.FOSS.dom.el("div", { className: "modal-body stack" }, [opts.content]);
+      var contentNode = opts.content !== undefined ? opts.content : opts.body;
+      var bodyEl = window.FOSS.dom.el("div", { className: "modal-body stack" }, contentNode !== undefined && contentNode !== null ? [contentNode] : []);
 
       var actionBtns = [];
       if (!opts.hideCancel) {

@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -19,10 +20,11 @@ from app.features.converter.ops import (
     conversion_summary,
     convert_file,
     export_enex,
+    import_playlist_source,
     source_family,
 )
 from app.features.ocr import ops as ocr_ops
-from app.web.api.result import api_method, ok, require
+from app.web.api.result import api_method, fail, ok, require
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +33,7 @@ EXT_MODELS = {".gltf", ".glb", ".3mf", ".dae", ".off", ".xyz"}
 EXT_DATA = {".tsv", ".ndjson", ".ini", ".env", ".properties"}
 EXT_DOCS = {".xps", ".oxps", ".cbz", ".cbr", ".rtf", ".html", ".htm", ".rst"}
 EXT_SUBS = {".srt", ".vtt"}
-EXT_PLAYLISTS = {".m3u", ".m3u8"}
+EXT_PLAYLISTS = {".m3u", ".m3u8", ".pls", ".xspf"}
 EXT_FONTS = {".ttx"}
 EXT_RASTER_QUALITY = {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff", ".gif"}
 EXT_TEXT = {".txt", ".text", ".md", ".markdown"}
@@ -254,7 +256,7 @@ class ConverterApiMixin:
             targets = ["SRT", "VTT", "TXT"]
             return ok(family="Subtitle", targets=targets, file_path=file_path)
         if ext in EXT_PLAYLISTS:
-            targets = ["M3U8", "CSV", "JSON", "TXT"]
+            targets = ["M3U8", "M3U", "PLS", "XSPF", "CSV", "JSON", "TXT"]
             return ok(family="Playlist", targets=targets, file_path=file_path)
         if ext in EXT_FONTS:
             targets = ["TTF", "OTF", "WOFF", "WOFF2"]
@@ -271,6 +273,9 @@ class ConverterApiMixin:
         elif family == "Model3D":
             extra = ["GLTF", "GLB", "3MF", "OFF"]
             targets = list(dict.fromkeys(targets + extra))
+        elif family == "Data":
+            # Allow exporting playlist-shaped CSV/JSON files cleanly back into playlist formats
+            targets = list(dict.fromkeys(targets + ["M3U8", "PLS", "XSPF"]))
 
         return ok(family=family or "File", targets=targets, file_path=file_path)
 
@@ -316,6 +321,8 @@ class ConverterApiMixin:
                 elif family_filter == "data" and fam != "Data":
                     return
                 elif family_filter == "model3d" and fam != "Model3D":
+                    return
+                elif family_filter == "playlist" and fam != "Playlist":
                     return
 
             def_target = targets[0] if targets else ""
@@ -511,3 +518,26 @@ class ConverterApiMixin:
         file_path = str(params["file_path"])
         fam = source_family(file_path)
         return ok(family=fam or "Generic", file_path=file_path)
+
+    @api_method
+    def converter_import_playlist(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Import a Spotify/YouTube playlist link or pasted tracklist lines into the converter queue.
+        require(params, "source")
+        src = str(params["source"]).strip()
+        staging_dir = os.path.join(tempfile.gettempdir(), "foss_converter_playlists")
+        try:
+            staged_path, tracks = import_playlist_source(src, staging_dir)
+        except Exception as exc:
+            return fail(str(exc) or "Could not import playlist link or tracklist.", code="PlaylistImportError")
+        targets = available_targets(staged_path)
+        item = {
+            "path": staged_path,
+            "name": os.path.basename(staged_path),
+            "rel_dir": "",
+            "size_bytes": os.path.getsize(staged_path),
+            "family": "Playlist",
+            "targets": targets,
+            "default_target": "CSV",
+            "track_count": len(tracks),
+        }
+        return ok(item=item, tracks=[t.to_dict() for t in tracks], count=len(tracks))

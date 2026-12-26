@@ -301,9 +301,21 @@ window.FOSS = window.FOSS || {};
       return Promise.resolve({ ok: true, items: items });
     }
 
+    if (window.FOSS.offlineBridgeTools && window.FOSS.offlineBridgeTools.call) {
+      var extPromise = window.FOSS.offlineBridgeTools.call(name, params, {
+        virtualFiles: virtualFiles,
+        getVFile: function (p) { return virtualFiles[p] || null; },
+        registerVirtualFile: function (p, meta) { virtualFiles[p] = meta; },
+        readVirtualText: readVirtualText,
+        triggerDownload: triggerDownload,
+        convertUnitValue: convertUnitValue
+      });
+      if (extPromise) return extPromise;
+    }
+
     return Promise.resolve({
       ok: false,
-      error: "Operation '" + name + "' requires the FOSSEverything desktop runtime. Client-side text, data, encoding, markdown, and unit tools work directly in browser and Android sessions."
+      error: "Operation '" + name + "' requires the FOSSEverything desktop runtime. Client-side tools, canvas editing, 3D viewer, archives, data, units, and local Data Broker drafting work directly in browser sessions."
     });
   }
 

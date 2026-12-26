@@ -270,28 +270,6 @@
     "app.features.pdf.ops:unlock_pdf",
     "app.system.workers:WorkerThread"
   ],
-  "app/features/playlist/tab.py": [
-    "app.core.customizable_toolbar:AppToolBar",
-    "app.core.theme.theme_signals:changed",
-    "app.core.theme:resolved_palette",
-    "app.core.theme:theme_signals",
-    "app.core.tooltips:get_tooltip_for",
-    "app.features.playlist.ops:_clear_spotify_user_token_cache",
-    "app.features.playlist.ops:detect_url_platform",
-    "app.features.playlist.ops:export_csv_playlist",
-    "app.features.playlist.ops:export_m3u8_playlist",
-    "app.features.playlist.ops:fetch_playlist_from_url",
-    "app.features.playlist.ops:get_spotify_user_token",
-    "app.features.playlist.ops:parse_tracklist_text",
-    "app.features.playlist.ops:start_spotify_user_login",
-    "app.features.playlist.youtube_ops:YouTubePlaylistResult",
-    "app.features.playlist.youtube_ops:build_youtube_playlist_from_tracks",
-    "app.features.playlist.youtube_ops:clear_youtube_token_cache",
-    "app.features.playlist.youtube_ops:get_resumable_import",
-    "app.features.playlist.youtube_ops:has_youtube_login",
-    "app.features.playlist.youtube_ops:start_youtube_login",
-    "app.features.playlist:youtube_ops"
-  ],
   "app/features/qr/tab.py": [
     "app.core.customizable_toolbar:AppToolBar",
     "app.core.spinbox:NoScrollSpinBox",

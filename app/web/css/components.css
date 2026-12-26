@@ -474,8 +474,10 @@ input[type="file"]::file-selector-button {
   width: 100%;
 }
 
-.slider-field input[type="range"] {
+.slider-field input[type="range"],
+input.slider[type="range"] {
   flex: 1 1 auto;
+  min-height: var(--control-h);
   height: var(--control-h);
   accent-color: var(--accent);
   cursor: pointer;

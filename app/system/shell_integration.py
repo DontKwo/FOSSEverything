@@ -68,7 +68,6 @@ WORKSPACE_MODULE: dict[str, str] = {
     "media": "app.features.media.ops", "markdown": "app.features.markdown.ops",
     "converter": "app.features.converter.ops", "data": "app.features.data.ops",
     "model3d": "app.features.model3d.ops", "ocr": "app.features.ocr.ops",
-    "playlist": "app.features.playlist.ops",
 }
 
 
@@ -88,7 +87,7 @@ def resolve_workspace_id(file_path: str, force_mode: str | None = None) -> str:
     if ext in OFFICE_EXTENSIONS:
         return "converter"
     if ext in PLAYLIST_EXTENSIONS:
-        return "playlist"
+        return "converter"
     if ext in DATA_EXTENSIONS:
         return "data"
     if ext in MODEL3D_EXTENSIONS:

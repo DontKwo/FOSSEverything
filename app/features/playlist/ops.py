@@ -158,7 +158,7 @@ def parse_tracklist_text(text: str) -> list[PlaylistTrack]:
             continue
         if line.startswith("#"):
             continue
-        if last_was_extinf and any(line.lower().endswith(ext) for ext in (".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac")):
+        if last_was_extinf and (line.lower().startswith(("http://", "https://")) or any(line.lower().endswith(ext) for ext in (".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac"))):
             last_was_extinf = False
             continue
         last_was_extinf = False

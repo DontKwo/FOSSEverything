@@ -1,24 +1,16 @@
 {
   "app/features/collage/tab.py": {
     "buttons": [
-      "generate collage preview",
-      "pick background color",
-      "save collage"
+      "pick background color"
     ],
-    "checks": [
-      "add filenames as captions"
-    ],
+    "checks": [],
     "radios": [],
     "groups": [
       "images",
       "layout settings"
     ],
     "tabs": [],
-    "combo_items": [
-      "contain",
-      "cover",
-      "stretch"
-    ],
+    "combo_items": [],
     "placeholders": [],
     "tooltips": [],
     "labels": [
@@ -578,47 +570,6 @@
       "Ctrl+=",
       "Ctrl+Y"
     ]
-  },
-  "app/features/playlist/tab.py": {
-    "buttons": [
-      "fetch playlist",
-      "log in with spotify",
-      "log in with youtube",
-      "save client id",
-      "save credentials",
-      "see step-by-step instructions",
-      "spotify",
-      "yt",
-      "ytm"
-    ],
-    "checks": [],
-    "radios": [],
-    "groups": [
-      "fetch from url (spotify playlist \u00b7 youtube playlist \u00b7 youtube music playlist)",
-      "mapped tracklist & output",
-      "or paste tracklist text (artist - song, numbered lists, csv rows)",
-      "spotify login",
-      "youtube login (for creating a real youtube playlist)"
-    ],
-    "tabs": [],
-    "combo_items": [
-      "spotify -> youtube youtube music",
-      "youtube -> spotify"
-    ],
-    "placeholders": [
-      "google oauth client id",
-      "google oauth client secret",
-      "paste spotify or youtube playlist url here - e.g. https://open.spotify.com/playlist/... or https://www.youtube.com/playlist?list=",
-      "paste tracklist lines here",
-      "spotify client id"
-    ],
-    "tooltips": [],
-    "labels": [
-      "direction",
-      "no tracks loaded yet. paste a url above or enter tracks on the left.",
-      "playlist porter (spotify <-> youtube / youtube music)"
-    ],
-    "shortcuts": []
   },
   "app/features/qr/tab.py": {
     "buttons": [

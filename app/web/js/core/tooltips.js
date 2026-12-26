@@ -8,7 +8,7 @@ window.FOSS = window.FOSS || {};
   var activeTarget = null;
 
   function init() {
-    window.FOSS.api("get_tooltips", {}).then(function (res) {
+    window.FOSS.api("get_tooltips", {}, { silent: true }).then(function (res) {
       if (res && res.ok && res.tooltips) {
         tooltipsMap = res.tooltips;
       }

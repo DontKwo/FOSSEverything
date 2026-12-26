@@ -27,8 +27,7 @@ def test_svg_converter_top_setup_and_vectorization(page: Page, api: Any) -> None
     assert setup_box["y"] + setup_box["height"] <= stage_box["y"] + 6
 
     page.click("[data-testid='svg_converter-add-btn']")
-    page.wait_for_timeout(450)
-    expect(page.locator("[data-testid='svg_converter-copy-btn']")).to_be_enabled()
+    expect(page.locator("[data-testid='svg_converter-copy-btn']")).to_be_enabled(timeout=10000)
     assert "<svg" in page.locator("[data-testid='svg_converter-stage']").inner_html().lower()
 
 

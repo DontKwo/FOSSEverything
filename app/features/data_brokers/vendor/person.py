@@ -197,8 +197,8 @@ def lookup_emails(profile):
 
 def reply_only_note(profile):
     norm = normalize_profile(profile) or {}
-    return ('I am writing from ' + norm['email'] + ', an address I use only for privacy requests. It is not in your records; '
-            'please do not add it to them or link it to me, and use it only to reply to this request.') if norm.get('reply_only') and norm.get('email') else ''
+    return ('I am writing from ' + norm['email'] + ', a burner address I use only for privacy requests. It is not in your records; '
+            'please do not add it to them or link it to me. Communicate ONLY by replying to this burner email address — do not call, text/SMS, or mail me.') if norm.get('reply_only') and norm.get('email') else ''
 
 
 DROP_TIP = ('You live in California, so use the state\'s own free service as well: DROP, at https://privacy.ca.gov/drop/ . One request there reaches every data broker '

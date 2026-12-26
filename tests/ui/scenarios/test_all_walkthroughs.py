@@ -14,7 +14,6 @@ from tests.ui.scenarios.test_model3d_walkthrough import test_model3d_walkthrough
 from tests.ui.scenarios.test_network_monitor_walkthrough import test_network_monitor_walkthrough
 from tests.ui.scenarios.test_ocr_walkthrough import test_ocr_walkthrough
 from tests.ui.scenarios.test_pdf_walkthrough import test_pdf_walkthrough
-from tests.ui.scenarios.test_playlist_walkthrough import test_playlist_walkthrough
 from tests.ui.scenarios.test_renamer_walkthrough import test_renamer_walkthrough
 from tests.ui.scenarios.test_resume_walkthrough import test_resume_walkthrough
 from tests.ui.scenarios.test_text_tools_walkthrough import test_text_tools_walkthrough
@@ -26,13 +25,11 @@ from tests.ui.scenarios.palette import SCENARIOS as PALETTE_SCENARIOS
 from tests.ui.scenarios.qr import SCENARIOS as QR_SCENARIOS
 
 
-def test_full_application_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
-    # Complete automated Playwright test exercising all 21 canonical tools sequentially.
-    fixtures: dict[str, str] = {
-        "sample.pdf": str(Path("tests/ui/_fixtures/sample.pdf")),
-        "sample.png": str(Path("tests/ui/_fixtures/sample.png")),
-        "sample2.png": str(Path("tests/ui/_fixtures/sample.png")),
-    }
+def test_full_application_walkthrough(
+    page: Page, api: Any, tmp_path: Path, fixtures: dict[str, str]
+) -> None:
+    # Complete automated Playwright test exercising all canonical tools sequentially.
+    api._dialog_answers.clear()
 
     # 1. PDF
     test_pdf_walkthrough(page, api, tmp_path)
@@ -44,7 +41,7 @@ def test_full_application_walkthrough(page: Page, api: Any, tmp_path: Path) -> N
     test_markdown_walkthrough(page, api, tmp_path)
 
     # 4. Resume
-    test_resume_walkthrough(page, api, tmp_path)
+    test_resume_walkthrough(page, api, tmp_path, fixtures)
 
     # 5. Images
     for _, sc in IMAGES_SCENARIOS:
@@ -63,10 +60,7 @@ def test_full_application_walkthrough(page: Page, api: Any, tmp_path: Path) -> N
     # 9. Media
     test_media_walkthrough(page, api, tmp_path)
 
-    # 10. Playlist
-    test_playlist_walkthrough(page, api, tmp_path)
-
-    # 11. Converter
+    # 10. Converter (including playlist conversions)
     for _, sc in CONVERTER_SCENARIOS:
         sc(page, fixtures, api)
 
@@ -77,7 +71,7 @@ def test_full_application_walkthrough(page: Page, api: Any, tmp_path: Path) -> N
     test_archive_walkthrough(page, api, tmp_path)
 
     # 14. Renamer
-    test_renamer_walkthrough(page, api, tmp_path)
+    test_renamer_walkthrough(page, api, fixtures)
 
     # 15. Metadata
     test_metadata_walkthrough(page, api, tmp_path)
@@ -87,7 +81,7 @@ def test_full_application_walkthrough(page: Page, api: Any, tmp_path: Path) -> N
         sc(page, fixtures, api)
 
     # 17. Network Monitor
-    test_network_monitor_walkthrough(page, api, tmp_path)
+    test_network_monitor_walkthrough(page, fixtures, api)
 
     # 18. Unit Converter
     test_unit_converter_walkthrough(page, api, tmp_path)
@@ -96,8 +90,8 @@ def test_full_application_walkthrough(page: Page, api: Any, tmp_path: Path) -> N
     test_data_walkthrough(page, api, tmp_path)
 
     # 20. Text Tools
-    test_text_tools_walkthrough(page, api, tmp_path)
+    test_text_tools_walkthrough(page, api)
 
     # 21. Encoding
-    test_encoding_walkthrough(page, api, tmp_path)
+    test_encoding_walkthrough(page, api, fixtures)
     assert page.locator("#view-root > *").count() > 0

@@ -4,6 +4,37 @@ window.FOSS = window.FOSS || {};
 (function () {
   var cachedSummary = null;
   var selectedRequestRef = "";
+  var burnerAcknowledged = false;
+
+  var FALLBACK_JURISDICTIONS = [
+    { key: "california", label: "California (CCPA / CPRA & Delete Act)", deadline_days: 45 },
+    { key: "colorado", label: "Colorado (CPA)", deadline_days: 45 },
+    { key: "connecticut", label: "Connecticut (CTDPA)", deadline_days: 45 },
+    { key: "delaware", label: "Delaware (DPDPA)", deadline_days: 45 },
+    { key: "florida", label: "Florida (FDBR)", deadline_days: 45 },
+    { key: "indiana", label: "Indiana (ICDPA)", deadline_days: 45 },
+    { key: "iowa", label: "Iowa (ICDPA)", deadline_days: 90 },
+    { key: "kentucky", label: "Kentucky (KCDPA)", deadline_days: 45 },
+    { key: "maryland", label: "Maryland (MODPA)", deadline_days: 45 },
+    { key: "minnesota", label: "Minnesota (MCDPA)", deadline_days: 45 },
+    { key: "montana", label: "Montana (MTCDPA)", deadline_days: 45 },
+    { key: "nebraska", label: "Nebraska (NDPA)", deadline_days: 45 },
+    { key: "new_hampshire", label: "New Hampshire (NHPA)", deadline_days: 45 },
+    { key: "new_jersey", label: "New Jersey (NJDPA)", deadline_days: 45 },
+    { key: "oregon", label: "Oregon (OCPA & Data Broker Registry)", deadline_days: 45 },
+    { key: "rhode_island", label: "Rhode Island (RIDTPPA)", deadline_days: 45 },
+    { key: "tennessee", label: "Tennessee (TIPA)", deadline_days: 45 },
+    { key: "texas", label: "Texas (TDPSA & Data Broker Registry)", deadline_days: 45 },
+    { key: "utah", label: "Utah (UCPA)", deadline_days: 45 },
+    { key: "virginia", label: "Virginia (VCDPA)", deadline_days: 45 },
+    { key: "us_other", label: "Other US state (no state comprehensive privacy law)", deadline_days: 30 },
+    { key: "quebec", label: "Quebec", deadline_days: 30 },
+    { key: "canada_other", label: "Canada, outside Quebec", deadline_days: 30 },
+    { key: "eu", label: "European Union, Norway, Iceland or Liechtenstein", deadline_days: 30 },
+    { key: "uk", label: "United Kingdom", deadline_days: 30 },
+    { key: "australia", label: "Australia", deadline_days: 30 },
+    { key: "other", label: "Anywhere else", deadline_days: 30 }
+  ];
 
   function fetchSummary() {
     return window.FOSS.api("data_brokers_summary", {}, { silent: true }).then(function (res) {
@@ -17,11 +48,12 @@ window.FOSS = window.FOSS || {};
   function renderProfileTab(panel) {
     panel.replaceChildren();
     panel.setAttribute("data-testid", "data_brokers-profile-page");
+    var placeDirty = false;
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted",
       "data-testid": "data_brokers-status",
-      text: "Local-first privacy workflow. Not legal advice; broker compliance and deletion results are not guaranteed."
+      text: "Local-first privacy workflow. Contact stays strictly email-only through your burner inbox. Not legal advice; broker compliance and deletion results are not guaranteed."
     });
 
     var errorBanner = window.FOSS.dom.el("div", {
@@ -45,64 +77,68 @@ window.FOSS = window.FOSS || {};
     var nameInput = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Full legal name",
+      placeholder: "Required: your full legal name",
       "data-testid": "data_brokers-name-input",
       "aria-label": "Full legal name"
     });
     var emailInput = window.FOSS.dom.el("input", {
       type: "email",
       className: "input input-sm",
-      placeholder: "you@example.com",
+      placeholder: "Required: your dedicated burner email (e.g. privacy.burner@example.com)",
       "data-testid": "data_brokers-email-input",
-      "aria-label": "Primary email address"
+      "aria-label": "Dedicated burner email address"
     });
     var email2Input = window.FOSS.dom.el("input", {
       type: "email",
       className: "input input-sm",
-      placeholder: "Optional second email",
+      placeholder: "Your real email you want brokers to delete",
       "data-testid": "data_brokers-email2-input",
-      "aria-label": "Secondary email address"
+      "aria-label": "Real email address to remove"
     });
     var cityInput = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "City or town (optional)",
+      placeholder: "Recommended: current city (helps match your record)",
       "data-testid": "data_brokers-city-input",
       "aria-label": "City"
     });
     var regionInput = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "State / Province (optional)",
+      placeholder: "Recommended: current state/province (e.g. Texas)",
       "data-testid": "data_brokers-region-input",
       "aria-label": "Region"
     });
     var countryInput = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Country (optional)",
+      placeholder: "Recommended: country (e.g. US)",
       "data-testid": "data_brokers-country-input",
       "aria-label": "Country"
     });
     var placeSelect = window.FOSS.dom.el("select", {
       className: "select select-sm",
       "data-testid": "data_brokers-place-select",
-      "aria-label": "Jurisdiction"
+      "aria-label": "Your State or Country Privacy Law"
     });
+    FALLBACK_JURISDICTIONS.forEach(function (j) {
+      placeSelect.appendChild(window.FOSS.dom.el("option", { value: j.key, text: j.label }));
+    });
+    placeSelect.value = "us_other";
 
     var replyOnlySwitch = window.FOSS.components.switch({
       testid: "data_brokers-reply-only",
-      label: "Primary email is a burner (request lookup only via second email)",
-      checked: false
+      label: "Keep burner email reply-only (NEVER listed for brokers to search or save)",
+      checked: true
     });
 
     var businessSwitch = window.FOSS.components.switch({
       testid: "data_brokers-business-toggle",
-      label: "Include B2B work-contact brokers",
+      label: "Also remove me from workplace/B2B databases (e.g. ZoomInfo, Apollo)",
       checked: false,
       onChange: function (checked) {
         window.FOSS.api("data_brokers_set_business", { enabled: checked }).then(function () {
-          refreshView();
+          refreshView(true);
         });
       }
     });
@@ -110,60 +146,160 @@ window.FOSS = window.FOSS || {};
     var streetInput = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Opt-in street address (kept excluded unless checked)",
+      placeholder: "Optional: street address to find exact home listings",
       "data-testid": "data_brokers-street-input",
-      "aria-label": "Street Address Opt-In"
+      "aria-label": "Street Address to Search"
     });
     var includeStreetChk = window.FOSS.components.switch({
       testid: "data_brokers-include-street",
-      label: "Include street address in letters (trade-off: better matching vs more exposure)",
+      label: "Send street address in letters (more removals on home-address sites, but every broker sees it)",
       checked: false
     });
     var dobInput = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Opt-in date of birth YYYY-MM-DD",
+      placeholder: "Optional: YYYY-MM-DD (helps age-filtered people-search sites)",
       "data-testid": "data_brokers-dob-input",
-      "aria-label": "Date of birth opt-in"
+      "aria-label": "Date of birth"
     });
     var includeDobChk = window.FOSS.components.switch({
       testid: "data_brokers-include-dob",
-      label: "Include DOB in letters (trade-off: better matching vs more exposure)",
+      label: "Send date of birth in letters (more matches, but shares your birth date)",
       checked: false
     });
     var aliasesInput = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Comma-separated aliases / former names",
+      placeholder: "Recommended: maiden names, nicknames, middle names (comma-separated)",
       "data-testid": "data_brokers-aliases-input",
       "aria-label": "Aliases and former names"
     });
     var extraSearchEmailsInput = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Additional search emails (comma-separated)",
+      placeholder: "Any extra old/real emails to delete (comma-separated)",
       "data-testid": "data_brokers-extra-emails-input",
-      "aria-label": "Additional searchable emails"
+      "aria-label": "Other real emails to remove"
     });
     var pastLocationsInput = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Past cities/states (semicolon-separated, e.g. Austin, TX; Denver, CO)",
+      placeholder: "Recommended: past cities/states (e.g. Austin, TX; Denver, CO)",
       "data-testid": "data_brokers-past-locations-input",
       "aria-label": "Past locations"
     });
     var phonesInput = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Optional phone numbers (comma-separated)",
+      placeholder: "Optional: phone numbers you want deleted (comma-separated)",
       "data-testid": "data_brokers-phones-input",
-      "aria-label": "Phone numbers opt-in"
+      "aria-label": "Phone numbers to erase"
     });
     var includePhoneChk = window.FOSS.components.switch({
       testid: "data_brokers-include-phone",
-      label: "Include phone numbers in letters (opt-in)",
+      label: "Delete these phone numbers from brokers (letters strictly forbid calls or texts; replies come only to burner email)",
       checked: false
     });
+
+    function ensureBurnerConfirmedOrPrompt(summaryData) {
+      var addr = String(emailInput.value || "").trim();
+      if (!addr || addr.indexOf("@") === -1) {
+        showError("Create and enter a dedicated Burner Email first before saving or sending.");
+        return Promise.resolve(false);
+      }
+      var ms = (summaryData && summaryData.mail_settings) || {};
+      var alreadyVerified = Boolean((summaryData && summaryData.wizard_completed) || burnerAcknowledged);
+      if (alreadyVerified && replyOnlySwitch.isChecked()) {
+        return Promise.resolve(true);
+      }
+      var ackChk = window.FOSS.dom.el("input", { type: "checkbox", checked: false });
+      var connectNowBtn = window.FOSS.dom.el("button", {
+        type: "button",
+        className: "btn btn-primary btn-sm",
+        title: "Open guided Gmail, Yahoo, or iCloud burner mailbox setup",
+        text: "Connect & Test Burner Email Setup...",
+        onClick: function () {
+          if (window.FOSS.dialogs && window.FOSS.dialogs.closeAll) window.FOSS.dialogs.closeAll();
+          openSetupWizardDialog(cachedSummary || {});
+        }
+      });
+      var modalBody = window.FOSS.dom.el("div", { className: "stack-sm" }, [
+        window.FOSS.dom.el("div", { className: "banner warning text-xs", text: "Make sure '" + addr + "' is a dedicated BURNER email, NOT your personal or work inbox." }),
+        window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "You are about to email up to 600+ data brokers. Always use a separate free email made only for removals so brokers never learn your real inbox or spam you. Letters also instruct every broker NEVER to call or text you - reply ONLY to this burner address." }),
+        window.FOSS.dom.el("div", { className: "row gap-2" }, [connectNowBtn]),
+        window.FOSS.dom.el("label", { className: "row gap-2 text-xs items-center cursor-pointer" }, [
+          ackChk,
+          window.FOSS.dom.el("span", { text: "I confirm '" + addr + "' is a dedicated burner email used ONLY for broker replies." })
+        ])
+      ]);
+      return window.FOSS.dialogs.custom({
+        title: "Burner Email Required",
+        content: modalBody,
+        confirmText: "Confirm Burner Email",
+        testid: "data_brokers-burner-modal"
+      }).then(function (okPressed) {
+        if (!okPressed || !ackChk.checked) {
+          if (okPressed && !ackChk.checked) {
+            window.FOSS.toast.show("Check the box confirming this is a dedicated burner email, or connect one in Setup.", "error");
+          }
+          return false;
+        }
+        burnerAcknowledged = true;
+        replyOnlySwitch.setChecked(true);
+        return true;
+      });
+    }
+
+    function buildProfilePayload() {
+      var namesList = [{ value: nameInput.value, kind: "legal", include: true }];
+      String(aliasesInput.value || "").split(",").forEach(function (a) {
+        var clean = a.trim();
+        if (clean) namesList.push({ value: clean, kind: "alias", include: true });
+      });
+      var isBurner = replyOnlySwitch.isChecked();
+      var emailsList = [{
+        value: emailInput.value,
+        role: isBurner ? "reply_only" : "search",
+        include: !isBurner
+      }];
+      if (email2Input.value.trim()) {
+        emailsList.push({ value: email2Input.value.trim(), role: "search", include: true });
+      }
+      String(extraSearchEmailsInput.value || "").split(",").forEach(function (em) {
+        var clean = em.trim();
+        if (clean) emailsList.push({ value: clean, role: "search", include: true });
+      });
+      var locsList = [{ city: cityInput.value, region: regionInput.value, country: countryInput.value, kind: "current", include: true }];
+      String(pastLocationsInput.value || "").split(";").forEach(function (seg) {
+        var parts = seg.split(",").map(function (s) { return s.trim(); });
+        if (parts.some(Boolean)) {
+          locsList.push({ city: parts[0] || "", region: parts[1] || "", country: parts[2] || "", kind: "past", include: true });
+        }
+      });
+      var phonesList = [];
+      String(phonesInput.value || "").split(",").forEach(function (ph) {
+        var clean = ph.trim();
+        if (clean) phonesList.push({ value: clean, include: includePhoneChk.isChecked() });
+      });
+      return {
+        name: nameInput.value,
+        email: emailInput.value,
+        email2: email2Input.value,
+        city: cityInput.value,
+        region: regionInput.value,
+        country: countryInput.value,
+        place: placeSelect.value || "us_other",
+        reply_only: isBurner,
+        names: namesList,
+        emails: emailsList,
+        locations: locsList,
+        phones: phonesList,
+        street_address: streetInput.value,
+        include_street_address: includeStreetChk.isChecked(),
+        date_of_birth: dobInput.value,
+        include_date_of_birth: includeDobChk.isChecked()
+      };
+    }
 
     var saveBtn = window.FOSS.dom.el("button", {
       title: "Save Profile & Apply Law",
@@ -173,69 +309,27 @@ window.FOSS = window.FOSS || {};
       text: "Save Profile & Apply Law",
       onClick: function () {
         clearError();
-        var namesList = [{ value: nameInput.value, kind: "legal", include: true }];
-        String(aliasesInput.value || "").split(",").forEach(function (a) {
-          var clean = a.trim();
-          if (clean) namesList.push({ value: clean, kind: "alias", include: true });
-        });
-        var emailsList = [{
-          value: emailInput.value,
-          role: replyOnlySwitch.isChecked() ? "reply_only" : "search",
-          include: !replyOnlySwitch.isChecked()
-        }];
-        if (email2Input.value.trim()) {
-          emailsList.push({ value: email2Input.value.trim(), role: "search", include: true });
-        }
-        String(extraSearchEmailsInput.value || "").split(",").forEach(function (em) {
-          var clean = em.trim();
-          if (clean) emailsList.push({ value: clean, role: "search", include: true });
-        });
-        var locsList = [{ city: cityInput.value, region: regionInput.value, country: countryInput.value, kind: "current", include: true }];
-        String(pastLocationsInput.value || "").split(";").forEach(function (seg) {
-          var parts = seg.split(",").map(function (s) { return s.trim(); });
-          if (parts.some(Boolean)) {
-            locsList.push({ city: parts[0] || "", region: parts[1] || "", country: parts[2] || "", kind: "past", include: true });
-          }
-        });
-        var phonesList = [];
-        String(phonesInput.value || "").split(",").forEach(function (ph) {
-          var clean = ph.trim();
-          if (clean) phonesList.push({ value: clean, include: includePhoneChk.isChecked() });
-        });
-        window.FOSS.api("data_brokers_save_profile", {
-          name: nameInput.value,
-          email: emailInput.value,
-          email2: email2Input.value,
-          city: cityInput.value,
-          region: regionInput.value,
-          country: countryInput.value,
-          place: placeSelect.value || "us_other",
-          reply_only: replyOnlySwitch.isChecked(),
-          names: namesList,
-          emails: emailsList,
-          locations: locsList,
-          phones: phonesList,
-          street_address: streetInput.value,
-          include_street_address: includeStreetChk.isChecked(),
-          date_of_birth: dobInput.value,
-          include_date_of_birth: includeDobChk.isChecked()
-        }).then(function (res) {
-          if (res.ok === false) {
-            showError(res.error || "Failed to save profile");
-            return;
-          }
-          window.FOSS.toast.show("Profile saved locally", "success");
-          refreshView();
+        ensureBurnerConfirmedOrPrompt(cachedSummary || {}).then(function (confirmedBurner) {
+          if (!confirmedBurner) return;
+          window.FOSS.api("data_brokers_save_profile", buildProfilePayload()).then(function (res) {
+            if (res.ok === false) {
+              showError(res.error || "Failed to save profile");
+              return;
+            }
+            placeDirty = false;
+            window.FOSS.toast.show("Profile & privacy law saved locally", "success");
+            refreshView();
+          });
         });
       }
     });
 
     var wizardBtn = window.FOSS.dom.el("button", {
-      title: "Re-run Guided Setup & Connection Test",
+      title: "Connect & Test Burner Email (Gmail / Yahoo / iCloud)",
       className: "btn btn-secondary btn-sm",
       type: "button",
       "data-testid": "data_brokers-rerun-setup-btn",
-      text: "Re-run Setup / Test Mail",
+      text: "Connect Burner Email...",
       onClick: function () {
         openSetupWizardDialog(cachedSummary || {});
       }
@@ -306,8 +400,8 @@ window.FOSS = window.FOSS || {};
       ]);
 
       window.FOSS.dialogs.custom({
-        title: "Guided Mailbox Setup (Gmail / Yahoo / iCloud)",
-        body: body,
+        title: "Connect Burner Email (Gmail / Yahoo / iCloud)",
+        content: body,
         confirmText: "Save Mail Settings"
       }).then(function (okSave) {
         if (!okSave) return;
@@ -322,34 +416,43 @@ window.FOSS = window.FOSS || {};
           remember_password: remSw.isChecked(),
           password: remSw.isChecked() ? pwIn.value : ""
         }).then(function () {
-          window.FOSS.toast.show("Mail transport settings saved", "success");
-          refreshView();
+          burnerAcknowledged = true;
+          replyOnlySwitch.setChecked(true);
+          window.FOSS.toast.show("Burner mailbox settings saved", "success");
+          refreshView(true);
         });
       });
     }
+
+    var guideHintBanner = window.FOSS.dom.el("div", {
+      className: "banner info text-xs",
+      "data-testid": "data_brokers-profile-guide",
+      text: "Required: Legal Name, Dedicated Burner Email (for replies only), Real Email(s) to erase, and State/Country. Recommended for maximum removals: Former Names and Current/Past Cities (helps brokers match your exact record). Optional sensitive fields (Phone, Street Address, DOB): checked = more removals on phone/home sites, but brokers see what you include. Brokers are always forbidden from calling or texting."
+    });
 
     var setupCard = window.FOSS.dom.el("div", {
       className: "card card-compact tool-setup-panel",
       "data-testid": "data_brokers-setup-panel"
     }, [
       window.FOSS.dom.el("div", { className: "row-between flex-wrap" }, [
-        window.FOSS.dom.el("span", { className: "font-semibold text-sm", text: "Your Removal Profile (Stored Only On This PC)" }),
-        window.FOSS.dom.el("span", { className: "badge badge-info text-xs", text: "Local-First / Optional Mail" })
+        window.FOSS.dom.el("span", { className: "font-semibold text-sm", text: "1. Your Burner Email & 2. Details to Remove (Stored Only On This PC)" }),
+        window.FOSS.dom.el("span", { className: "badge badge-info text-xs", text: "Email-Only Contact / Local Storage" })
       ]),
+      guideHintBanner,
       window.FOSS.dom.el("div", { className: "tool-setup-grid" }, [
-        window.FOSS.components.field("Full Legal Name", nameInput),
-        window.FOSS.components.field("Aliases / Former Names", aliasesInput),
-        window.FOSS.components.field("Primary Email (Replies / Burner)", emailInput),
-        window.FOSS.components.field("Second Search Email (Optional)", email2Input),
-        window.FOSS.components.field("Additional Search Emails", extraSearchEmailsInput),
-        window.FOSS.components.field("Jurisdiction / Privacy Law", placeSelect),
-        window.FOSS.components.field("City (Optional)", cityInput),
-        window.FOSS.components.field("State / Region (Optional)", regionInput),
-        window.FOSS.components.field("Country (Optional)", countryInput),
-        window.FOSS.components.field("Past Locations (Semicolon-Separated)", pastLocationsInput),
-        window.FOSS.components.field("Optional Phones (Opt-In)", phonesInput),
-        window.FOSS.components.field("Optional Street Address (Opt-In)", streetInput),
-        window.FOSS.components.field("Optional Date of Birth (Opt-In)", dobInput)
+        window.FOSS.components.field("Burner Email (Replies Only - Required)", emailInput),
+        window.FOSS.components.field("Your Real Email to Remove", email2Input),
+        window.FOSS.components.field("More Old / Real Emails to Remove", extraSearchEmailsInput),
+        window.FOSS.components.field("Full Legal Name (Required)", nameInput),
+        window.FOSS.components.field("Former Names / Aliases (Recommended)", aliasesInput),
+        window.FOSS.components.field("Your State / Country Law (Required)", placeSelect),
+        window.FOSS.components.field("Current City (Recommended)", cityInput),
+        window.FOSS.components.field("Current State / Region (Recommended)", regionInput),
+        window.FOSS.components.field("Country (Recommended)", countryInput),
+        window.FOSS.components.field("Past Cities / States (Recommended)", pastLocationsInput),
+        window.FOSS.components.field("Phone Numbers to Erase (Never Called)", phonesInput),
+        window.FOSS.components.field("Street Address (Sensitive - Home Sites)", streetInput),
+        window.FOSS.components.field("Date of Birth (Sensitive - Age Filters)", dobInput)
       ]),
       window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
         replyOnlySwitch.el,
@@ -374,95 +477,54 @@ window.FOSS = window.FOSS || {};
     var autopilotStatusEl = window.FOSS.dom.el("div", {
       className: "text-xs text-muted",
       "data-testid": "data_brokers-autopilot-status",
-      text: "Save your details or click Start Full Removal to draft all eligible opt-outs and queue web forms in one step."
+      text: "Step 1: Enter and connect a dedicated Burner Email. Step 2: Fill in your details & state. Step 3: Click Remove My Data to draft all eligible requests and queue web forms."
     });
 
     function saveProfileFromInputs() {
-      var namesList = [{ value: nameInput.value, kind: "legal", include: true }];
-      String(aliasesInput.value || "").split(",").forEach(function (a) {
-        var clean = a.trim();
-        if (clean) namesList.push({ value: clean, kind: "alias", include: true });
-      });
-      var emailsList = [{
-        value: emailInput.value,
-        role: replyOnlySwitch.isChecked() ? "reply_only" : "search",
-        include: !replyOnlySwitch.isChecked()
-      }];
-      if (email2Input.value.trim()) {
-        emailsList.push({ value: email2Input.value.trim(), role: "search", include: true });
-      }
-      String(extraSearchEmailsInput.value || "").split(",").forEach(function (em) {
-        var clean = em.trim();
-        if (clean) emailsList.push({ value: clean, role: "search", include: true });
-      });
-      var locsList = [{ city: cityInput.value, region: regionInput.value, country: countryInput.value, kind: "current", include: true }];
-      String(pastLocationsInput.value || "").split(";").forEach(function (seg) {
-        var parts = seg.split(",").map(function (s) { return s.trim(); });
-        if (parts.some(Boolean)) {
-          locsList.push({ city: parts[0] || "", region: parts[1] || "", country: parts[2] || "", kind: "past", include: true });
+      return ensureBurnerConfirmedOrPrompt(cachedSummary || {}).then(function (confirmedBurner) {
+        if (!confirmedBurner) {
+          return { ok: false, error: "Please confirm or connect a dedicated Burner Email first." };
         }
-      });
-      var phonesList = [];
-      String(phonesInput.value || "").split(",").forEach(function (ph) {
-        var clean = ph.trim();
-        if (clean) phonesList.push({ value: clean, include: includePhoneChk.isChecked() });
-      });
-      return window.FOSS.api("data_brokers_save_profile", {
-        name: nameInput.value,
-        email: emailInput.value,
-        email2: email2Input.value,
-        city: cityInput.value,
-        region: regionInput.value,
-        country: countryInput.value,
-        place: placeSelect.value || "us_other",
-        reply_only: replyOnlySwitch.isChecked(),
-        names: namesList,
-        emails: emailsList,
-        locations: locsList,
-        phones: phonesList,
-        street_address: streetInput.value,
-        include_street_address: includeStreetChk.isChecked(),
-        date_of_birth: dobInput.value,
-        include_date_of_birth: includeDobChk.isChecked()
+        return window.FOSS.api("data_brokers_save_profile", buildProfilePayload());
       });
     }
 
     var startAutopilotBtn = window.FOSS.dom.el("button", {
-      title: "Validate profile, draft all eligible email & form requests, check replies, follow up overdue items, and send confirmed mail",
+      title: "Draft removal requests for all email brokers, queue web-form brokers, and optionally send via your burner email",
       className: "btn btn-primary btn-sm",
       type: "button",
       "data-testid": "data_brokers-autopilot-start-btn",
-      text: "Start Full Removal",
+      text: "Remove My Data",
       onClick: function () {
         clearError();
         saveProfileFromInputs().then(function (saveRes) {
           if (saveRes && saveRes.ok === false) {
-            showError(saveRes.error || "Please complete your Name, Email, and Jurisdiction first.");
+            showError(saveRes.error || "Please enter your Name, Burner Email, Real Email, and State first.");
             return;
           }
           var pwField = window.FOSS.dom.el("input", {
             type: "password",
             className: "input input-sm",
-            placeholder: "Optional 16-char Gmail/Yahoo/iCloud App Password (leave empty for Local Send Page only)"
+            placeholder: "Optional 16-char Gmail/Yahoo/iCloud App Password (leave empty to open Send Sheet in browser)"
           });
           var agreeChk = window.FOSS.dom.el("input", { type: "checkbox" });
           var agreeLabel = window.FOSS.dom.el("label", { className: "row gap-2 text-xs" }, [
             agreeChk,
-            document.createTextNode("I confirm sending or drafting removal requests containing ONLY my checked search identifiers.")
+            document.createTextNode("I confirm sending/drafting requests ONLY from my burner email (never by phone or text) containing only the details I selected.")
           ]);
           var body = window.FOSS.dom.el("div", { className: "stack-sm" }, [
-            window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "This will draft letters for all eligible email brokers, place web-form brokers in your Forms Queue, run overdue chases, and dispatch SMTP mail only if an App Password is provided." }),
-            window.FOSS.components.field("App Password (Optional)", pwField),
+            window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "Creates deletion/opt-out letters for every email-capable broker, queues manual web-form brokers in Forms Queue, and sends email only if you enter your burner mailbox App Password." }),
+            window.FOSS.components.field("Burner App Password (Optional)", pwField),
             agreeLabel
           ]);
           window.FOSS.dialogs.custom({
-            title: "Confirm One-Click Full Removal",
-            body: body,
-            confirmText: "Confirm & Run Removal"
+            title: "Confirm One-Click Data Removal",
+            content: body,
+            confirmText: "Draft & Start Removal"
           }).then(function (accepted) {
             if (!accepted) return;
             if (!agreeChk.checked) {
-              window.FOSS.toast.show("Check the authorization box before running Autopilot.", "error");
+              window.FOSS.toast.show("Check the confirmation box before starting removal.", "error");
               return;
             }
             window.FOSS.api("data_brokers_run_autopilot", {
@@ -471,11 +533,11 @@ window.FOSS = window.FOSS || {};
               send_emails: Boolean(pwField.value)
             }).then(function (apRes) {
               if (apRes.ok === false) {
-                showError(apRes.error || "Autopilot sweep failed");
+                showError(apRes.error || "Removal run failed");
                 return;
               }
-              autopilotStatusEl.textContent = "Autopilot complete: " + (apRes.emails_sent || 0) + " sent, " + (apRes.email_drafts_created || 0) + " drafted, " + (apRes.forms_pending_total || 0) + " form(s) queued.";
-              window.FOSS.toast.show("Full removal sweep finished", "success");
+              autopilotStatusEl.textContent = "Done: " + (apRes.emails_sent || 0) + " sent, " + (apRes.email_drafts_created || 0) + " email draft(s) ready, " + (apRes.forms_pending_total || 0) + " web form(s) queued.";
+              window.FOSS.toast.show("Removal requests drafted", "success");
               refreshView();
             });
           });
@@ -484,11 +546,11 @@ window.FOSS = window.FOSS || {};
     });
 
     var sweepAutopilotBtn = window.FOSS.dom.el("button", {
-      title: "Run continuous maintenance sweep for replies, overdue reminders, and due re-checks",
+      title: "Draft follow-up reminders for brokers past their deadline and flag any 6-month re-checks",
       className: "btn btn-secondary btn-sm",
       type: "button",
       "data-testid": "data_brokers-autopilot-sweep-btn",
-      text: "Run Maintenance Sweep",
+      text: "Check Overdue & Follow-Ups",
       onClick: function () {
         clearError();
         window.FOSS.api("data_brokers_run_autopilot", {
@@ -496,10 +558,10 @@ window.FOSS = window.FOSS || {};
           send_emails: false
         }).then(function (apRes) {
           if (apRes.ok === false) {
-            showError(apRes.error || "Maintenance sweep failed");
+            showError(apRes.error || "Follow-up check failed");
             return;
           }
-          autopilotStatusEl.textContent = "Sweep finished: " + (apRes.reminders_generated || 0) + " reminder(s), " + (apRes.complaints_ready || 0) + " complaint(s), " + (apRes.relisted_rechecks || 0) + " due re-check(s).";
+          autopilotStatusEl.textContent = "Follow-up check done: " + (apRes.reminders_generated || 0) + " reminder(s), " + (apRes.complaints_ready || 0) + " complaint(s), " + (apRes.relisted_rechecks || 0) + " re-check(s) due.";
           refreshView();
         });
       }
@@ -508,14 +570,14 @@ window.FOSS = window.FOSS || {};
     var customSiteNameIn = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Custom site name",
+      placeholder: "Found yourself on another site? Site name",
       "data-testid": "data_brokers-custom-name-input",
       "aria-label": "Custom site name"
     });
     var customSiteTargetIn = window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm grow",
-      placeholder: "https://site.example/optout or privacy@site.example",
+      placeholder: "Paste its opt-out URL (https://...) or privacy email",
       "data-testid": "data_brokers-custom-target-input",
       "aria-label": "Custom opt-out URL or email"
     });
@@ -524,13 +586,13 @@ window.FOSS = window.FOSS || {};
       className: "btn btn-secondary btn-sm",
       type: "button",
       "data-testid": "data_brokers-custom-add-btn",
-      text: "Add Custom Takedown",
+      text: "Add Specific Site",
       onClick: function () {
         clearError();
         var cleanName = String(customSiteNameIn.value || "").trim();
         var cleanTarget = String(customSiteTargetIn.value || "").trim();
         if (!cleanName || !cleanTarget) {
-          showError("Enter both custom site name and an https:// URL or email.");
+          showError("Enter both site name and an https:// opt-out URL or privacy email.");
           return;
         }
         var isEmail = cleanTarget.indexOf("@") !== -1 && cleanTarget.indexOf("http") !== 0;
@@ -540,28 +602,33 @@ window.FOSS = window.FOSS || {};
           email: isEmail ? cleanTarget : ""
         }).then(function (cRes) {
           if (cRes.ok === false) {
-            showError(cRes.error || "Failed to add custom takedown");
+            showError(cRes.error || "Failed to add site");
             return;
           }
           customSiteNameIn.value = "";
           customSiteTargetIn.value = "";
           window.FOSS.toast.show("Added " + cleanName + " to " + (cRes.channel || "queue"), "success");
-          refreshView();
+          refreshView(true);
         });
       }
     });
+
+    var customSiteDetails = window.FOSS.dom.el("details", { className: "mt-1" }, [
+      window.FOSS.dom.el("summary", { className: "text-xs text-muted cursor-pointer", text: "Add a specific people-search website manually (optional)" }),
+      window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap mt-2" }, [customSiteNameIn, customSiteTargetIn, addCustomBtn])
+    ]);
 
     var autopilotCard = window.FOSS.dom.el("div", {
       className: "card card-compact flex-col gap-2",
       "data-testid": "data_brokers-autopilot-card"
     }, [
       window.FOSS.dom.el("div", { className: "row-between flex-wrap" }, [
-        window.FOSS.dom.el("strong", { className: "text-sm", text: "One-Click Removal Autopilot & Scorecard" }),
+        window.FOSS.dom.el("strong", { className: "text-sm", text: "Quick Removal Controls & Progress" }),
         window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap" }, [startAutopilotBtn, sweepAutopilotBtn])
       ]),
       scorecardRow,
       autopilotStatusEl,
-      window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap" }, [customSiteNameIn, customSiteTargetIn, addCustomBtn])
+      customSiteDetails
     ]);
 
     panel.appendChild(window.FOSS.dom.el("div", { className: "tool-stack-workbench" }, [
@@ -572,8 +639,18 @@ window.FOSS = window.FOSS || {};
       lawHost
     ]));
 
-    function renderLawDetails(summary) {
+    function renderLawDetails(summary, overridePlaceKey) {
       lawHost.replaceChildren();
+      var selectedKey = overridePlaceKey || placeSelect.value || summary.law_code || "us_other";
+      var matchedJur = (summary.jurisdictions || []).find(function (j) { return j.key === selectedKey; });
+      if (!matchedJur) {
+        matchedJur = FALLBACK_JURISDICTIONS.find(function (j) { return j.key === selectedKey; });
+      }
+      var effLawName = (matchedJur && matchedJur.law_name) || summary.law_name || (matchedJur && matchedJur.label) || "";
+      var effDeadline = (matchedJur && matchedJur.deadline_days) || summary.deadline_days || 30;
+      var effLawText = (matchedJur && matchedJur.law_text) || summary.law_text || "";
+      var meta = matchedJur || summary.law_metadata || {};
+
       var counts = summary.counts || {};
       var kpiRow = window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
         window.FOSS.dom.el("span", { className: "badge badge-neutral text-xs", text: "Known Brokers: " + (summary.brokers_total || 0) }),
@@ -584,59 +661,70 @@ window.FOSS = window.FOSS || {};
       ]);
       lawHost.appendChild(kpiRow);
 
-      var meta = summary.law_metadata || {};
-      lawHost.appendChild(window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Applicable Law: " + (summary.law_name || "") + " (" + (summary.deadline_days || 30) + " day deadline)" }));
+      lawHost.appendChild(window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Applicable Law: " + effLawName + " (" + effDeadline + " day legal response limit)" }));
       if (meta.deletion_statute) {
-        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Deletion statute: " + meta.deletion_statute }));
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Deletion right: " + meta.deletion_statute }));
       }
       if (meta.opt_out_statute) {
-        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Opt-out statute: " + meta.opt_out_statute }));
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Opt-out right: " + meta.opt_out_statute }));
       }
       if (meta.who_may_exercise) {
-        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Who may exercise: " + meta.who_may_exercise }));
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Who is covered: " + meta.who_may_exercise }));
       }
-      if (meta.regulator_name) {
-        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Regulator & complaint route: " + meta.regulator_name + ". " + (meta.complaint_route || "") }));
+      if (meta.regulator_name || meta.regulator) {
+        var regName = meta.regulator_name || meta.regulator || "";
+        var compRoute = meta.complaint_route || meta.regulator_how || "";
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Complaint agency: " + regName + (compRoute ? ". " + compRoute : "") }));
       }
       if (meta.official_registry && meta.official_registry.name) {
-        lawHost.appendChild(window.FOSS.dom.el("div", { className: "banner info text-xs", text: "Official registry: " + meta.official_registry.name + " (" + meta.official_registry.statute + "): " + meta.official_registry.url }));
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "banner info text-xs", text: "Official state registry: " + meta.official_registry.name + " (" + meta.official_registry.statute + "): " + meta.official_registry.url }));
       }
       if (meta.source_url) {
-        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Verified source (" + (meta.last_verified || "") + "): " + meta.source_url }));
+        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Verified statute source (" + (meta.last_verified || "") + "): " + meta.source_url }));
       }
-      lawHost.appendChild(window.FOSS.dom.el("div", { className: "font-semibold text-xs mt-1", text: "Exact Citation Text Sent in Requests:" }));
-      lawHost.appendChild(window.FOSS.dom.el("textarea", {
+
+      var citationPreviewBox = window.FOSS.dom.el("textarea", {
         className: "textarea text-xs font-mono",
-        rows: 5,
+        rows: 4,
         readOnly: true,
         "aria-label": "Exact statute citation text",
         "data-testid": "data_brokers-law-preview",
-        value: summary.law_text || ""
-      }));
+        value: effLawText
+      });
+      var citationDetails = window.FOSS.dom.el("details", { open: true, className: "mt-1" }, [
+        window.FOSS.dom.el("summary", { className: "font-semibold text-xs cursor-pointer", text: "Exact Legal Text Included in Every Request Letter" }),
+        citationPreviewBox
+      ]);
+      lawHost.appendChild(citationDetails);
 
       var disc = summary.disclosure_preview || {};
       if (disc.text) {
-        lawHost.appendChild(window.FOSS.dom.el("div", { className: "font-semibold text-xs mt-1", text: "Live Letter Identifier Disclosure Preview:" }));
-        lawHost.appendChild(window.FOSS.dom.el("textarea", {
-          className: "textarea text-xs font-mono",
-          rows: 5,
-          readOnly: true,
-          "aria-label": "Live identifier disclosure preview",
-          value: disc.text
-        }));
+        lawHost.appendChild(window.FOSS.dom.el("details", { className: "mt-1" }, [
+          window.FOSS.dom.el("summary", { className: "font-semibold text-xs cursor-pointer", text: "Preview Exact Details Shared With Brokers" }),
+          window.FOSS.dom.el("textarea", {
+            className: "textarea text-xs font-mono mt-1",
+            rows: 5,
+            readOnly: true,
+            "aria-label": "Live identifier disclosure preview",
+            value: disc.text
+          })
+        ]));
       }
 
       var tips = summary.regional_tips || [];
       if (tips.length) {
-        lawHost.appendChild(window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Free Official Opt-Out Steps For Your Area" }));
+        var tipsGroup = window.FOSS.dom.el("details", { className: "mt-1" }, [
+          window.FOSS.dom.el("summary", { className: "font-semibold text-xs cursor-pointer", text: "Free Official Opt-Out & Credit Freeze Steps (" + tips.length + ")" })
+        ]);
         tips.forEach(function (t) {
-          lawHost.appendChild(window.FOSS.dom.el("div", { className: "banner info text-xs", text: t }));
+          tipsGroup.appendChild(window.FOSS.dom.el("div", { className: "banner info text-xs mt-1", text: t }));
         });
+        lawHost.appendChild(tipsGroup);
       }
 
       lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted mt-2" }, [
         window.FOSS.dom.el("span", {
-          text: "Powered by gary23w/f-ck_data_brokers (MIT License). Data folder: " + (summary.home_dir || "~/.fosseverything/data_brokers") + ". You send the letters from your own mailbox and are responsible for them."
+          text: "Powered by gary23w/f-ck_data_brokers (MIT License). Data folder: " + (summary.home_dir || "~/.fosseverything/data_brokers") + ". Only your burner email is used for replies; brokers are instructed never to call or text."
         })
       ]));
 
@@ -644,11 +732,11 @@ window.FOSS = window.FOSS || {};
       var sc = summary.scorecard || {};
       var funnel = sc.funnel || {};
       [
-        ["Applicable", String(sc.applicable_total || summary.brokers_total || 0), "badge"],
-        ["In Progress", String(funnel.in_progress || 0) + " (" + String(sc.coverage_pct || 0) + "%)", "badge badge-accent"],
-        ["Forms Pending", String((summary.counts && summary.counts.form) || 0), "badge"],
-        ["Removed Clean", String(funnel.removed_clean || 0), "badge"],
-        ["Re-Check", String(sc.again_days || 180) + "d cycle", "badge"]
+        ["Covered Brokers", String(sc.applicable_total || summary.brokers_total || 0), "badge"],
+        ["Waiting on Broker", String(funnel.in_progress || 0) + " (" + String(sc.coverage_pct || 0) + "%)", "badge badge-accent"],
+        ["Web Forms To Do", String((summary.counts && summary.counts.form) || 0), "badge"],
+        ["Removed", String(funnel.removed_clean || 0), "badge"],
+        ["Re-Check", "Every " + String(sc.again_days || 180) + " days", "badge"]
       ].forEach(function (pair) {
         scorecardRow.appendChild(window.FOSS.dom.el("span", {
           className: pair[2] + " text-xs",
@@ -657,29 +745,45 @@ window.FOSS = window.FOSS || {};
       });
     }
 
-    function refreshView() {
+    placeSelect.addEventListener("change", function () {
+      placeDirty = true;
+      renderLawDetails(cachedSummary || {}, placeSelect.value);
+    });
+
+    function refreshView(preservePlace) {
       fetchSummary().then(function (summary) {
         var jurisdictions = summary.jurisdictions || [];
-        if (placeSelect.options.length === 0 && jurisdictions.length) {
+        if (jurisdictions.length) {
+          var prevVal = placeSelect.value;
+          placeSelect.replaceChildren();
           jurisdictions.forEach(function (j) {
             placeSelect.appendChild(window.FOSS.dom.el("option", { value: j.key, text: j.label }));
           });
+          if ((preservePlace || placeDirty) && prevVal) {
+            placeSelect.value = prevVal;
+          }
         }
         var p = summary.profile || {};
-        if (p.name) nameInput.value = p.name;
-        if (p.email) emailInput.value = p.email;
-        if (p.email2) email2Input.value = p.email2;
-        if (p.city) cityInput.value = p.city;
-        if (p.region) regionInput.value = p.region;
-        if (p.country) countryInput.value = p.country;
-        placeSelect.value = p.place || "us_other";
-        replyOnlySwitch.setChecked(Boolean(p.reply_only));
+        if (!preservePlace) {
+          if (p.name) nameInput.value = p.name;
+          if (p.email) emailInput.value = p.email;
+          if (p.email2) email2Input.value = p.email2;
+          if (p.city) cityInput.value = p.city;
+          if (p.region) regionInput.value = p.region;
+          if (p.country) countryInput.value = p.country;
+          if (!placeDirty) {
+            placeSelect.value = p.place || "us_other";
+          }
+          if (typeof p.reply_only === "boolean") {
+            replyOnlySwitch.setChecked(Boolean(p.reply_only));
+          }
+        }
         businessSwitch.setChecked(Boolean(summary.business_enabled));
-        renderLawDetails(summary);
+        renderLawDetails(summary, (preservePlace || placeDirty) ? placeSelect.value : undefined);
       });
     }
 
-    refreshView();
+    refreshView(false);
   }
 
   function renderBrokersTab(panel) {
@@ -1430,7 +1534,7 @@ window.FOSS = window.FOSS || {};
         ]);
         window.FOSS.dialogs.custom({
           title: "Confirm Batch Send (" + (previewInfo.recipient_count || 0) + " recipient(s))",
-          body: box,
+          content: box,
           confirmText: "Send Batch"
         }).then(function (confirmed) {
           if (!confirmed) return;
@@ -1582,17 +1686,23 @@ window.FOSS = window.FOSS || {};
     });
     againDaysInput.addEventListener("wheel", function () { againDaysInput.blur(); });
 
+    var againDaysLabel = window.FOSS.dom.el("span", {
+      className: "text-xs text-muted nowrap",
+      text: "Re-check deleted brokers every (days):",
+      title: "After a broker confirms deletion, wait this many days (default 180 = 6 months) before flagging it for a repeat check."
+    });
+
     var saveAgainBtn = window.FOSS.dom.el("button", {
-      title: "Save re-request interval in days",
+      title: "Save how many days until deleted brokers are checked again (default 180 days)",
       className: "btn btn-ghost btn-sm",
       type: "button",
       "data-testid": "data_brokers-save-again-days-btn",
-      text: "Save Interval (d)",
+      text: "Save Re-Check Days",
       onClick: function () {
         window.FOSS.api("data_brokers_save_mail_settings", {
           again_days: parseInt(againDaysInput.value, 10) || 180
         }).then(function () {
-          window.FOSS.toast.show("Saved re-request window (" + (parseInt(againDaysInput.value, 10) || 180) + " days)", "success");
+          window.FOSS.toast.show("Saved re-check cycle (" + (parseInt(againDaysInput.value, 10) || 180) + " days)", "success");
         });
       }
     });
@@ -1686,7 +1796,7 @@ window.FOSS = window.FOSS || {};
         ]);
         window.FOSS.dialogs.custom({
           title: "Check Mailbox Replies",
-          body: box,
+          content: box,
           confirmText: "Check Inbox"
         }).then(function (confirmed) {
           if (!confirmed) return;
@@ -1808,6 +1918,7 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("div", { className: "tool-setup-bar mt-1" }, [
         filterSelect,
         searchInput,
+        againDaysLabel,
         againDaysInput,
         saveAgainBtn,
         markSelectedSentBtn,
@@ -2208,7 +2319,7 @@ window.FOSS = window.FOSS || {};
                   ]);
                   window.FOSS.dialogs.custom({
                     title: "Per-Form Verified Pre-Fill Consent",
-                    body: modalBody,
+                    content: modalBody,
                     confirmText: "Approve & Pre-Fill"
                   }).then(function (okFill) {
                     if (!okFill || !agreeChk.checked) return;
@@ -2267,9 +2378,11 @@ window.FOSS = window.FOSS || {};
     panel.replaceChildren();
     panel.setAttribute("data-testid", "data_brokers-help-page");
     var glossaryItems = [
-      ["Burner / Reply-only mailbox", "A dedicated inbox used solely for replies. Never listed in broker search details."],
-      ["B2B work-contact brokers", "Brokers selling workplace contact info. Off by default unless toggled on."],
-      ["Jurisdiction", "Sets your cited statute, response deadline (30, 45, or 90 days), and complaint authority."],
+      ["Burner / Reply-only mailbox", "A dedicated inbox used solely for broker replies. Never listed in broker search details, and brokers are told never to call or text you."],
+      ["Check Overdue & Follow-Ups", "Checks sent requests, drafts follow-up reminders past deadline, and flags brokers ready for a regulator complaint or 6-month re-check."],
+      ["Re-check after N days (180 default)", "Brokers sometimes re-add your data later. After 180 days (6 months), cleared brokers become eligible for a fresh check."],
+      ["Workplace / B2B brokers", "Brokers selling business contact directories (e.g. ZoomInfo, Apollo). Off by default unless toggled on."],
+      ["State / Country Privacy Law", "Sets your cited statute, legal response deadline (30, 45, or 90 days), and regulator complaint route."],
       ["App password", "Provider security password for SMTP sending and read-only IMAP checking (Gmail, Yahoo, iCloud)."],
       ["SMTP & IMAP", "SMTP sends outgoing mail (port 587 STARTTLS or 465 SSL). IMAP scans replies read-only (port 993 SSL)."],
       ["Registry", "Public California CPPA, Oregon DFR, Texas SOS, and Vermont SOS broker lists."],

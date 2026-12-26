@@ -637,9 +637,113 @@ window.FOSS = window.FOSS || {};
       ])
     ]);
 
+    var loadingTitleEl = window.FOSS.dom.el("p", {
+      className: "text-sm font-semibold",
+      "data-testid": "model3d-loading-title",
+      text: "Loading 3D model..."
+    });
+    var loadingDetailEl = window.FOSS.dom.el("p", {
+      className: "text-xs text-muted font-mono",
+      "data-testid": "model3d-loading-status",
+      text: "Checking responsiveness (0.0s)..."
+    });
+    var loadingDismissBtn = window.FOSS.dom.el("button", {
+      type: "button",
+      className: "btn btn-ghost btn-sm hidden",
+      "data-testid": "model3d-loading-dismiss-btn",
+      title: "Hide loading indicator while processing continues",
+      text: "Hide Indicator",
+      onClick: function () {
+        finishLoading();
+      }
+    });
+    var loadingOverlay = window.FOSS.dom.el("div", {
+      className: "model3d-empty-overlay hidden",
+      "data-overlay": "true",
+      "data-testid": "model3d-loading-overlay"
+    }, [
+      window.FOSS.dom.el("div", { className: "model3d-empty-overlay-box" }, [
+        loadingTitleEl,
+        loadingDetailEl,
+        loadingDismissBtn
+      ])
+    ]);
+
+    var loadWatchTimer = null;
+    var loadRafId = 0;
+    var webglContextLost = false;
+
+    function finishLoading() {
+      if (loadWatchTimer) {
+        clearInterval(loadWatchTimer);
+        loadWatchTimer = null;
+      }
+      if (loadRafId && window.cancelAnimationFrame) {
+        window.cancelAnimationFrame(loadRafId);
+        loadRafId = 0;
+      }
+      loadingOverlay.classList.add("hidden");
+      loadingDismissBtn.classList.add("hidden");
+    }
+
+    function startLoading(label) {
+      finishLoading();
+      var startMs = Date.now();
+      var lastBeatMs = performance.now();
+      var maxLagMs = 0;
+      loadingTitleEl.textContent = label || "Loading 3D model...";
+      loadingDetailEl.textContent = "Checking UI responsiveness (0.0s)...";
+      loadingOverlay.classList.remove("hidden");
+      if (emptyOverlay) emptyOverlay.classList.add("hidden");
+
+      function beat() {
+        var now = performance.now();
+        var delta = now - lastBeatMs;
+        if (delta > maxLagMs) maxLagMs = delta;
+        lastBeatMs = now;
+        if (!loadingOverlay.classList.contains("hidden") && window.requestAnimationFrame) {
+          loadRafId = window.requestAnimationFrame(beat);
+        }
+      }
+      if (window.requestAnimationFrame) {
+        loadRafId = window.requestAnimationFrame(beat);
+      }
+
+      loadWatchTimer = setInterval(function () {
+        var elapsedSec = (Date.now() - startMs) / 1000;
+        var currentStallMs = Math.max(maxLagMs, performance.now() - lastBeatMs);
+        if (webglContextLost) {
+          loadingDetailEl.textContent = "Viewport frozen: WebGL GPU context was lost (" + elapsedSec.toFixed(1) + "s).";
+          loadingDismissBtn.classList.remove("hidden");
+        } else if (currentStallMs > 1800) {
+          loadingDetailEl.textContent = "Stall detected: UI paused for " + (currentStallMs / 1000).toFixed(1) + "s while processing mesh (" + elapsedSec.toFixed(1) + "s total).";
+          loadingDismissBtn.classList.remove("hidden");
+        } else if (elapsedSec >= 8.0) {
+          loadingDetailEl.textContent = "Still loading heavy mesh (" + elapsedSec.toFixed(1) + "s elapsed, viewport responsive)...";
+          loadingDismissBtn.classList.remove("hidden");
+        } else {
+          loadingDetailEl.textContent = "Viewport responsive (" + elapsedSec.toFixed(1) + "s elapsed)...";
+        }
+      }, 250);
+    }
+
+    canvas.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault();
+      webglContextLost = true;
+      loadingTitleEl.textContent = "3D Viewport Frozen (WebGL Lost)";
+      loadingDetailEl.textContent = "GPU graphics context was reset. Reload the model to recover.";
+      loadingDismissBtn.classList.remove("hidden");
+      loadingOverlay.classList.remove("hidden");
+    });
+    canvas.addEventListener("webglcontextrestored", function () {
+      webglContextLost = false;
+      finishLoading();
+      render();
+    });
+
     var canvasStage = window.FOSS.dom.el("div", {
       className: "model3d-canvas-stage"
-    }, [canvas, measureOverlayCanvas, tripodCanvas, emptyOverlay]);
+    }, [canvas, measureOverlayCanvas, tripodCanvas, emptyOverlay, loadingOverlay]);
 
     var viewportFooter = window.FOSS.dom.el("div", {
       className: "model3d-viewport-footer",
@@ -1287,6 +1391,8 @@ window.FOSS = window.FOSS || {};
       el: container,
       canvas: canvas,
       render: render,
+      startLoading: startLoading,
+      finishLoading: finishLoading,
       setPickMode: function (mode) {
         pickMode = mode;
         canvas.style.setProperty("cursor", mode ? "crosshair" : "grab");
@@ -1330,6 +1436,8 @@ window.FOSS = window.FOSS || {};
 
   function applyOperationsPreview(onDone) {
     if (!currentModelPath) return Promise.resolve(null);
+    var vp = sharedViewportInstance || getSharedViewport();
+    if (vp && vp.startLoading) vp.startLoading("Updating 3D preview...");
     return window.FOSS.api("model3d_apply_ops", {
       file_path: currentModelPath,
       operations: getEffectiveOperations()
@@ -1338,8 +1446,10 @@ window.FOSS = window.FOSS || {};
         applyMeshBufferResponse(res);
         if (onDone) onDone(res);
       }
+      if (vp && vp.finishLoading) vp.finishLoading();
       return res;
     }).catch(function (err) {
+      if (vp && vp.finishLoading) vp.finishLoading();
       window.FOSS.toast.show({ message: (err && err.message) || "Failed to apply operation.", type: "error" });
     });
   }
@@ -1355,12 +1465,16 @@ window.FOSS = window.FOSS || {};
     }
     measureVisual.a = null;
     measureVisual.b = null;
+    var vp = sharedViewportInstance || getSharedViewport();
+    if (vp && vp.startLoading) vp.startLoading("Loading 3D model...");
     window.FOSS.api("model3d_load", { file_path: path }).then(function (res) {
       if (res && res.info) {
         applyMeshBufferResponse(res);
         if (onLoaded) onLoaded(res);
       }
+      if (vp && vp.finishLoading) vp.finishLoading();
     }).catch(function (err) {
+      if (vp && vp.finishLoading) vp.finishLoading();
       window.FOSS.toast.show({ message: err.message || "Failed to load 3D model.", type: "error" });
     });
   }
@@ -2650,6 +2764,7 @@ window.FOSS = window.FOSS || {};
           var outDir = (dirRes && dirRes.paths && dirRes.paths[0]) || "";
           if (!outDir) return;
           statusBar.textContent = "Slicing 3D model...";
+          if (viewport && viewport.startLoading) viewport.startLoading("Slicing 3D mesh...");
           window.FOSS.api("model3d_cut", {
             file_path: currentModelPath,
             planes: cuttingPlanes.map(function (pl) { return { origin: pl.origin, normal: pl.normal }; }),
@@ -2657,6 +2772,7 @@ window.FOSS = window.FOSS || {};
             output_dir: outDir,
             cap: solidCapCheck.checked
           }).then(function (res) {
+            if (viewport && viewport.finishLoading) viewport.finishLoading();
             if (res && res.pieces) {
               statusBar.textContent = "Sliced into " + res.pieces.length + " piece(s).";
               resultHost.replaceChildren();
@@ -2667,6 +2783,8 @@ window.FOSS = window.FOSS || {};
               resultHost.classList.remove("hidden");
               updateCutPiecesUI(res.pieces);
             }
+          }).catch(function () {
+            if (viewport && viewport.finishLoading) viewport.finishLoading();
           });
         });
       }

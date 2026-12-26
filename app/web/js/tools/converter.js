@@ -181,8 +181,57 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("option", { value: "document", text: "Documents Only" }),
       window.FOSS.dom.el("option", { value: "media", text: "Audio & Video" }),
       window.FOSS.dom.el("option", { value: "data", text: "Data Files" }),
+      window.FOSS.dom.el("option", { value: "playlist", text: "Playlists" }),
       window.FOSS.dom.el("option", { value: "model3d", text: "3D Models" })
     ]);
+
+    var addPlaylistLinkBtn = window.FOSS.dom.el("button", {
+      className: "btn btn-secondary btn-sm",
+      "data-testid": "converter-import-playlist-btn",
+      type: "button",
+      title: "Import a Spotify URL, YouTube playlist URL, or pasted tracklist lines to convert between M3U8, PLS, XSPF, CSV, JSON, and TXT",
+      onClick: function () {
+        clearError();
+        var srcInput = window.FOSS.dom.el("textarea", {
+          className: "textarea text-xs font-mono",
+          rows: 4,
+          "data-testid": "converter-playlist-source-input",
+          placeholder: "Paste Spotify/YouTube playlist URL or 'Artist - Song' lines..."
+        });
+        var body = window.FOSS.dom.el("div", { className: "stack-sm" }, [
+          window.FOSS.dom.el("p", {
+            className: "text-xs text-muted",
+            text: "Paste a YouTube/Spotify playlist link (subject to provider rate limits) or raw track lines. Queues directly in Converter for M3U8, PLS, XSPF, CSV, JSON, or TXT output."
+          }),
+          window.FOSS.components.field("Playlist Link or Tracklist", srcInput)
+        ]);
+        window.FOSS.dialogs.custom({
+          title: "Import Playlist Link / Tracklist",
+          content: body,
+          confirmText: "Add to Queue"
+        }).then(function (okGo) {
+          if (!okGo) return;
+          var raw = String(srcInput.value || "").trim();
+          if (!raw) return;
+          statusBar.textContent = "Importing playlist...";
+          window.FOSS.api("converter_import_playlist", { source: raw }).then(function (res) {
+            if (!res || res.ok === false || !res.item) {
+              showError((res && res.error) || "Failed to import playlist.");
+              return;
+            }
+            var it = res.item;
+            it.target_format = it.default_target || "CSV";
+            it.status = "Pending";
+            queueItems.push(it);
+            populateTopTargetSelect();
+            syncSummaryUi();
+            renderQueueTable();
+            statusBar.textContent = "Queued playlist with " + (res.count || 0) + " track(s).";
+            queueStatusBar.textContent = "Queue ready: " + queueItems.length + " item(s)";
+          });
+        });
+      }
+    }, [window.FOSS.icons.el("music", 14), window.FOSS.dom.el("span", { text: "Playlist Link..." })]);
 
     var addFolderBtn = window.FOSS.dom.el("button", {
       className: "btn btn-secondary btn-sm",
@@ -348,6 +397,7 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
         addFilesBtn,
         addFolderBtn,
+        addPlaylistLinkBtn,
         familyFilterSelect,
         window.FOSS.dom.el("div", { className: "row gap-1 items-center" }, [
           window.FOSS.dom.el("span", { className: "text-xs text-muted nowrap", text: "Target:" }),

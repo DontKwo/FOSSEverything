@@ -9,6 +9,14 @@ window.FOSS = window.FOSS || {};
     isReady = true;
   });
 
+  function isDesktopWebviewHost() {
+    if (window.pywebview) return true;
+    if (window.chrome && window.chrome.webview) return true;
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pywebview) return true;
+    if (window.location && window.location.search && window.location.search.indexOf("desktop=1") !== -1) return true;
+    return false;
+  }
+
   function isApiReady() {
     if (isReady) return true;
     if (window.pywebview && window.pywebview.api) {
@@ -26,20 +34,30 @@ window.FOSS = window.FOSS || {};
     if (!readyPromise) {
       readyPromise = new Promise(function (resolve) {
         var checkInterval = null;
-        window.addEventListener("pywebviewready", function () {
+        var completeAt = 0;
+        var onReady = function () {
           isReady = true;
           if (checkInterval) clearInterval(checkInterval);
           resolve();
-        }, { once: true });
+        };
+        window.addEventListener("pywebviewready", onReady, { once: true });
         checkInterval = setInterval(function () {
           if (isApiReady()) {
             clearInterval(checkInterval);
             resolve();
             return;
           }
+          if (isDesktopWebviewHost()) {
+            return;
+          }
           if (document.readyState === "complete" && window.FOSS.offlineBridge) {
-            clearInterval(checkInterval);
-            resolve();
+            if (!completeAt) completeAt = Date.now();
+            var isFilePage = window.location && window.location.protocol === "file:" && !navigator.webdriver;
+            var graceMs = isFilePage ? 300 : 0;
+            if (Date.now() - completeAt >= graceMs) {
+              clearInterval(checkInterval);
+              resolve();
+            }
           }
         }, 50);
       });

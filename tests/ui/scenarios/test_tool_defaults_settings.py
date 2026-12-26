@@ -18,7 +18,6 @@ ALL_TOOLS = [
     "ocr",
     "palette",
     "pdf",
-    "playlist",
     "qr",
     "renamer",
     "resume",

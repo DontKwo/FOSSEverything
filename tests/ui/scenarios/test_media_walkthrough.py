@@ -23,7 +23,7 @@ def test_media_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
     out_trim: str = str(tmp_path / "out_trim.mp4")
 
     api._dialog_answers.clear()
-    api._dialog_answers.extend([clip_mp4, out_trim])
+    api._dialog_answers.append(clip_mp4)
     page.click("[data-testid='media-open-btn']")
     page.wait_for_timeout(300)
 
@@ -40,7 +40,7 @@ def test_media_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
     out_effect: str = str(tmp_path / "out_effect.mp4")
 
     api._dialog_answers.clear()
-    api._dialog_answers.extend([clip_mp4, out_effect])
+    api._dialog_answers.append(clip_mp4)
     page.click("[data-testid='media-choose-file']")
     page.wait_for_timeout(300)
 

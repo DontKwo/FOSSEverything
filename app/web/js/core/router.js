@@ -42,8 +42,7 @@ window.FOSS = window.FOSS || {};
       name: "Media",
       collapsed: false,
       items: [
-        { id: "media", visible: true },
-        { id: "playlist", visible: true }
+        { id: "media", visible: true }
       ]
     },
     {
@@ -182,19 +181,19 @@ window.FOSS = window.FOSS || {};
     },
     {
       id: "collage",
-      title: "Collage & Layers Studio",
-      navName: "Collage",
+      title: "Image Layers Studio",
+      navName: "Image Layers",
       category: "Visuals",
       icon: "collage",
       workbench: true,
-      description: "Freeform multi-layer canvas with Z-ordering, transforms, grid collages, and layered PSD/ORA/ZIP export.",
+      description: "Canva-style freeform image canvas: layer, resize, rotate, reorder forward/back, and export PNG/JPEG/PSD/ORA.",
       defaults: [
         { key: "transparent_bg", label: "Transparent background by default", type: "toggle", default: false },
-        { key: "columns", label: "Default grid columns", type: "number", min: 1, max: 5, step: 1, default: 2 },
-        { key: "flat_format", label: "Default flattened export format", type: "select", options: ["png", "jpeg"], default: "png" }
+        { key: "flat_format", label: "Default flattened export format", type: "select", options: ["png", "jpeg"], default: "png" },
+        { key: "layered_format", label: "Default layered export format", type: "select", options: ["psd", "ora", "zip", "tiff"], default: "psd" }
       ],
       tabs: [
-        { id: "main", label: "Collage Builder" }
+        { id: "main", label: "Layers Canvas" }
       ]
     },
     {
@@ -264,31 +263,13 @@ window.FOSS = window.FOSS || {};
       ]
     },
     {
-      id: "playlist",
-      title: "Playlist Converter",
-      navName: "Playlist Converter",
-      category: "Media",
-      icon: "playlist",
-      workbench: false,
-      description: "100% offline M3U8, CSV, and JSON playlist conversion with optional Spotify and YouTube sync.",
-      defaults: [
-        { key: "export_format", label: "Default export format", type: "select", options: [{ value: "m3u8", label: "M3U8" }, { value: "csv", label: "CSV" }, { value: "json", label: "JSON" }], default: "m3u8" },
-        { key: "direction", label: "Default conversion direction", type: "select", options: [{ value: "spotify -> youtube / youtube music", label: "Spotify -> YouTube / YouTube Music" }, { value: "youtube -> spotify", label: "YouTube -> Spotify" }], default: "spotify -> youtube / youtube music" }
-      ],
-      tabs: [
-        { id: "import", label: "Import / Fetch" },
-        { id: "paste", label: "Paste Text" },
-        { id: "output", label: "Tracklist & Output" }
-      ]
-    },
-    {
       id: "converter",
       title: "File Format Converter",
       navName: "Converter",
       category: "Files & Storage",
       icon: "converter",
       workbench: true,
-      description: "Universal file converter for documents, office, images, media, data, and 3D models.",
+      description: "Universal file converter for documents, office, images, media, data, playlists, and 3D models.",
       defaults: [
         { key: "image_format", label: "Default image target format", type: "select", options: ["png", "jpeg", "webp", "bmp", "tiff"], default: "png" },
         { key: "document_format", label: "Default document target format", type: "select", options: ["pdf", "txt", "md", "html", "csv"], default: "pdf" },
@@ -590,24 +571,33 @@ window.FOSS = window.FOSS || {};
       sections = cloneLayout(DEFAULT_SECTIONS);
     }
 
-    // Keep only registered tools
+    // Keep only registered tools and remove duplicate items across all category sections
+    var placedToolIds = {};
     sections.forEach(function (sec) {
-      sec.items = (sec.items || []).filter(function (it) {
-        if (!registry[it.id]) return false;
-        return true;
+      var cleanItems = [];
+      (sec.items || []).forEach(function (it) {
+        if (!it || !registry[it.id]) return;
+        if (sec.id !== "sec_favorites") {
+          if (placedToolIds[it.id]) return;
+          placedToolIds[it.id] = true;
+        }
+        cleanItems.push(it);
       });
+      sec.items = cleanItems;
     });
 
-    // Append newly registered tools to their default section if not present
+    // Append newly registered tools to their default section if not already placed anywhere
     var registered = getRegisteredTools();
     registered.forEach(function (t) {
+      if (placedToolIds[t.id]) return;
       var cat = (t.category || "Utilities").trim();
       var catLower = cat.toLowerCase();
       var targetSec = sections.find(function (s) {
+        if (s.id === "sec_favorites") return false;
         var sName = (s.name || "").toLowerCase();
         return sName === catLower || s.id === "sec_" + catLower ||
           (catLower === "utilities" && (s.id === "sec_files" || s.id === "sec_utilities")) ||
-          (catLower === "data" && (s.id === "sec_system" || s.id === "sec_data"));
+          (catLower === "data & text" && s.id === "sec_data");
       });
       if (!targetSec) {
         targetSec = {
@@ -618,13 +608,8 @@ window.FOSS = window.FOSS || {};
         };
         sections.push(targetSec);
       }
-      var isAlreadyInTarget = false;
-      targetSec.items.forEach(function (it) {
-        if (it.id === t.id) isAlreadyInTarget = true;
-      });
-      if (!isAlreadyInTarget) {
-        targetSec.items.push({ id: t.id, visible: true });
-      }
+      placedToolIds[t.id] = true;
+      targetSec.items.push({ id: t.id, visible: true });
     });
 
     var favIds = window.FOSS.store ? window.FOSS.store.get("favorites", []) : [];
@@ -685,12 +670,15 @@ window.FOSS = window.FOSS || {};
     ]);
     navList.appendChild(homeItem);
 
-    // Dynamic categorized sections
+    // Dynamic categorized sections (favorites live in Topbar & Home so apps never show up twice)
     var layout = resolveSidebarLayout();
     var seenNavIds = {};
     layout.sections.forEach(function (sec) {
+      if (sec.id === "sec_favorites") return;
       var visibleItems = (sec.items || []).filter(function (it) {
-        return it.visible && registry[it.id];
+        if (!it.visible || !registry[it.id] || seenNavIds[it.id]) return false;
+        seenNavIds[it.id] = true;
+        return true;
       });
       if (visibleItems.length === 0) return;
 
@@ -701,13 +689,6 @@ window.FOSS = window.FOSS || {};
         var t = registry[it.id];
         var isAct = activeView === t.id;
         var navTestId = "nav-" + t.id;
-        if (sec.id === "sec_favorites") {
-          navTestId = "nav-fav-" + t.id;
-        } else if (seenNavIds[t.id]) {
-          navTestId = "nav-" + t.id + "-" + sec.id;
-        } else {
-          seenNavIds[t.id] = true;
-        }
         var btn = window.FOSS.dom.el("button", {
           className: "nav-item " + (isAct ? "active" : ""),
           "data-testid": navTestId,
@@ -930,9 +911,9 @@ window.FOSS = window.FOSS || {};
       features: ["Offline AI background removal (U2Net/BiRefNet)", "Exact pixel WxH resize, rotate, flip, circle crop, filters", "Batch image queue and ASCII art generator"]
     },
     collage: {
-      why: "Compose multi-layer graphics and photo grids offline with layered project export.",
-      how: "Add images onto the canvas, arrange layer Z-order, scale or position layers, and export flat PNG/JPEG or layered ORA/PSD/ZIP.",
-      features: ["Freeform layer positioning and Z-ordering", "Auto grid collage builder", "Export flattened images or layered archives"]
+      why: "Layer and arrange multiple images freely on a Canva-style canvas without rigid grids.",
+      how: "Import or drag images onto the canvas, drag corners to resize, drag the top handle to rotate, reorder front/back, and export flat or layered files.",
+      features: ["Freeform drag, resize, rotate, and Z-order controls", "Interactive layer stack with opacity, lock, and visibility", "Export flattened PNG/JPEG or layered PSD/ORA/ZIP/TIFF"]
     },
     palette: {
       why: "Extract dominant color schemes from any artwork and audit WCAG accessibility contrast ratios.",
@@ -954,15 +935,10 @@ window.FOSS = window.FOSS || {};
       how: "Open a media file, pick Trim, Audio & Subtitles, Effects, or Multi-Clip Joiner, set timestamps, and run export.",
       features: ["Lossless clip trimming & multi-clip joining", "Offline Whisper speech-to-subtitle transcription", "Speed control, frame extraction, and video-to-GIF"]
     },
-    playlist: {
-      why: "Convert playlists offline between M3U8, CSV, and JSON formats without cloud lock-in.",
-      how: "Import a playlist file or paste track lines, review normalized track metadata, and export to M3U8, CSV, or JSON.",
-      features: ["Offline M3U8/CSV/JSON playlist parser & converter", "Bulk text tracklist cleanup", "Inspect and edit track fields before export"]
-    },
     converter: {
-      why: "Convert documents, images, spreadsheets, media, data files, and 3D models using one unified interface.",
-      how: "Click Add File(s), choose your target output format and naming rule (for multi-file batches), then run Convert.",
-      features: ["Unified single-file and multi-file batch workflow", "Custom output naming patterns (stem, counter, suffix)", "Cross-format support for images, PDFs, Office, media, 3D"]
+      why: "Convert documents, images, spreadsheets, media, playlists, data files, and 3D models using one unified interface.",
+      how: "Click Add Files, Add Folder, or Playlist Link (Spotify/YouTube/tracklist), choose your target output format, then run Convert.",
+      features: ["Unified single-file and multi-file batch workflow", "Playlist conversion (M3U8, PLS, XSPF, CSV, JSON, TXT) & Spotify/YouTube link import", "Cross-format support for images, PDFs, Office, media, 3D"]
     },
     compressor: {
       why: "Shrink large PDFs, images, audio/video files, and archives locally without uploading sensitive files.",

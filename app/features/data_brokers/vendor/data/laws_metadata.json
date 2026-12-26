@@ -329,7 +329,7 @@
       "regulator_name": "Federal Trade Commission / State Attorney General (unfair or deceptive practices)",
       "complaint_route": "No state comprehensive privacy statute applies directly. If a broker breaks its own published privacy policy or registry promises, report it at https://reportfraud.ftc.gov/ or to your state Attorney General.",
       "official_registry": {
-        "name": "Vermont Data Broker Registry (nationally accessible opt-out disclosures)",
+        "name": "National public broker lookup (Vermont Data Broker Registry lists opt-out contacts across US states)",
         "statute": "9 V.S.A. § 2446",
         "url": "https://bizfilings.vermont.gov/online/DataBrokerSearch",
         "registry_url": "https://bizfilings.vermont.gov/online/DataBrokerSearch"

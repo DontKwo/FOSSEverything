@@ -926,6 +926,23 @@ def test_phase11_assisted_execution_custom_requests_and_autopilot(
     assert "coverage_pct" in sc_res
 
 
+def test_letters_strictly_forbid_phone_calls_and_texts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drafted letters prohibit calls/SMS even when a phone number is supplied for deletion."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    prof = engine.save_profile(
+        name="Alex Example",
+        email="alex.burner@example.com",
+        email2="alex.search@example.com",
+        reply_only=True,
+        place="texas",
+        phones=[{"value": "+1-555-0100", "include": True}],
+    )["profile"]
+    _subj, body = templates.first_letter(prof, {"name": "Broker Co"}, "tdpsa", "FDB-999")
+    assert "Do NOT call, text, or send SMS messages" in body
+    assert "replying to this burner email address" in body
+    assert "communicate only by replying to this email address" in body.lower()
+
+
 
 
 

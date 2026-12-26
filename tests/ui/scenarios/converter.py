@@ -34,6 +34,9 @@ def scenario_result(page: Page, fixtures: dict[str, str], api: Any) -> None:
 def scenario_error(page: Page, fixtures: dict[str, str], api: Any) -> None:
     # Click convert without selected file to verify error banner.
     page.evaluate("window.FOSS.router.open('converter', 'single')")
+    clr = page.locator("[data-testid='converter-clear-btn']")
+    if clr.count() and clr.is_visible() and clr.is_enabled():
+        clr.click()
     page.click("[data-testid='converter-convert-btn']")
     page.wait_for_timeout(200)
     err = page.locator("[data-testid='converter-error-banner']")

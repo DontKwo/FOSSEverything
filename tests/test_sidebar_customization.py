@@ -54,16 +54,16 @@ class TestSidebarCustomization(unittest.TestCase):
                 self.assertEqual(written.get("sidebar_layout"), custom_layout)
 
     def test_app_catalog_completeness(self) -> None:
-        # Verify canonical 21 apps and 5 categories are complete and populated.
+        # Verify canonical 23 apps and 7 categories are complete and populated.
         expected_ids = {
             "pdf", "ocr", "markdown", "resume",
             "images", "collage", "palette", "model3d", "svg_converter",
-            "media", "playlist",
+            "media",
             "converter", "compressor", "archive", "renamer", "metadata", "qr", "network_monitor", "sherlock", "data_brokers",
             "unit_converter", "data", "text_tools", "encoding",
         }
         actual_ids = {app.id for app in HOME_APPS}
-        self.assertEqual(len(HOME_APPS), 24)
+        self.assertEqual(len(HOME_APPS), 23)
         self.assertEqual(actual_ids, expected_ids)
 
         self.assertEqual(
@@ -100,16 +100,10 @@ class TestSidebarCustomization(unittest.TestCase):
         self.assertIn("0.50", theme_js)
         self.assertIn("2.50", theme_js)
 
-    def test_resolve_sidebar_layout_permits_multiple_sections(self) -> None:
-        # Verify resolveSidebarLayout permits items across multiple sections.
+    def test_resolve_sidebar_layout_prevents_duplicates(self) -> None:
+        # Verify resolveSidebarLayout and renderSidebar deduplicate tools across all sidebar sections.
         router_path = os.path.join("app", "web", "js", "core", "router.js")
         with open(router_path, "r", encoding="utf-8") as f:
             router_js = f.read()
-
-        # Verify there's no global seen-set or deduplication blocking multiple section entries
-        self.assertNotIn("seenIds", router_js)
-        self.assertNotIn("isAlreadyInAnySection", router_js)
-
-        # Verify it specifically checks only the target section when appending
-        self.assertIn("targetSec.items.forEach", router_js)
-        self.assertIn("isAlreadyInTarget", router_js)
+        self.assertIn("placedToolIds", router_js)
+        self.assertIn("seenNavIds", router_js)

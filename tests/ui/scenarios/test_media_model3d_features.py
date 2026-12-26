@@ -133,43 +133,20 @@ def test_model3d_defaults_apply_render_mode_and_unit(page: Page, api: Any) -> No
     page.evaluate("window.FOSS.toolDefaults.save('model3d', {render_mode: 'shaded', unit: 'mm', show_grid: true})")
 
 
-def test_playlist_track_table_scrolls_horizontally(page: Page, api: Any) -> None:
-    # Track table sits inside a horizontal scroll wrapper and shows track durations.
-    page.evaluate("window.FOSS.router.open('playlist', 'paste')")
-    page.fill("[data-testid='playlist-paste-input']", "Queen - Bohemian Rhapsody\nThe Beatles - Hey Jude\n")
-    page.click("[data-testid='playlist-parse-btn']")
-    expect(page.locator("[data-testid='playlist-tracks-table']")).to_be_visible()
-    overflow_x = page.evaluate(
-        "getComputedStyle(document.querySelector(\"[data-testid='playlist-table-scroll']\")).overflowX"
-    )
-    assert overflow_x in ("auto", "scroll")
-    for fmt in ("csv", "m3u8", "json"):
-        expect(page.locator(f"[data-testid='playlist-export-{fmt}-btn']")).to_be_visible()
+def test_converter_playlist_import_and_multiformat_export(page: Page, api: Any, tmp_path: Path) -> None:
+    """Converter imports tracklist text or links and converts playlists between M3U8, PLS, XSPF, CSV, and JSON."""
+    page.evaluate("window.FOSS.router.open('converter', 'single')")
+    page.click("[data-testid='converter-import-playlist-btn']")
+    page.fill("[data-testid='converter-playlist-source-input']", "Queen - Bohemian Rhapsody\nThe Beatles - Hey Jude\n")
+    page.click("button:has-text('Add to Queue')")
+    page.wait_for_timeout(300)
+    expect(page.locator("[data-testid='converter-queue-table']")).to_contain_text(".m3u8")
 
-
-def test_playlist_json_export_follows_path_extension(page: Page, api: Any, tmp_path: Path) -> None:
-    # Export CSV button writes JSON when the chosen path has a .json extension.
-    page.evaluate("window.FOSS.router.open('playlist', 'paste')")
-    page.fill("[data-testid='playlist-paste-input']", "Queen - Bohemian Rhapsody\n")
-    page.click("[data-testid='playlist-parse-btn']")
-    expect(page.locator("[data-testid='playlist-tracks-table']")).to_be_visible()
-    out_json = tmp_path / "out_pl.json"
+    out_xspf = tmp_path / "converted.xspf"
     api._dialog_answers.clear()
-    api._dialog_answers.append(str(out_json))
-    page.click("[data-testid='playlist-export-csv-btn']")
-    page.wait_for_timeout(400)
-    assert out_json.exists()
-    assert out_json.read_text(encoding="utf-8").lstrip().startswith("{")
-
-
-def test_playlist_fetch_failure_shows_reason_toast(page: Page, api: Any) -> None:
-    # A rejected URL surfaces its reason in an error toast and the banner.
-    page.evaluate("window.FOSS.router.open('playlist', 'import')")
-    details = page.locator("[data-testid='playlist-online-sync-details']")
-    if details.count() > 0 and details.get_attribute("open") is None:
-        page.click("[data-testid='playlist-online-sync-summary']")
-    page.fill("[data-testid='playlist-url-input']", "https://example.com/not-a-playlist")
-    page.click("[data-testid='playlist-fetch-btn']")
-    expect(page.locator("[data-testid='toast-item']").first).to_contain_text("not recognized")
-    expect(page.locator("[data-testid='playlist-error-banner']")).to_be_visible()
-    assert page.locator("[data-testid='playlist-error-banner']").is_visible()
+    api._dialog_answers.append(str(out_xspf))
+    page.select_option("[data-testid='converter-target-select']", "XSPF")
+    page.click("[data-testid='converter-convert-btn']")
+    page.wait_for_timeout(300)
+    assert out_xspf.exists()
+    assert "<title>Bohemian Rhapsody</title>" in out_xspf.read_text(encoding="utf-8")

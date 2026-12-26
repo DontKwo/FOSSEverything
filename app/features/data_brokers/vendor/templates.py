@@ -58,6 +58,12 @@ REGISTRY_OBLIGATIONS = {
 def first_letter(profile, broker, law, ref, everything=None):
     subject = laws.LAW_NAME[law] + ' from ' + profile['name'] + ' [' + ref + ']'
     registry_note = REGISTRY_OBLIGATIONS.get(law, '') if everything is None else ''
+    norm = person.normalize_profile(profile) or profile
+    phone_note = (
+        'Communication restriction: Any phone number above is listed ONLY so you can locate and remove it from your records. Do NOT call, text, or send SMS messages to it.'
+        if person.included_phones(norm)
+        else ''
+    )
     body = '\n\n'.join([
         'To the privacy contact at ' + broker['name'] + ',',
         'I am ' + profile['name'] + '. This is my own request about my own personal information.',
@@ -65,8 +71,8 @@ def first_letter(profile, broker, law, ref, everything=None):
         *filter(None, [registry_note]),
         BROKER_ASK if everything is None else APP_ALL if everything else APP_KEEP,
         'Details, provided only so that you can locate my records:\n' + '\n'.join(details(profile)),
-        *filter(None, [person.reply_only_note(profile)]),
-        'Please reply to this address with confirmation of the action taken and the date it was completed, or the specific reason any part of this request is declined. Please do not use these details for any purpose other than processing this request.',
+        *filter(None, [person.reply_only_note(profile), phone_note]),
+        'Please communicate ONLY by replying to this email address (do NOT call, text/SMS, or send postal mail) with confirmation of the action taken and the date it was completed, or the specific reason any part of this request is declined. Please do not use these details for any purpose other than processing this request.',
         'Reference ' + ref + '.',
         profile['name'],
     ])

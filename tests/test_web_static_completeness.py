@@ -7,7 +7,7 @@ def test_web_static_completeness() -> None:
         "archive.js", "collage.js", "compressor.js", "converter.js",
         "data.js", "data_brokers.js", "encoding.js", "images.js", "markdown.js",
         "media.js", "metadata.js", "model3d.js", "network_monitor.js",
-        "ocr.js", "palette.js", "pdf.js", "playlist.js",
+        "ocr.js", "palette.js", "pdf.js",
         "qr.js", "renamer.js", "resume.js", "sherlock.js", "svg_converter.js",
         "text_tools.js", "unit_converter.js"
     ]
@@ -17,6 +17,8 @@ def test_web_static_completeness() -> None:
     ]
 
     web_dir = Path("app/web")
+    assert (web_dir / "js" / "core" / "offline_bridge_tools.js").is_file()
+    assert (web_dir / "data" / "web_catalog.json").is_file()
 
     for tool in expected_tools:
         p = web_dir / "js" / "tools" / tool

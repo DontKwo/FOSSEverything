@@ -27,8 +27,13 @@ from app.features.pdf import ops as pdf_ops
 from app.core.file_formats import extension_for_format, normalized_format
 from app.features.playlist.ops import (
     PlaylistTrack,
+    build_track,
+    detect_url_platform,
     export_csv_playlist,
+    export_json_playlist,
     export_m3u8_playlist,
+    fetch_playlist_from_url,
+    parse_tracklist_text,
 )
 from app.features.model3d import ops as model3d_ops
 from app.features.media import ops as media_ops
@@ -82,7 +87,7 @@ FONT_EXTENSIONS = {".ttf", ".otf", ".woff", ".woff2"}
 EBOOK_EXTENSIONS = {".epub", ".mobi", ".azw", ".azw3", ".fb2"}
 NOTE_EXTENSIONS = {".enex"}
 SUBTITLE_EXTENSIONS = {".srt", ".vtt"}
-PLAYLIST_EXTENSIONS = {".m3u", ".m3u8"}
+PLAYLIST_EXTENSIONS = {".m3u", ".m3u8", ".pls", ".xspf"}
 CALENDAR_EXTENSIONS = {".ics"}
 
 
@@ -250,98 +255,183 @@ def convert_subtitle(input_path: str, output_path: str, target_format: str) -> s
     return output_path
 
 
-def convert_playlist(input_path: str, output_path: str, target_format: str) -> str:
-    # Convert audio/video playlists between M3U8, CSV, JSON, and TXT tracklists.
+def _parse_pls_tracks(text: str) -> list[PlaylistTrack]:
+    entries: dict[str, dict[str, str]] = {}
+    for line in text.splitlines():
+        clean_line = line.strip()
+        pls_match = re.match(r"^(File|Title)(\d+)=(.+)$", clean_line, re.IGNORECASE)
+        if not pls_match:
+            continue
+        kind, idx, field_value = pls_match.group(1).lower(), pls_match.group(2), pls_match.group(3).strip()
+        entries.setdefault(idx, {})[kind] = field_value
+    out: list[PlaylistTrack] = []
+    for idx in sorted(entries.keys(), key=lambda x: int(x) if x.isdigit() else 0):
+        row = entries[idx]
+        raw_title = row.get("title") or os.path.splitext(os.path.basename(row.get("file", "")))[0]
+        if " - " in raw_title:
+            artist, title = raw_title.split(" - ", 1)
+            tr = build_track(artist, title)
+        else:
+            tr = build_track("", raw_title or "Track")
+        if row.get("file", "").startswith(("http://", "https://")) and "youtube" in row.get("file", "").lower():
+            tr.youtube_music_url = row["file"]
+        out.append(tr)
+    return out
 
-    tracks: list[PlaylistTrack] = []
+
+def _parse_xspf_tracks(text: str) -> list[PlaylistTrack]:
+    out: list[PlaylistTrack] = []
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return out
+    for tr_el in root.iter():
+        if tr_el.tag.split("}")[-1].lower() != "track":
+            continue
+        title = ""
+        creator = ""
+        album = ""
+        for track_child in tr_el:
+            tag = track_child.tag.split("}")[-1].lower()
+            field_text = (track_child.text or "").strip()
+            if tag == "title":
+                title = field_text
+            elif tag == "creator":
+                creator = field_text
+            elif tag == "album":
+                album = field_text
+        if title or creator:
+            out.append(build_track(creator, title or creator, album))
+    return out
+
+
+def parse_playlist_file(input_path: str) -> list[PlaylistTrack]:
+    """Load tracks from M3U/M3U8, PLS, XSPF, CSV, JSON, or plain tracklist files."""
     ext = os.path.splitext(input_path)[1].lower()
-    if ext in (".m3u", ".m3u8", ".txt"):
-        with open(input_path, "r", encoding="utf-8", errors="replace") as f_in:
-            lines = [raw_line.strip() for raw_line in f_in if raw_line.strip()]
-        cur_title = ""
-        cur_artist = ""
-        for line in lines:
-            if line.startswith("#EXTINF:"):
-                info = line.split(":", 1)[1]
-                parts = info.split(",", 1)
-                name = parts[1].strip() if len(parts) > 1 else ""
-                if " - " in name:
-                    cur_artist, cur_title = name.split(" - ", 1)
-                else:
-                    cur_title = name
-            elif not line.startswith("#"):
-                p_url = line
-                if not cur_title:
-                    cur_title = os.path.splitext(os.path.basename(p_url))[0]
-                tracks.append(
-                    PlaylistTrack(
-                        title=cur_title.strip(),
-                        artist=cur_artist.strip(),
-                        album="",
-                        duration="",
-                        url=p_url,
-                    )
-                )
-                cur_title = ""
-                cur_artist = ""
-    elif ext == ".csv":
-        with open(input_path, "r", encoding="utf-8", errors="replace") as f_in:
-            reader = csv.DictReader(f_in)
-            for row in reader:
-                tracks.append(
-                    PlaylistTrack(
-                        title=row.get("title", row.get("Title", "")),
-                        artist=row.get("artist", row.get("Artist", "")),
-                        album=row.get("album", row.get("Album", "")),
-                        duration=row.get("duration", row.get("Duration", "")),
-                        url=row.get("url", row.get("URL", row.get("path", ""))),
-                    )
-                )
-    elif ext == ".json":
-        with open(input_path, "r", encoding="utf-8", errors="replace") as f_in:
-            data = json.load(f_in)
-            if isinstance(data, list):
-                for row in data:
-                    tracks.append(
-                        PlaylistTrack(
-                            title=str(row.get("title", "")),
-                            artist=str(row.get("artist", "")),
-                            album=str(row.get("album", "")),
-                            duration=str(row.get("duration", "")),
-                            url=str(row.get("url", row.get("path", ""))),
-                        )
-                    )
+    with open(input_path, "r", encoding="utf-8", errors="replace") as f_in:
+        raw = f_in.read()
+    if ext == ".pls":
+        return _parse_pls_tracks(raw)
+    if ext == ".xspf":
+        return _parse_xspf_tracks(raw)
+    if ext == ".csv":
+        tracks: list[PlaylistTrack] = []
+        reader = csv.DictReader(raw.splitlines())
+        for row in reader:
+            tr = build_track(
+                row.get("artist", row.get("Artist", "")),
+                row.get("title", row.get("Title", "")),
+                row.get("album", row.get("Album", "")),
+            )
+            tr.duration_str = str(row.get("duration", row.get("Duration", row.get("duration_str", ""))))
+            if row.get("spotify_url") or row.get("Spotify Search"):
+                tr.spotify_url = str(row.get("spotify_url") or row.get("Spotify Search"))
+            if row.get("youtube_url") or row.get("YouTube Search"):
+                tr.youtube_url = str(row.get("youtube_url") or row.get("YouTube Search"))
+            if row.get("youtube_music_url") or row.get("YouTube Music"):
+                tr.youtube_music_url = str(row.get("youtube_music_url") or row.get("YouTube Music"))
+            tracks.append(tr)
+        return tracks
+    if ext == ".json":
+        data = json.loads(raw)
+        rows = data.get("tracks", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+        tracks = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            tr = build_track(
+                str(row.get("artist", "")),
+                str(row.get("title", "")),
+                str(row.get("album", "")),
+            )
+            tr.duration_str = str(row.get("duration_str") or row.get("duration") or "")
+            for url_key in ("spotify_url", "youtube_url", "youtube_music_url"):
+                if row.get(url_key):
+                    setattr(tr, url_key, str(row[url_key]))
+            tracks.append(tr)
+        return tracks
+    return parse_tracklist_text(raw)
 
+
+def _export_pls_playlist(tracks: list[PlaylistTrack], output_path: str) -> str:
+    lines = ["[playlist]", f"NumberOfEntries={len(tracks)}"]
+    for idx, tr in enumerate(tracks, start=1):
+        display = f"{tr.artist} - {tr.title}".strip(" -") if tr.artist else tr.title
+        lines.append(f"File{idx}={tr.youtube_music_url or tr.youtube_url}")
+        lines.append(f"Title{idx}={display}")
+        lines.append(f"Length{idx}=-1")
+    lines.append("Version=2")
+    with open(output_path, "w", encoding="utf-8") as f_out:
+        f_out.write("\n".join(lines) + "\n")
+    return output_path
+
+
+def _export_xspf_playlist(tracks: list[PlaylistTrack], output_path: str) -> str:
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<playlist version="1" xmlns="http://xspf.org/ns/0/">',
+        "  <trackList>",
+    ]
+    for tr in tracks:
+        lines.append("    <track>")
+        lines.append(f"      <title>{html.escape(tr.title)}</title>")
+        if tr.artist:
+            lines.append(f"      <creator>{html.escape(tr.artist)}</creator>")
+        if tr.album:
+            lines.append(f"      <album>{html.escape(tr.album)}</album>")
+        loc = tr.youtube_music_url or tr.youtube_url or tr.spotify_url
+        if loc:
+            lines.append(f"      <location>{html.escape(loc)}</location>")
+        lines.append("    </track>")
+    lines.extend(["  </trackList>", "</playlist>"])
+    with open(output_path, "w", encoding="utf-8") as f_out:
+        f_out.write("\n".join(lines) + "\n")
+    return output_path
+
+
+def convert_playlist(input_path: str, output_path: str, target_format: str) -> str:
+    """Convert playlists between M3U8, M3U, PLS, XSPF, CSV, JSON, and TXT tracklists."""
+    tracks = parse_playlist_file(input_path)
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     fmt = normalized_format(target_format)
     if fmt in ("M3U", "M3U8"):
         export_m3u8_playlist(tracks, output_path)
+    elif fmt == "PLS":
+        _export_pls_playlist(tracks, output_path)
+    elif fmt == "XSPF":
+        _export_xspf_playlist(tracks, output_path)
     elif fmt == "CSV":
         export_csv_playlist(tracks, output_path)
     elif fmt == "JSON":
-        with open(output_path, "w", encoding="utf-8") as f_out:
-            json.dump(
-                [
-                    {
-                        "title": t.title,
-                        "artist": t.artist,
-                        "album": t.album,
-                        "duration": t.duration,
-                        "url": t.url,
-                    }
-                    for t in tracks
-                ],
-                f_out,
-                indent=2,
-            )
+        export_json_playlist(tracks, output_path)
     elif fmt in ("TXT", "TEXT"):
         with open(output_path, "w", encoding="utf-8") as f_out:
-            for t in tracks:
-                line = f"{t.artist} - {t.title}".strip(" -") if t.artist else t.title
+            for tr in tracks:
+                line = f"{tr.artist} - {tr.title}".strip(" -") if tr.artist else tr.title
                 f_out.write(line + "\n")
     else:
         raise ValueError(f"Unsupported playlist target format: {target_format}")
     return output_path
+
+
+def import_playlist_source(source: str, output_dir: str) -> tuple[str, list[PlaylistTrack]]:
+    """Resolve a Spotify/YouTube URL or raw tracklist text into a queued M3U8 playlist file."""
+    cleaned = str(source or "").strip()
+    if not cleaned:
+        raise ValueError("Enter a Spotify link, YouTube playlist link, or track list.")
+    platform = detect_url_platform(cleaned)
+    if platform is not None:
+        tracks = fetch_playlist_from_url(cleaned)
+    else:
+        tracks = parse_tracklist_text(cleaned)
+    if not tracks:
+        raise ValueError("No tracks could be parsed from that link or tracklist.")
+    os.makedirs(output_dir, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    label = platform or "tracklist"
+    staged_path = os.path.join(output_dir, f"{label}_playlist_{stamp}.m3u8")
+    export_m3u8_playlist(tracks, staged_path)
+    return staged_path, tracks
 
 
 def convert_calendar(input_path: str, output_path: str, target_format: str) -> str:
@@ -441,11 +531,11 @@ def available_targets(path: str) -> list[str]:
     if family == "Audio":
         return ["MP3", "WAV", "AAC", "FLAC", "M4A", "OGG"]
     if family == "Data":
-        return data_ops.DATA_FORMATS
+        return data_ops.DATA_FORMATS + ["M3U8", "PLS", "XSPF"]
     if family == "Subtitle":
         return ["VTT", "TXT"] if ext == ".srt" else ["SRT", "TXT"]
     if family == "Playlist":
-        return ["M3U8", "CSV", "JSON", "TXT"]
+        return ["M3U8", "M3U", "PLS", "XSPF", "CSV", "JSON", "TXT"]
     if family == "Calendar":
         return ["JSON", "CSV", "TXT"]
     if family == "Model3D":
@@ -568,8 +658,8 @@ def convert_file(
             progress_cb(1, 1, os.path.basename(output_path))
         return [output_path]
 
-    # Handle Playlist conversion
-    if family == "Playlist":
+    # Handle Playlist conversion (including CSV/JSON/TXT -> M3U8/PLS/XSPF)
+    if family == "Playlist" or normalized_format(target_format) in ("M3U", "M3U8", "PLS", "XSPF"):
         ext = (
             ".txt"
             if target_format in ("TXT", "TEXT")

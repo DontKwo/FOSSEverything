@@ -4,14 +4,13 @@ window.FOSS = window.FOSS || {};
 (function () {
   var selectedCategory = "All";
   var searchQuery = "";
-  var NETWORK_TOOL_IDS = ["sherlock", "playlist"];
+  var NETWORK_TOOL_IDS = ["sherlock"];
   var DEFAULT_APPS = [
     { id: "pdf", name: "PDF Tools", category: "Documents", description: "Merge, reorder, split, extract text, and password protect PDFs." },
     { id: "images", name: "Image Tools", category: "Visuals", description: "Convert formats, crop, resize, rotate, flip, remove background, and compress images." },
     { id: "ocr", name: "OCR Studio", category: "Documents", description: "Extract text from scans and images; create searchable PDFs completely offline." },
     { id: "resume", name: "Resume Builder", category: "Documents", description: "Build a master resume and check bullets and reorder sections to tailor per job." },
-    { id: "playlist", name: "Playlist Converter", category: "Media", description: "100% offline M3U8/CSV/JSON playlist conversion with optional Spotify and YouTube sync." },
-    { id: "converter", name: "File Converter", category: "Files & Storage", description: "Universal file converter: convert any document, image, media, 3D, or data file format into any other." },
+    { id: "converter", name: "File Converter", category: "Files & Storage", description: "Universal file converter: convert documents, images, media, 3D, data, or playlists into any format." },
     { id: "compressor", name: "File Compressor", category: "Files & Storage", description: "Centralized compression for PDF documents, images, video, audio, and archives." },
     { id: "metadata", name: "Metadata Tools", category: "Security & Network", description: "Inspect, edit, or remove image/PDF/office/audio/video metadata before sharing." },
     { id: "qr", name: "QR and Barcodes", category: "Utilities", description: "Generate custom offline QR codes and scan/decode barcodes from images and PDFs." },
@@ -20,7 +19,7 @@ window.FOSS = window.FOSS || {};
     { id: "data", name: "Data Studio", category: "Data & Text", description: "Format, minify, validate, convert, and query JSON, YAML, TOML, CSV, XML, and SQL." },
     { id: "markdown", name: "Markdown Preview", category: "Documents", description: "Live GitHub-flavored Markdown editor with instant side-by-side preview and HTML export." },
     { id: "palette", name: "Color Palette", category: "Visuals", description: "Extract dominant color palettes and sample exact pixel colors with mouse eyedropper." },
-    { id: "collage", name: "Photo Collage", category: "Visuals", description: "Create customizable photo grid collages and side-by-side compositions." },
+    { id: "collage", name: "Image Layers Studio", category: "Visuals", description: "Canva-style freeform image canvas: layer, resize, rotate, reorder forward/back, and export PNG/JPEG/PSD/ORA." },
     { id: "model3d", name: "3D Model Studio", category: "Visuals", description: "Cut with planes, inspect geometry, repair mesh, scale, measure, and convert STL/OBJ/PLY/STEP." },
     { id: "text_tools", name: "Text Tools", category: "Data & Text", description: "Case conversion, word counter, readability analytics, grammar inspection, citations, and diff." },
     { id: "encoding", name: "Encoding / Decoding", category: "Data & Text", description: "Encode and decode text and files between Base64, URL, HTML entities, hex, and binary." },

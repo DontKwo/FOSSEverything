@@ -78,9 +78,8 @@ def test_home_hub_icon_tiles_and_network_badges(browser: Any, api: Any, vp_id: s
         sub_text = page.locator('[data-testid="home-hero-sub"]').inner_text()
         assert sub_text.startswith(str(len(HOME_APPS)))
         badges = page.locator(".home-grid .tile-net-badge")
-        assert badges.count() == 2
+        assert badges.count() == 1
         assert page.locator('[data-testid="home-tile-net-sherlock"]').count() == 1
-        assert page.locator('[data-testid="home-tile-net-playlist"]').count() == 1
         assert page.locator(".home-grid img").count() == 0
     finally:
         session["context"].close()

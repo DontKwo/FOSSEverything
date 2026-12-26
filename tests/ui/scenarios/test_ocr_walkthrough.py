@@ -47,7 +47,7 @@ def test_ocr_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
     api._dialog_answers.append(folder_path)
 
     page.evaluate("window.FOSS.router.open('ocr', 'batch')")
-    page.click("[data-testid='ocr-batch-add-btn']")
+    page.click("[data-testid='ocr-file-picker-browse']")
     page.wait_for_timeout(200)
 
     expect(page.locator("[data-testid='ocr-batch-add-folder-btn']")).to_be_visible()

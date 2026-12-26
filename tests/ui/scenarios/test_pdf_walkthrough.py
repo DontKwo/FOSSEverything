@@ -63,12 +63,13 @@ def test_pdf_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
 
     # scenario_split
     out_dir = str(tmp_path / "split_dir")
+    Path(out_dir).mkdir(parents=True, exist_ok=True)
     api._dialog_answers.append(sample_pdf)
-    api._dialog_answers.append(out_dir)
 
     page.evaluate("window.FOSS.router.open('pdf', 'split')")
     page.click("[data-testid='pdf-split-picker-browse']")
     page.wait_for_timeout(200)
+    page.fill("[data-testid='pdf-split-out-dir']", out_dir)
 
     page.click("[data-testid='pdf-split-btn']")
     page.wait_for_timeout(300)

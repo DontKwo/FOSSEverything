@@ -25,13 +25,12 @@ ALLOWED_NETWORK_FILES: dict[str, str] = {
     "app/features/image/ops.py": "Background removal model download",
     "app/features/network_monitor/monitor.py": "Network Monitor",
     "app/features/network_monitor/resolver.py": "Network Monitor",
-    "app/features/playlist/ops.py": "Playlist online sync",
-    "app/features/playlist/youtube_ops.py": "Playlist online sync",
+    "app/features/playlist/ops.py": "File Converter playlist link import",
+    "app/features/playlist/youtube_ops.py": "File Converter playlist link import",
     "app/features/sherlock/engine.py": "Sherlock Username Search",
     "app/system/shell_integration.py": "Single-instance IPC on 127.0.0.1",
     "app/system/updater.py": "Update check",
     "app/web/api/base.py": "Opens links in the default browser",
-    "app/web/api/tool_playlist.py": "Playlist online sync",
 }
 
 
