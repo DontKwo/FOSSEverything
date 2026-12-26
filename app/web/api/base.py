@@ -1,3 +1,4 @@
+import inspect
 import json
 import os
 import re
@@ -615,6 +616,19 @@ class BaseApi:
         info = check_for_updates()
         return ok(**info)
 
+    def _schedule_restart_exit(self, res: dict[str, Any], params: dict[str, Any]) -> None:
+        # Close running frozen binary shortly after launching an in-place self-update.
+        if res.get("will_restart") and params.get("auto_exit", True) and getattr(sys, "frozen", False):
+            def _exit_for_update() -> None:
+                try:
+                    if self._window:
+                        self._window.destroy()
+                except Exception:  # noqa: 10
+                    pass
+                os._exit(0)
+
+            threading.Timer(0.9, _exit_for_update).start()
+
     @api_method
     def updates_install(self, params: dict[str, Any]) -> dict[str, Any]:
         # Download the verified release asset and launch the platform updater.
@@ -642,16 +656,7 @@ class BaseApi:
             cancel_check=cancel_check,
             expected_sha256=str(fresh.get("expected_sha256") or ""),
         )
-        if res.get("will_restart") and params.get("auto_exit", True) and getattr(sys, "frozen", False):
-            def _exit_for_update() -> None:
-                try:
-                    if self._window:
-                        self._window.destroy()
-                except Exception:  # noqa: 10
-                    pass
-                os._exit(0)
-
-            threading.Timer(0.9, _exit_for_update).start()
+        self._schedule_restart_exit(res, params)
         return ok(**res)
 
     @api_method
@@ -691,11 +696,28 @@ class BaseApi:
         require(params, "target_dir")
         if not params.get("confirm"):
             return ok(skipped=True, target_dir=str(params["target_dir"]))
-        progress_cb = params.get("_progress_cb")
-        res = apply_update(
-            target_dir=str(params["target_dir"]),
-            asset_url=str(params.get("asset_url", "")),
-            expected_sha256=str(params.get("expected_sha256", "")),
-            progress_cb=progress_cb if callable(progress_cb) else None,
-        )
+        ctx = get_current_job_ctx()
+        raw_cb = params.get("_progress_cb")
+        if ctx is not None:
+            def _job_progress(pct: float, msg: str = "") -> None:
+                frac = float(pct) / 100.0 if float(pct) > 1.0 else float(pct)
+                ctx.update(frac, msg)
+
+            progress_cb: Callable[[Any, str], None] | None = _job_progress
+        elif callable(raw_cb):
+            progress_cb = raw_cb
+        else:
+            progress_cb = None
+        cancel_check = ctx.is_cancelled if ctx else None
+        apply_params = inspect.signature(apply_update).parameters
+        kwargs: dict[str, Any] = {
+            "target_dir": str(params["target_dir"]),
+            "asset_url": str(params.get("asset_url", "")),
+            "expected_sha256": str(params.get("expected_sha256", "")),
+            "progress_cb": progress_cb,
+        }
+        if "cancel_check" in apply_params:
+            kwargs["cancel_check"] = cancel_check
+        res = apply_update(**kwargs)
+        self._schedule_restart_exit(res, params)
         return ok(**res)

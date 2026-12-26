@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import tarfile
+import time
 from typing import Any
 import urllib.error
 
@@ -521,3 +522,85 @@ def test_updates_install_refuses_when_no_newer_version_or_changed(monkeypatch: p
         "asset_name": ASSET,
     })
     assert stale["ok"] is False
+
+
+def test_updater_apply_job_reports_progress_and_cancel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    exe_dir = tmp_path / "OnedirInstall"
+    (exe_dir / "_internal").mkdir(parents=True)
+    (exe_dir / "FOSSEverything.exe").write_bytes(b"MZ")
+    (exe_dir / "_internal" / "app_version.txt").write_text("0.1.48\n", encoding="utf-8")
+
+    info = updater.inspect_install_location(str(exe_dir))
+    assert info["valid"] is True
+    assert info["detected_version"] == "0.1.48"
+
+    chunk = b"X" * 65536
+    body = chunk * 4
+
+    class _ChunkedResp:
+        def __init__(self, data: bytes) -> None:
+            self._bio = io.BytesIO(data)
+            self.headers = {"Content-Length": str(len(data))}
+
+        def read(self, size: int = -1) -> bytes:
+            time.sleep(0.03)
+            return self._bio.read(size)
+
+        def __enter__(self) -> _ChunkedResp:
+            return self
+
+        def __exit__(self, *_a: Any) -> bool:
+            return False
+
+    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda req, timeout=60.0: _ChunkedResp(body))
+    launched: list[list[str]] = []
+    monkeypatch.setattr(updater, "is_all_users_install", lambda _d: False)
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda cmd, **_kw: launched.append(cmd))
+
+    api = WebApi()
+    job_res = api.job_start({
+        "method": "updater_apply",
+        "params": {
+            "confirm": True,
+            "target_dir": str(exe_dir),
+            "asset_url": GOOD_URL,
+            "expected_sha256": hashlib.sha256(body).hexdigest(),
+        },
+    })
+    assert job_res["ok"] is True
+    job_id = job_res["id"]
+
+    progress_vals: list[float] = []
+    final_poll: dict[str, Any] = {}
+    for _ in range(80):
+        poll = api.job_poll({"id": job_id})
+        progress_vals.append(float(poll["progress"]))
+        if poll["state"] != "running":
+            final_poll = poll
+            break
+        time.sleep(0.02)
+
+    assert final_poll.get("state") == "done", final_poll
+    assert any(0.0 < prog_val < 1.0 for prog_val in progress_vals), f"Expected intermediate progress values, got {progress_vals}"
+    assert launched and "/UPDATE" in launched[0] and "/RELAUNCH" in launched[0]
+
+    # Verify cancellation stops an active download cleanly.
+    cancel_job = api.job_start({
+        "method": "updater_apply",
+        "params": {
+            "confirm": True,
+            "target_dir": str(exe_dir),
+            "asset_url": GOOD_URL,
+            "expected_sha256": hashlib.sha256(body).hexdigest(),
+        },
+    })
+    cancel_id = cancel_job["id"]
+    time.sleep(0.04)
+    api.job_cancel({"id": cancel_id})
+    for _ in range(50):
+        poll = api.job_poll({"id": cancel_id})
+        if poll["state"] != "running":
+            assert poll["state"] == "cancelled"
+            break
+        time.sleep(0.02)
+

@@ -351,10 +351,13 @@ window.FOSS = window.FOSS || {};
       return Promise.resolve({ ok: true, results: matches });
     }
     if (name === "updates_check" || name === "updater_check") {
-      return Promise.resolve({ ok: true, update_available: false, latest_version: "web", release_url: "" });
+      return Promise.resolve({ ok: true, current_version: "web", update_available: false, latest_version: "web", release_url: "https://github.com/DontKwo/FOSSEverything/releases/latest" });
     }
     if (name === "updater_detect_installs") {
-      return Promise.resolve({ ok: true, installs: [] });
+      return Promise.resolve({ ok: true, current_version: "web", installations: [] });
+    }
+    if (name === "updater_validate_path") {
+      return Promise.resolve({ ok: true, valid: false, kind: "unknown", path: String(params.path || ""), detected_version: "", reason: "Local install updates are only available in the desktop app." });
     }
     if (name === "get_data_dir") {
       return Promise.resolve({ ok: true, path: "Browser Local Storage" });

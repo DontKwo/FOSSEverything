@@ -116,26 +116,43 @@ window.FOSS = window.FOSS || {};
     var pollInterval = null;
     var cancelFn = null;
 
-    var jobPromise = new Promise(function (resolve, reject) {
+    var jobPromise = new Promise(function (resolve) {
+      var settled = false;
+      function finish(payload) {
+        if (settled) return;
+        settled = true;
+        if (pollInterval) {
+          clearInterval(pollInterval);
+          pollInterval = null;
+        }
+        resolve(payload);
+      }
+
       api("job_start", { method: method, params: params || {} }).then(function (startRes) {
         if (!startRes.ok) {
-          resolve(startRes);
+          finish(startRes);
           return;
         }
         var jobId = startRes.id;
         cancelFn = function () {
-          if (pollInterval) clearInterval(pollInterval);
-          return api("job_cancel", { id: jobId });
+          if (pollInterval) {
+            clearInterval(pollInterval);
+            pollInterval = null;
+          }
+          return api("job_cancel", { id: jobId }).then(function (cRes) {
+            finish({ ok: false, cancelled: true, error: "Cancelled" });
+            return cRes;
+          });
         };
         if (typeof opts.onStart === "function") {
           opts.onStart({ jobId: jobId, cancel: cancelFn });
         }
 
         function check() {
+          if (settled) return;
           api("job_poll", { id: jobId }, { silent: true }).then(function (pollRes) {
             if (!pollRes.ok) {
-              clearInterval(pollInterval);
-              resolve(pollRes);
+              finish(pollRes);
               return;
             }
             var rawProg = typeof pollRes.progress === "number" ? pollRes.progress : 0;
@@ -146,18 +163,14 @@ window.FOSS = window.FOSS || {};
             onProgress(pct, pollRes.message || "");
 
             if (pollRes.state === "done") {
-              clearInterval(pollInterval);
-              resolve(pollRes.result || { ok: true });
+              finish(pollRes.result || { ok: true });
             } else if (pollRes.state === "failed") {
-              clearInterval(pollInterval);
-              resolve({ ok: false, error: pollRes.error || pollRes.message });
+              finish({ ok: false, error: pollRes.error || pollRes.message });
             } else if (pollRes.state === "cancelled") {
-              clearInterval(pollInterval);
-              resolve({ ok: false, cancelled: true, error: "Cancelled" });
+              finish({ ok: false, cancelled: true, error: "Cancelled" });
             }
           }).catch(function (err) {
-            clearInterval(pollInterval);
-            resolve({ ok: false, error: String(err) });
+            finish({ ok: false, error: String(err) });
           });
         }
 

@@ -13,7 +13,9 @@ window.FOSS = window.FOSS || {};
   }
 
   function render(container, targetSection) {
-    if (targetSection) activeSection = targetSection;
+    if (targetSection) {
+      activeSection = targetSection === "updates" ? "about" : targetSection;
+    }
     container.replaceChildren();
 
     var page = window.FOSS.dom.el("div", { className: "page settings-page", "data-testid": "settings-view" });
@@ -93,9 +95,7 @@ window.FOSS = window.FOSS || {};
       renderShell(panel);
     } else if (secId === "privacy") {
       renderPrivacy(panel);
-    } else if (secId === "updates") {
-      renderUpdates(panel, false);
-    } else if (secId === "about") {
+    } else if (secId === "updates" || secId === "about") {
       renderAbout(panel);
     }
   }
@@ -1127,14 +1127,20 @@ window.FOSS = window.FOSS || {};
         }, {
           onStart: function (h) { activeJob = h; },
           onProgress: function (pct, msg) {
-            progressComp.update(pct, msg || "Installing update...");
+            var liveMsg = msg || "Downloading update...";
+            progressComp.update(pct, liveMsg);
+            updateStatus.textContent = liveMsg;
           }
         }).then(function (res) {
           activeJob = null;
           progressComp.el.classList.add("hidden");
-          applyBtn.disabled = false;
-          if (res && res.ok === false) {
+          refreshApplyEnabled();
+          if (res && res.cancelled) {
+            updateStatus.textContent = "Update download cancelled.";
+          } else if (res && res.ok === false) {
             updateStatus.textContent = "Update failed: " + (res.error || "Unknown error");
+          } else if (res && res.launched && res.will_restart) {
+            updateStatus.textContent = "Installer launched targeting " + targetDir + ". Closing FOSSEverything to apply update and restart...";
           } else if (res && res.launched) {
             updateStatus.textContent = "Installer launched targeting " + targetDir + ".";
           } else {
@@ -1143,7 +1149,7 @@ window.FOSS = window.FOSS || {};
         }).catch(function (err) {
           activeJob = null;
           progressComp.el.classList.add("hidden");
-          applyBtn.disabled = false;
+          refreshApplyEnabled();
           updateStatus.textContent = "Update error: " + ((err && err.message) || String(err));
         });
       }
@@ -1258,9 +1264,9 @@ window.FOSS = window.FOSS || {};
             updateStatus.textContent = "Update check failed: " + ((res && res.error) || "Offline or unreachable");
             return;
           }
-          latestAssetUrl = res.asset_url || "";
-          latestExpectedSha256 = res.expected_sha256 || "";
-          latestCanAutoInstall = Boolean(res.can_auto_install);
+          latestAssetUrl = res.update_available ? (res.asset_url || "") : "";
+          latestExpectedSha256 = res.update_available ? (res.expected_sha256 || "") : "";
+          latestCanAutoInstall = Boolean(res.update_available && res.can_auto_install);
           if (res.update_available && !res.can_auto_install && res.release_url) {
             updateStatus.textContent = "Update available: v" + res.latest_version + " (auto-install unavailable without published checksum - open Releases page: " + res.release_url + ")";
           } else if (res.update_available) {

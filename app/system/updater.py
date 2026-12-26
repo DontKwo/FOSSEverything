@@ -5,6 +5,7 @@ from collections.abc import Callable
 import ctypes
 import hashlib
 import importlib
+import inspect
 import json
 import os
 from pathlib import Path
@@ -210,11 +211,11 @@ def _read_version_from_dir(root: Path) -> str:
         match = re.search(r'APP_VERSION\s*=\s*["\']([^"\']+)["\']', text)
         if match:
             return match.group(1).strip()
-    ver_txt = root / "app_version.txt"
-    if ver_txt.is_file():
-        lines = ver_txt.read_text(encoding="utf-8", errors="ignore").strip().splitlines()
-        if lines:
-            return lines[0].strip()
+    for ver_txt in (root / "app_version.txt", root / "_internal" / "app_version.txt"):
+        if ver_txt.is_file():
+            lines = ver_txt.read_text(encoding="utf-8", errors="ignore").strip().splitlines()
+            if lines:
+                return lines[0].strip()
     ver_old = root / "VERSION"
     if ver_old.is_file():
         lines = ver_old.read_text(encoding="utf-8", errors="ignore").strip().splitlines()
@@ -774,26 +775,56 @@ def _download_asset(
     asset_url: str,
     dest_file: Path,
     progress_cb: Callable[[int, str], None] | None = None,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> str:
     parsed = urllib.parse.urlparse(asset_url)
     if parsed.scheme not in ("https", "http"):
         raise ValueError(f"Unsupported download URL scheme: {parsed.scheme}")
-    req = urllib.request.Request(asset_url, headers={"User-Agent": "FOSSEverything-Updater"})
+    req = urllib.request.Request(
+        asset_url,
+        headers={"User-Agent": f"FOSSEverything/{get_app_version()}"},
+    )
+    if progress_cb:
+        progress_cb(5, f"Connecting to download {dest_file.name}...")
+    part_file = dest_file.with_name(f"{dest_file.name}.part")
+    part_file.unlink(missing_ok=True)
     hasher = hashlib.sha256()
-    with urllib.request.urlopen(req, timeout=60.0) as resp:  # noqa: 32
-        total = int(resp.headers.get("Content-Length") or 0)
-        downloaded = 0
-        with open(dest_file, "wb") as out_f:
-            while True:
-                chunk = resp.read(_CHUNK_SIZE)
-                if not chunk:
-                    break
-                out_f.write(chunk)
-                hasher.update(chunk)
-                downloaded += len(chunk)
-                if progress_cb and total > 0:
-                    pct = min(90, max(5, int((downloaded / total) * 85) + 5))
-                    progress_cb(pct, f"Downloading update ({pct}%)...")
+    downloaded = 0
+    total = 0
+    try:
+        with urllib.request.urlopen(req, timeout=60.0) as resp:  # noqa: 32
+            raw_len = resp.headers.get("Content-Length") if resp.headers else None
+            if raw_len and str(raw_len).isdigit():
+                total = int(raw_len)
+            with open(part_file, "wb") as out_f:
+                while True:
+                    if cancel_check and cancel_check():
+                        raise RuntimeError("Update download cancelled.")
+                    chunk = resp.read(_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    out_f.write(chunk)
+                    hasher.update(chunk)
+                    downloaded += len(chunk)
+                    if progress_cb:
+                        if total > 0:
+                            pct = min(90, max(5, int((downloaded / total) * 85) + 5))
+                            progress_cb(pct, f"Downloading {dest_file.name} ({pct}%)...")
+                        else:
+                            mb_done = downloaded / (1024 * 1024)
+                            progress_cb(45, f"Downloading {dest_file.name} ({mb_done:.1f} MB)...")
+    except RuntimeError:
+        part_file.unlink(missing_ok=True)
+        raise
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+        part_file.unlink(missing_ok=True)
+        raise RuntimeError(f"Failed to download {dest_file.name}: {exc}") from exc
+
+    if downloaded <= 0 or (total > 0 and downloaded != total):
+        part_file.unlink(missing_ok=True)
+        raise RuntimeError(f"Downloaded {dest_file.name} appears incomplete.")
+
+    part_file.replace(dest_file)
     return hasher.hexdigest()
 
 
@@ -802,6 +833,7 @@ def apply_update(
     asset_url: str = "",
     expected_sha256: str = "",
     progress_cb: Callable[[int, str], None] | None = None,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Apply an update to target_dir via git fast-forward or downloaded installer."""
     info = inspect_install_location(target_dir)
@@ -836,28 +868,63 @@ def apply_update(
     filename = Path(urllib.parse.urlparse(asset_url).path).name or "FOSSEverything-update.bin"
     stage_dir = Path(tempfile.mkdtemp(prefix="foss_update_"))
     download_path = stage_dir / filename
-    actual_sha = _download_asset(asset_url, download_path, progress_cb=progress_cb)
+    dl_params = inspect.signature(_download_asset).parameters
+    if "cancel_check" in dl_params:
+        actual_sha = _download_asset(
+            asset_url,
+            download_path,
+            progress_cb=progress_cb,
+            cancel_check=cancel_check,
+        )
+    else:
+        actual_sha = _download_asset(asset_url, download_path, progress_cb=progress_cb)
+    if cancel_check and cancel_check():
+        raise RuntimeError("Update download cancelled.")
     if expected_sha256 and actual_sha.lower() != expected_sha256.strip().lower():
         raise ValueError(f"Checksum mismatch for update download: {actual_sha}")
 
     lower_name = filename.lower()
     if lower_name.endswith(".exe"):
-        cmd = [
-            str(download_path),
-            "/VERYSILENT",
-            "/CLOSEAPPLICATIONS",
-            "/RESTARTAPPLICATIONS",
-            f"/DIR={resolved_dir}",
-        ]
+        all_users = is_all_users_install(resolved_dir)
+        args = build_windows_update_args(
+            install_dir=resolved_dir,
+            all_users=all_users,
+            relaunch=True,
+        )
+        full_cmd = [str(download_path), *args]
         if progress_cb:
             progress_cb(95, "Launching silent Windows installer...")
-        subprocess.Popen(cmd)
+        if all_users and sys.platform == "win32":
+            rc = ctypes.windll.shell32.ShellExecuteW(
+                None,
+                "runas",
+                str(download_path),
+                subprocess.list2cmdline(args),
+                str(download_path.parent),
+                1,
+            )
+            if int(rc) <= 32:
+                raise RuntimeError("Elevation was cancelled or blocked while starting the updater.")
+        else:
+            flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+            subprocess.Popen(
+                full_cmd,
+                cwd=str(download_path.parent),
+                creationflags=flags,
+                close_fds=True,
+            )
+        current_root = detect_install_dir()
+        is_self = bool(
+            current_root
+            and os.path.normcase(os.path.abspath(current_root)) == os.path.normcase(os.path.abspath(resolved_dir))
+        )
         return {
             "method": "inno_exe",
             "target_dir": resolved_dir,
             "installer_path": str(download_path),
-            "command": cmd,
+            "command": full_cmd,
             "launched": True,
+            "will_restart": is_self,
             "sha256": actual_sha,
         }
 
