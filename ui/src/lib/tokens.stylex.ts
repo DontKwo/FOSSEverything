@@ -1,13 +1,13 @@
 import * as stylex from '@stylexjs/stylex';
 
 export const fossLayout = stylex.defineVars({
-  sidebarWidth: '220px',
+  sidebarWidth: '196px',
   sidebarCollapsed: '0px',
-  cardGridCols: 'repeat(auto-fill, minmax(248px, 1fr))',
-  splitGridCols: 'repeat(auto-fit, minmax(300px, 1fr))',
+  cardGridCols: 'repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr))',
+  splitGridCols: 'repeat(auto-fit, minmax(280px, 1fr))',
   mobileTabFlex: '1 1 0',
-  topbarMinH: '56px',
-  ctlMin: '44px',
+  topbarMinH: '42px',
+  ctlMin: '34px',
   cardMin: '248px',
   swatchMinW: '140px',
   swatchH: '44px',

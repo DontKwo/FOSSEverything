@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
+import { FossIcon } from './FossIcon';
 import { TOOL_CATALOG } from '../lib/catalog';
 import { useObservable } from '../lib/observable';
 import { openTool, paletteOpen } from '../lib/stores';
-import { fossStyles, withClass } from '../styles';
 
+/** Command palette matching pywebview's clean top-centered search & suggested tools list. */
 export function CommandPaletteModal(): React.ReactElement | null {
   const isOpen = useObservable(paletteOpen);
   const [query, setQuery] = useState<string>('');
@@ -25,60 +25,73 @@ export function CommandPaletteModal(): React.ReactElement | null {
   }
 
   return (
-    <div {...withClass('ui-focus-scrim', stylex.props(fossStyles.modalScrim))} role="presentation">
-      <div {...withClass('ui-focus-panel ui-mask-reveal ui-rubber-scroll', stylex.props(fossStyles.modalPanel))} role="dialog" aria-modal="true" aria-label="Command Palette" data-testid="palette.modal">
-        <div {...stylex.props(fossStyles.rowBetween)}>
-          <strong>Jump to Tool (Ctrl+K)</strong>
+    <div className="modal-backdrop palette-align" role="presentation">
+      <div className="ui-focus-scrim" />
+      <div
+        className="palette-modal ui-mask-reveal ui-rubber-scroll"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command Palette"
+        data-testid="palette.modal"
+      >
+        <div className="topbar-left" style={{ width: '100%' }}>
+          <input
+            type="search"
+            autoFocus
+            value={query}
+            placeholder="Search tools, categories, actions... (Esc to close)"
+            className="input"
+            style={{ flex: 1 }}
+            data-testid="palette.search_input"
+            aria-label="Filter tools in command palette"
+            onChange={(ev) => setQuery(ev.target.value)}
+            onKeyDown={(ev) => {
+              if (ev.key === 'Escape') {
+                paletteOpen.set(false);
+              } else if (ev.key === 'Enter' && matches.length > 0) {
+                openTool(matches[0].id);
+              }
+            }}
+          />
           <button
             type="button"
-            className="ui-pulse-confirm"
+            className="btn btn-ghost btn-sm ui-pulse-confirm"
             aria-label="Close command palette"
-            {...stylex.props(fossStyles.btn)}
             data-testid="palette.close"
             onClick={() => paletteOpen.set(false)}
           >
-            Close
+            Esc
           </button>
         </div>
 
-        <input
-          type="text"
-          autoFocus
-          value={query}
-          placeholder="Search PDF, image, STL, YAML, QR, units..."
-          {...stylex.props(fossStyles.input)}
-          data-testid="palette.search_input"
-          aria-label="Filter tools in command palette"
-          onChange={(ev) => setQuery(ev.target.value)}
-          onKeyDown={(ev) => {
-            if (ev.key === 'Escape') {
-              paletteOpen.set(false);
-            } else if (ev.key === 'Enter' && matches.length > 0) {
-              openTool(matches[0].id);
-            }
-          }}
-        />
+        <div className="palette-category-label">
+          {query.trim() ? 'Matching Tools' : 'Suggested Tools'}
+        </div>
 
-        <div {...stylex.props(fossStyles.sectionStack)}>
+        <div className="palette-results">
           {matches.map((tool, idx) => (
             <button
               key={tool.id}
               type="button"
-              className="ui-pulse-confirm"
+              className={`palette-item ui-pulse-confirm${idx === 0 ? ' first' : ''}`}
               aria-label={`Jump to ${tool.name}`}
-              {...stylex.props(fossStyles.navBtn, idx === 0 && fossStyles.surfaceCard)}
               data-testid={`palette.item.${tool.id}`}
               onClick={() => openTool(tool.id)}
             >
-              <span>
-                <strong>{tool.name}</strong>{' '}
-                <span {...stylex.props(fossStyles.muted)}>({tool.category})</span>
-              </span>
-              <span {...stylex.props(fossStyles.badge)}>Open</span>
+              <div className="palette-item-left">
+                <FossIcon name={tool.icon} size={18} />
+                <div style={{ minWidth: 0 }}>
+                  <span className="palette-item-title">{tool.name}</span>
+                  <span className="palette-item-desc">{tool.description}</span>
+                </div>
+              </div>
+              <span className="badge">{tool.category}</span>
             </button>
           ))}
           {matches.length === 0 ? (
-            <span {...stylex.props(fossStyles.muted)} data-testid="palette.empty">No matching studios found.</span>
+            <span className="tile-desc" data-testid="palette.empty">
+              No matching studios found.
+            </span>
           ) : null}
         </div>
       </div>

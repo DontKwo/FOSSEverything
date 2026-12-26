@@ -1,5 +1,4 @@
-import React, { Suspense, lazy, useEffect } from 'react';
-import * as stylex from '@stylexjs/stylex';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { RubberBandScroll } from '@dontkwo/astryx-ui';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { FossIcon } from './components/FossIcon';
@@ -10,6 +9,7 @@ import {
   activeTheme,
   activeView,
   applyThemeToDom,
+  favoritesList,
   hiddenTools,
   hydratePreferences,
   launchFilesQueue,
@@ -17,8 +17,8 @@ import {
   paletteOpen,
   sidebarOpen,
   toastMessage,
+  toggleFavorite,
 } from './lib/stores';
-import { fossStyles, withClass } from './styles';
 import { HomeView } from './views/HomeView';
 
 const PdfStudio = lazy(() => import('./views/tools/PdfStudio'));
@@ -97,7 +97,9 @@ export function App(): React.ReactElement {
   const showSidebar = useObservable(sidebarOpen);
   const theme = useObservable(activeTheme);
   const hidden = useObservable(hiddenTools);
+  const favs = useObservable(favoritesList);
   const toast = useObservable(toastMessage);
+  const [topbarMinimized, setTopbarMinimized] = useState(false);
 
   useEffect(() => {
     hydratePreferences();
@@ -142,140 +144,195 @@ export function App(): React.ReactElement {
     applyThemeToDom(next.id);
   };
 
+  const activeToolObj = TOOL_CATALOG.find((t) => t.id === view);
+  const breadcrumbLabel = view === 'home' ? 'Home' : view === 'settings' ? 'Settings' : activeToolObj?.name ?? view;
+  const isCurrentStarred = activeToolObj ? favs.includes(activeToolObj.id) : false;
+
+  const rootCls = `foss-app${!showSidebar ? ' sidebar-rail' : ''}${topbarMinimized ? ' topbar-minimized' : ''}`;
+
   return (
-    <div {...stylex.props(fossStyles.shellRoot)} data-testid="app.root">
-      <header {...stylex.props(fossStyles.topChrome)} data-testid="app.topbar">
-        <div {...stylex.props(fossStyles.topBrandRow)}>
+    <div className={rootCls} data-testid="app.root">
+      <aside className="desktop-sidebar foss-sidebar ui-rubber-scroll" aria-label="Studios Navigation" data-testid="app.sidebar">
+        <button
+          type="button"
+          className="sidebar-brand"
+          aria-label="Return to All Tools Home"
+          title="FOSSEverything Home"
+          data-testid="topbar.home_btn"
+          onClick={() => openTool('home')}
+        >
+          <FossIcon name="home" size={16} />
+          <span className="brand-name">FOSSEverything</span>
+        </button>
+
+        <nav className="sidebar-nav ui-rubber-scroll" aria-label="Tools menu">
           <button
             type="button"
-            className="ui-pulse-confirm"
-            {...stylex.props(fossStyles.btn)}
-            data-testid="topbar.sidebar_toggle"
-            aria-label="Toggle studio navigation sidebar"
-            onClick={() => sidebarOpen.update((prevOpen) => !prevOpen)}
-          >
-            <FossIcon name="menu" size={16} />
-          </button>
-          <button
-            type="button"
-            className="ui-pulse-confirm"
-            aria-label="Return to All Tools Home"
-            {...stylex.props(fossStyles.navBtn, fossStyles.navBtnCompact)}
-            data-testid="topbar.home_btn"
+            className={`nav-item ui-pulse-confirm${view === 'home' ? ' active' : ''}`}
+            aria-label="Show all 24 tools"
+            title="All Tools"
+            data-testid="nav.home"
             onClick={() => openTool('home')}
           >
             <FossIcon name="home" size={16} />
-            <span>FOSSEverything</span>
+            <span className="nav-label">All Tools</span>
           </button>
-          {view !== 'home' ? <span {...stylex.props(fossStyles.muted)}>/ {view}</span> : null}
-        </div>
 
-        <div {...stylex.props(fossStyles.rowWrap)}>
-          <button
-            type="button"
-            className="ui-pulse-confirm"
-            aria-label="Open command search palette"
-            {...stylex.props(fossStyles.btn)}
-            data-testid="topbar.search_btn"
-            onClick={() => paletteOpen.set(true)}
-          >
-            <FossIcon name="search" size={15} />
-            <span>Search<span className="hide-narrow"> (Ctrl+K)</span></span>
-          </button>
-          <button
-            type="button"
-            className="ui-pulse-confirm"
-            {...stylex.props(fossStyles.btn)}
-            data-testid="topbar.theme_btn"
-            aria-label="Cycle color theme"
-            onClick={nextTheme}
-          >
-            <FossIcon name={theme === 'light' || theme === 'burnt_orange' ? 'sun' : 'moon'} size={15} />
-            <span>Theme: {theme}</span>
-          </button>
-          <button
-            type="button"
-            className="ui-pulse-confirm"
-            aria-label="Open settings workspace"
-            {...stylex.props(fossStyles.btn, view === 'settings' && fossStyles.btnActive)}
-            data-testid="topbar.settings_btn"
-            onClick={() => openTool('settings')}
-          >
-            <FossIcon name="settings" size={15} />
-            <span>Settings</span>
-          </button>
-        </div>
-      </header>
+          {TOOL_CATEGORIES.map((cat) => {
+            const items = TOOL_CATALOG.filter((t) => t.category === cat && !hidden.includes(t.id));
+            if (items.length === 0) return null;
+            return (
+              <div key={cat}>
+                <div className="nav-category">{cat}</div>
+                {items.map((tool) => (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    className={`nav-item ui-pulse-confirm${view === tool.id ? ' active' : ''}`}
+                    aria-label={`Open ${tool.name}`}
+                    title={tool.name}
+                    data-testid={`nav.${tool.id}`}
+                    onClick={() => openTool(tool.id)}
+                  >
+                    <FossIcon name={tool.icon} size={16} />
+                    <span className="nav-label">{tool.navName}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </nav>
+      </aside>
 
-      <div {...stylex.props(fossStyles.bodyGrid)}>
-        {showSidebar ? (
-          <aside {...withClass('desktop-sidebar ui-rubber-scroll', stylex.props(fossStyles.sidebar))} aria-label="Studios Navigation" data-testid="app.sidebar">
+      {!topbarMinimized ? (
+        <header className="foss-topbar" data-testid="app.topbar">
+          <div className="topbar-left">
             <button
               type="button"
-              className="ui-pulse-confirm"
-              aria-label="Show all 24 tools"
-              {...stylex.props(fossStyles.navBtn, view === 'home' && fossStyles.navBtnActive)}
-              data-testid="nav.home"
-              onClick={() => openTool('home')}
+              className="btn btn-icon btn-ghost btn-sm ui-pulse-confirm"
+              data-testid="topbar.sidebar_toggle"
+              aria-label="Toggle studio navigation sidebar"
+              title="Toggle sidebar (Ctrl+B)"
+              onClick={() => sidebarOpen.update((prevOpen) => !prevOpen)}
             >
-              <span {...stylex.props(fossStyles.rowWrap)}>
-                <FossIcon name="home" size={16} />
-                <span>All Tools</span>
-              </span>
-              <span>{TOOL_CATALOG.length}</span>
+              <FossIcon name="menu" size={16} />
             </button>
 
-            {TOOL_CATEGORIES.map((cat) => {
-              const items = TOOL_CATALOG.filter((t) => t.category === cat && !hidden.includes(t.id));
-              if (items.length === 0) return null;
-              return (
-                <div key={cat}>
-                  <div {...stylex.props(fossStyles.categoryHeader)}>{cat}</div>
-                  {items.map((tool) => (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      className="ui-pulse-confirm"
-                      aria-label={`Open ${tool.name}`}
-                      {...stylex.props(fossStyles.navBtn, view === tool.id && fossStyles.navBtnActive)}
-                      data-testid={`nav.${tool.id}`}
-                      onClick={() => openTool(tool.id)}
-                    >
-                      <span {...stylex.props(fossStyles.rowWrap)}>
-                        <FossIcon name={tool.icon} size={15} />
-                        <span>{tool.navName}</span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
-          </aside>
-        ) : null}
+            <div className="breadcrumb">
+              <button
+                type="button"
+                className="breadcrumb-root"
+                data-testid="topbar.breadcrumb_home"
+                onClick={() => openTool('home')}
+              >
+                FOSSEverything
+              </button>
+              <span className="breadcrumb-sep">/</span>
+              <span className="breadcrumb-current">{breadcrumbLabel}</span>
+            </div>
+          </div>
 
-        <RubberBandScroll className="foss-main-scroll">
-          <main id="app-main-content" {...stylex.props(fossStyles.mainScroll)} data-testid="app.main">
-            <Suspense
-              fallback={
-                <div {...stylex.props(fossStyles.surfaceCard)}>
-                  <span {...stylex.props(fossStyles.muted)}>Loading studio...</span>
-                </div>
-              }
+          <div className="topbar-right">
+            <button
+              type="button"
+              className="topbar-search ui-pulse-confirm"
+              aria-label="Open command search palette"
+              title="Search tools... (Ctrl+K)"
+              data-testid="topbar.search_btn"
+              onClick={() => paletteOpen.set(true)}
             >
-              {renderStudio(view)}
-            </Suspense>
-          </main>
-        </RubberBandScroll>
-      </div>
+              <FossIcon name="search" size={14} />
+              <span className="topbar-search-label">Search tools... (Ctrl+K)</span>
+            </button>
 
-      <nav {...withClass('mobile-tabbar', stylex.props(fossStyles.mobileBar))} aria-label="Mobile Quick Navigation" data-testid="mobile.tabbar">
+            {activeToolObj ? (
+              <button
+                type="button"
+                className="btn btn-icon btn-ghost btn-sm ui-pulse-confirm"
+                aria-label={isCurrentStarred ? `Remove ${activeToolObj.name} from favorites` : `Add ${activeToolObj.name} to favorites`}
+                title={isCurrentStarred ? 'Remove favorite' : 'Add to favorites'}
+                data-testid="topbar.star_btn"
+                onClick={() => toggleFavorite(activeToolObj.id)}
+              >
+                <span className="ui-icon-morph">
+                  <FossIcon name={isCurrentStarred ? 'star_filled' : 'star'} size={16} />
+                </span>
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              className="btn btn-icon btn-ghost btn-sm ui-pulse-confirm"
+              data-testid="topbar.theme_btn"
+              aria-label="Cycle color theme"
+              title={`Switch theme (${theme})`}
+              onClick={nextTheme}
+            >
+              <span className="ui-icon-morph">
+                <FossIcon name={theme === 'light' || theme === 'burnt_orange' ? 'sun' : 'moon'} size={16} />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`btn btn-icon btn-ghost btn-sm ui-pulse-confirm${view === 'settings' ? ' active' : ''}`}
+              aria-label="Open settings workspace"
+              title="Settings (Ctrl+,)"
+              data-testid="topbar.settings_btn"
+              onClick={() => openTool('settings')}
+            >
+              <FossIcon name="settings" size={16} />
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-icon btn-ghost btn-sm ui-pulse-confirm"
+              aria-label="Minimize top bar"
+              title="Minimize top bar"
+              data-testid="topbar.minimize_btn"
+              onClick={() => setTopbarMinimized(true)}
+            >
+              <FossIcon name="chevron_up" size={16} />
+            </button>
+          </div>
+        </header>
+      ) : (
+        <div className="topbar-restore-strip" id="topbar-restore-strip">
+          <button
+            type="button"
+            className="topbar-restore-handle"
+            aria-label="Restore top bar"
+            title="Expand Top Bar & Settings"
+            data-testid="topbar.restore_btn"
+            onClick={() => setTopbarMinimized(false)}
+          >
+            <FossIcon name="chevron_down" size={14} />
+            <span>Expand Top Bar</span>
+          </button>
+        </div>
+      )}
+
+      <RubberBandScroll className="foss-main-scroll">
+        <main id="app-main-content" data-testid="app.main">
+          <Suspense
+            fallback={
+              <div className="foss-page">
+                <div className="card">Loading studio...</div>
+              </div>
+            }
+          >
+            {renderStudio(view)}
+          </Suspense>
+        </main>
+      </RubberBandScroll>
+
+      <nav className="mobile-tabbar" aria-label="Mobile Quick Navigation" data-testid="mobile.tabbar">
         {(['home', 'pdf', 'images', 'data', 'settings'] as const).map((id) => (
           <button
             key={id}
             type="button"
-            className="ui-pulse-confirm"
+            className={`btn btn-sm ui-pulse-confirm${view === id ? ' btn-primary' : ' btn-ghost'}`}
             aria-label={`Navigate to ${id}`}
-            {...stylex.props(fossStyles.mobileTabBtn, view === id && fossStyles.btnActive)}
             data-testid={`mobile.nav.${id}`}
             onClick={() => openTool(id)}
           >
@@ -285,7 +342,7 @@ export function App(): React.ReactElement {
       </nav>
 
       {toast ? (
-        <div role="status" {...stylex.props(fossStyles.surfaceCard, fossStyles.toastCard)} data-testid="toast.banner">
+        <div role="status" className="card toast" data-testid="toast.banner">
           {toast}
         </div>
       ) : null}
