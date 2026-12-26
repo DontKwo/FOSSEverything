@@ -315,6 +315,9 @@ TOOLTIP_DICTIONARY: dict[str, TooltipEntry] = {
     "Status: Bounced": TooltipEntry("Status: Bounced", "Status: Bounced", "The broker email address rejected delivery as invalid or inactive; use their web form instead.", ("data brokers", "status", "bounced", "undeliverable")),
     "Status: Deleted": TooltipEntry("Status: Deleted", "Status: Deleted", "Broker stated that matching personal data has been deleted or suppressed.", ("data brokers", "status", "done", "deleted")),
     "Status: No Record": TooltipEntry("Status: No Record", "Status: No Record", "Broker reported holding no personal record matching your submitted identifiers.", ("data brokers", "status", "no record", "nothing held")),
+    "Start Full Removal Autopilot": TooltipEntry("Start Full Removal Autopilot", "Start Full Removal Autopilot", "Draft all eligible email and web-form removal requests, run overdue follow-ups, and dispatch mail (with your confirmation) in one sweep.", ("data brokers", "autopilot", "start removal", "maintenance sweep", "one click")),
+    "Safe Form Confidence Gate": TooltipEntry("Safe Form Confidence Gate", "Safe Form Confidence Gate", "Verifies whether every required field matches cleanly without a CAPTCHA or ID wall before offering explicit per-form pre-fill.", ("data brokers", "form", "confidence", "captcha", "prefill", "assisted")),
+    "Custom Listing Takedown": TooltipEntry("Custom Listing Takedown", "Custom Listing Takedown", "Add a specific people-search URL or broker contact email to draft and track a tailored removal request locally.", ("data brokers", "custom", "takedown", "listing", "url")),
     "Save network log": TooltipEntry("Save network log", "Save network log", "Export active or historical connection logs to JSON, CSV, or text file.", ("network", "export", "log", "save", "connections")),
 }
 

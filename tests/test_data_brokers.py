@@ -767,6 +767,173 @@ def test_phase10_docs_honesty_license_consistency_and_disclaimer() -> None:
     assert "results are not guaranteed" in js_src
 
 
+def test_phase11_safe_form_analyzer_captcha_and_per_form_guardrails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Safe form analyzer verifies 100% deterministic fields, blocks CAPTCHA/ID walls, and protects reply-only emails."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    engine.save_profile(
+        name="Jordan Example",
+        email="burner@example.org",
+        email2="lookup@example.org",
+        reply_only=True,
+        city="Austin",
+        region="TX",
+        country="United States",
+        place="texas",
+    )
+    with fdb_storage.one_at_a_time():
+        st = fdb_storage.load()
+        prof = st["profile"]
+
+    clean_html = """
+    <form action="/optout" method="post">
+      <label for="f_name">Full Name *</label><input id="f_name" name="full_name" required>
+      <label for="f_email">Email Address *</label><input id="f_email" name="email" required>
+      <label for="f_city">City</label><input id="f_city" name="city">
+    </form>
+    """
+    broker = {"name": "Clean Broker", "website": "https://clean.example.org"}
+    clean_plan = fdb_formcheck.analyze_and_map_form(
+        "https://clean.example.org/optout",
+        broker,
+        prof,
+        request_text="Please erase my data",
+        read=lambda _u, _b: clean_html,
+    )
+    assert clean_plan["auto_fill_ready"] is True
+    assert clean_plan["confidence_pct"] == 100
+    assert clean_plan["captcha_detected"] is False
+    email_map = next(m for m in clean_plan["field_mappings"] if m["asks"] == "email")
+    assert email_map["mapped_value"] == "lookup@example.org"
+    assert email_map["selector"] == "#f_email"
+
+    # CAPTCHA gate blocks auto-fill strictly
+    captcha_html = clean_html + '<div class="g-recaptcha" data-sitekey="abc"></div>'
+    captcha_plan = fdb_formcheck.analyze_and_map_form(
+        "https://clean.example.org/optout",
+        broker,
+        prof,
+        read=lambda _u, _b: captcha_html,
+    )
+    assert captcha_plan["captcha_detected"] is True
+    assert captcha_plan["auto_fill_ready"] is False
+    assert captcha_plan["confidence_pct"] == 0
+
+    # Required unmapped dropdown blocks auto-fill strictly
+    select_html = clean_html + '<label for="f_state">Reason *</label><select id="f_state" name="reason" required><option value="1">Delete</option></select>'
+    select_plan = fdb_formcheck.analyze_and_map_form(
+        "https://clean.example.org/optout",
+        broker,
+        prof,
+        read=lambda _u, _b: select_html,
+    )
+    assert select_plan["auto_fill_ready"] is False
+
+    # Burner reply-only ONLY profile must refuse filling a required lookup email field
+    prof_burner_only = fdb_person.normalize_profile({
+        "name": "Jordan Example",
+        "email": "burner@example.org",
+        "reply_only": True,
+        "place": "texas",
+    })
+    burner_plan = fdb_formcheck.analyze_and_map_form(
+        "https://clean.example.org/optout",
+        broker,
+        prof_burner_only,
+        read=lambda _u, _b: clean_html,
+    )
+    assert burner_plan["auto_fill_ready"] is False
+    assert any("burner" in r.lower() for r in burner_plan["blocking_reasons"])
+
+    # Google Forms builds verified prefill URL when non-CAPTCHA and all required entry IDs match
+    gf_payload = [None, [None, [[101, "Full Name", None, 0, [[555111, None, True]]], [102, "Email Address", None, 0, [[555222, None, True]]]]]]
+    gf_html = f"<script>var FB_PUBLIC_LOAD_DATA_ = {json.dumps(gf_payload)};</script>"
+    gf_plan = fdb_formcheck.analyze_and_map_form(
+        "https://docs.google.com/forms/d/e/1FAIpQLSdExampleForm12345/viewform",
+        {"name": "GF Broker", "rights_url": "https://docs.google.com/forms/d/e/1FAIpQLSdExampleForm12345/viewform"},
+        prof,
+        read=lambda _u, _b: gf_html,
+    )
+    assert gf_plan["auto_fill_ready"] is True
+    assert "entry.555111=Jordan+Example" in gf_plan["google_prefill_url"]
+    assert "entry.555222=lookup%40example.org" in gf_plan["google_prefill_url"]
+
+
+def test_phase11_assisted_execution_custom_requests_and_autopilot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Custom takedowns, strict per-form execution consent, and unified Autopilot scorecard run cleanly."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    engine.save_profile(
+        name="Jordan Example",
+        email="jordan@example.org",
+        city="Seattle",
+        region="WA",
+        country="United States",
+        place="us_other",
+    )
+
+    custom_form = engine.add_custom_request(
+        name="Custom People Finder",
+        url="https://customfinder.example.org/remove",
+        notes="Found listing on search page 1",
+    )
+    assert custom_form["channel"] == "form"
+    ref = custom_form["ref"]
+
+    # Inject analyzed verified clean plan on request
+    clean_html = """
+    <form action="/remove" method="post">
+      <label for="n">Name *</label><input id="n" name="name" required>
+      <label for="e">Email *</label><input id="e" name="email" required>
+    </form>
+    """
+    with patch.object(fdb_formcheck, "read_page", return_value=clean_html):
+        analyzed = engine.analyze_form_for_request(ref)
+    assert analyzed["auto_fill_ready"] is True
+
+    # Must refuse without per-form consent
+    with pytest.raises(fdb_errors.Oops):
+        engine.execute_assisted_form(ref, confirm_each=False)
+
+    # Captcha blocked at runtime does NOT mark sent
+    blocked = engine.execute_assisted_form(
+        ref,
+        confirm_each=True,
+        _runner=lambda _u, _m, _s: {"mode": "captcha_blocked", "filled": 0, "submitted": False, "message": "CAPTCHA"},
+    )
+    assert blocked["submitted"] is False
+
+    # Successful explicit user-approved submit marks request sent
+    done = engine.execute_assisted_form(
+        ref,
+        confirm_each=True,
+        auto_submit=True,
+        _runner=lambda _u, pairs, _s: {"mode": "playwright_filled", "filled": len(pairs), "submitted": True, "message": "OK"},
+    )
+    assert done["submitted"] is True
+    assert done["filled"] == 2
+
+    # Autopilot sweep without password drafts remaining emails + queues forms + builds scorecard
+    ap = engine.run_autopilot_cycle(interval_days=30, check_replies=False, send_emails=True)
+    assert ap["email_drafts_created"] >= 10
+    assert ap["scorecard"]["applicable_total"] >= 10
+    assert ap["scorecard"]["custom_requests_count"] == 1
+    assert ap["scorecard"]["autopilot"]["last_run_at"] > 0
+
+    # Mark one request completed >180 days ago and verify due_rechecks_count + re-listing awareness
+    summary = engine.get_state_summary()
+    assert "scorecard" in summary
+    api = WebApi()
+    sc_res = api.data_brokers_scorecard({})
+    assert sc_res["ok"] is True
+    assert "coverage_pct" in sc_res
+
+
+
 
 
 

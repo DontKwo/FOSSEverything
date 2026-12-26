@@ -346,3 +346,63 @@ class DataBrokersApiMixin:
         if not params.get("confirm"):
             return fail("Explicit confirmation is required to delete all saved Data Broker data.", code="ParamError")
         return ok(**_load_data_brokers_engine().delete_all_data(confirm=True))
+
+    @api_method
+    def data_brokers_scorecard(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Return local removal funnel, coverage percentages, and upcoming re-check schedule.
+        _ = params
+        return ok(**_load_data_brokers_engine().get_executive_scorecard())
+
+    @api_method
+    def data_brokers_analyze_form(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Inspect a web form once and verify CAPTCHA safety and 100% deterministic field mapping.
+        require(params, "ref")
+        return ok(**_load_data_brokers_engine().analyze_form_for_request(
+            ref=str(params["ref"]),
+            url=str(params.get("url", "")),
+        ))
+
+    @api_method
+    def data_brokers_execute_assisted_form(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Pre-fill verified non-CAPTCHA form fields only after explicit per-form user agreement.
+        require(params, "ref")
+        if not params.get("confirm_each"):
+            return fail("Explicit per-form agreement (confirm_each=True) is required.", code="ParamError")
+        raw_sel = params.get("approved_selectors")
+        sel_list = [str(s) for s in raw_sel] if isinstance(raw_sel, list) else None
+        return ok(**_load_data_brokers_engine().execute_assisted_form(
+            ref=str(params["ref"]),
+            confirm_each=True,
+            approved_selectors=sel_list,
+            auto_submit=bool(params.get("auto_submit", False)),
+        ))
+
+    @api_method
+    def data_brokers_add_custom_request(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Queue a custom people-search or broker listing takedown target by URL or email.
+        require(params, "name")
+        return ok(**_load_data_brokers_engine().add_custom_request(
+            name=str(params["name"]),
+            url=str(params.get("url", "")),
+            email=str(params.get("email", "")),
+            notes=str(params.get("notes", "")),
+        ))
+
+    @api_method
+    def data_brokers_run_autopilot(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Execute a complete local Autopilot cycle (drafts, optional IMAP/SMTP, chases, scorecard).
+        return ok(**_load_data_brokers_engine().run_autopilot_cycle(
+            password=str(params.get("password", "")),
+            smtp_host=str(params.get("smtp_host", "")),
+            smtp_port=int(params["smtp_port"]) if params.get("smtp_port") else None,
+            smtp_tls=str(params.get("smtp_tls", "")),
+            imap_host=str(params.get("imap_host", "")),
+            imap_port=int(params["imap_port"]) if params.get("imap_port") else None,
+            imap_tls=str(params.get("imap_tls", "")),
+            daily_limit=int(params["daily_limit"]) if "daily_limit" in params and params["daily_limit"] is not None else None,
+            delay_seconds=float(params["delay_seconds"]) if "delay_seconds" in params and params["delay_seconds"] is not None else None,
+            check_replies=bool(params.get("check_replies", True)),
+            send_emails=bool(params.get("send_emails", True)),
+            refresh_registries=bool(params.get("refresh_registries", False)),
+            interval_days=int(params["interval_days"]) if "interval_days" in params and params["interval_days"] is not None else None,
+        ))

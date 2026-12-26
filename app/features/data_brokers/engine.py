@@ -4,13 +4,16 @@ from __future__ import annotations
 import csv
 import ctypes
 from functools import lru_cache
+import hashlib
 import importlib
 import importlib.util
 import json
 import logging
 import os
+import re
 import shutil
 import threading
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -269,6 +272,7 @@ def get_state_summary() -> dict[str, Any]:
         "smtp_help": fdb_outbound.SMTP_HELP,
         "registry_sources": _get_registry_sources(state),
         "data_safety": get_data_safety_info(),
+        "scorecard": _compute_scorecard(state),
         **_get_wizard_summary_fields(state),
     }
 
@@ -1526,6 +1530,7 @@ def get_forms_queue() -> dict[str, Any]:
             "reminded": bool(req.get("reminded")),
             "request_text": req.get("body", ""),
             "form_check": req.get("form_check"),
+            "form_plan": req.get("form_plan"),
         })
     return {"total": len(forms), "forms": forms, "profile_fields": [f for f in copy_fields if f["value"]]}
 
@@ -1622,3 +1627,455 @@ def export_report(output_path: str = "", fmt: str = "csv") -> dict[str, Any]:
             for r in rows:
                 writer.writerow({k: r.get(k, "") for k in fieldnames})
     return {"output_path": str(out), "count": len(rows), "format": clean_fmt}
+
+
+def _load_playwright() -> Any | None:
+    """Lazily load Playwright sync API only when explicit verified form prefill runs."""
+    if importlib.util.find_spec("playwright.sync_api") is None:
+        return None
+    return importlib.import_module("playwright.sync_api")
+
+
+def _compute_scorecard(state: dict[str, Any]) -> dict[str, Any]:
+    """Compute real local-only removal funnel and re-check schedule metrics (zero invented stats)."""
+    profile = state.get("profile") or {}
+    place = str(profile.get("place") or "us_other")
+    brokers = state.get("brokers", {})
+    skipped = set(state.get("skip", []))
+    show_business = bool(state.get("business"))
+    now = fdb_clock.now()
+    again_days = max(1, int((state.get("mail_settings") or {}).get("again_days") or fdb_tracker.AGAIN_DAYS))
+
+    applicable_keys = {
+        key for key, b in brokers.items()
+        if not b.get("same_as")
+        and key not in skipped
+        and not (b.get("business") and not show_business)
+        and (not profile or fdb_laws.applies_to_place(b.get("only"), place))
+    }
+
+    requests_map = state.get("requests", {})
+    req_brokers = {r.get("broker") for r in requests_map.values()}
+    funnel = {
+        "not_started": len(applicable_keys - req_brokers),
+        "draft_or_queued": 0,
+        "in_progress": 0,
+        "action_needed": 0,
+        "removed_clean": 0,
+    }
+    due_rechecks_count = 0
+    upcoming_rechecks: list[dict[str, Any]] = []
+    overdue_count = 0
+    custom_count = sum(1 for k, b in brokers.items() if b.get("custom") and k not in skipped)
+
+    for ref, req in requests_map.items():
+        broker_key = req.get("broker", "")
+        if broker_key in skipped:
+            continue
+        st = str(req.get("state") or "draft")
+        if fdb_records.form_waiting(req) or st in ("id_wall", "refused", "bounced"):
+            funnel["action_needed"] += 1
+        elif st in ("draft", "answer_waiting"):
+            funnel["draft_or_queued"] += 1
+        elif st in ("sent", "acknowledged", "answered"):
+            funnel["in_progress"] += 1
+            if req.get("due_at") and int(req["due_at"]) < now:
+                overdue_count += 1
+        elif st in ("done", "no_record"):
+            funnel["removed_clean"] += 1
+            sent_at = int(req.get("sent_at") or now)
+            recheck_at = sent_at + again_days * fdb_clock.DAY
+            days_left = max(0, (recheck_at - now + fdb_clock.DAY - 1) // fdb_clock.DAY)
+            if recheck_at <= now:
+                due_rechecks_count += 1
+            upcoming_rechecks.append({
+                "ref": ref,
+                "broker_name": brokers.get(broker_key, {}).get("name", broker_key),
+                "recheck_at": recheck_at,
+                "recheck_day": fdb_clock.day(recheck_at),
+                "days_remaining": days_left,
+            })
+
+    upcoming_rechecks.sort(key=lambda item: item["recheck_at"])
+    applicable_total = len(applicable_keys)
+    covered = funnel["in_progress"] + funnel["action_needed"] + funnel["removed_clean"]
+    ap_meta = dict(state.get("autopilot") or {})
+    return {
+        "applicable_total": applicable_total,
+        "requests_total": len(requests_map),
+        "overdue_count": overdue_count,
+        "due_rechecks_count": due_rechecks_count,
+        "custom_requests_count": custom_count,
+        "again_days": again_days,
+        "coverage_pct": round((covered / applicable_total) * 100) if applicable_total > 0 else 0,
+        "removal_pct": round((funnel["removed_clean"] / applicable_total) * 100) if applicable_total > 0 else 0,
+        "funnel": funnel,
+        "recheck_schedule": upcoming_rechecks[:8],
+        "autopilot": {
+            "last_run_at": int(ap_meta.get("last_run_at") or 0),
+            "last_run_day": fdb_clock.day(int(ap_meta["last_run_at"])) if ap_meta.get("last_run_at") else "",
+            "interval_days": int(ap_meta.get("interval_days") or 30),
+            "last_summary": dict(ap_meta.get("last_summary") or {}),
+        },
+    }
+
+
+def get_executive_scorecard() -> dict[str, Any]:
+    """Return real local removal funnel metrics, re-check schedule, and autopilot metadata."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+    return _compute_scorecard(state)
+
+
+def analyze_form_for_request(ref: str, url: str = "") -> dict[str, Any]:
+    """Inspect a web form once and verify whether 100% deterministic non-CAPTCHA field fill is safe."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        req = state.get("requests", {}).get(str(ref or "").strip())
+        if not req:
+            raise fdb_errors.Oops(f"No request with reference {ref}.")
+        broker = state["brokers"][req["broker"]]
+        profile = state.get("profile") or {}
+        given = str(url or "").strip()
+        target_url = given or fdb_formcheck.request_form(state, req)
+        if not target_url:
+            raise fdb_errors.Oops(f"{broker['name']} has no form page URL on record.")
+        try:
+            plan = fdb_formcheck.analyze_and_map_form(
+                target_url,
+                broker,
+                profile,
+                request_text=str(req.get("body") or ""),
+                read=lambda page, whose: fdb_formcheck.read_page(page, whose, given),
+            )
+        except Exception as exc:
+            if isinstance(exc, fdb_errors.Oops):
+                raise
+            raise fdb_errors.Oops(f"Form analysis failed: {str(exc)[:160]}") from None
+        req["form_check"] = {
+            k: plan[k]
+            for k in ("url", "made_with", "needs", "may_need", "optional", "checked", "meaning")
+            if k in plan
+        }
+        req["form_plan"] = {
+            k: plan[k]
+            for k in (
+                "url",
+                "made_with",
+                "captcha_detected",
+                "id_check",
+                "auto_fill_ready",
+                "confidence_pct",
+                "blocking_reasons",
+                "field_mappings",
+                "google_prefill_url",
+                "checked",
+            )
+        }
+        fdb_records.log(
+            req,
+            f"Form analyzed: {plan['confidence_pct']}% confidence (auto_fill_ready={plan['auto_fill_ready']}).",
+        )
+        fdb_storage.save(state)
+    return {"ref": req["ref"], "broker": broker["name"], **plan}
+
+
+def _runtime_playwright_fill(
+    url: str,
+    mappings: list[dict[str, Any]],
+    auto_submit: bool,
+) -> dict[str, Any]:
+    """Launch an ephemeral visible browser window to fill verified non-CAPTCHA fields."""
+    pw_mod = _load_playwright()
+    if pw_mod is None:
+        return {"mode": "unavailable"}
+    with pw_mod.sync_playwright() as playwright_ctx:
+        browser = playwright_ctx.chromium.launch(headless=False)
+        try:
+            context = browser.new_context()
+            page = context.new_page()
+            page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            captcha_loc = page.locator(
+                ".g-recaptcha, .h-captcha, .cf-turnstile, iframe[src*='recaptcha'], iframe[src*='hcaptcha'], iframe[src*='turnstile'], input[name*='captcha']"
+            )
+            if captcha_loc.count() > 0:
+                return {
+                    "mode": "captcha_blocked",
+                    "filled": 0,
+                    "submitted": False,
+                    "message": "CAPTCHA or anti-bot gate appeared on page; automated fill stopped cleanly.",
+                }
+            filled_pairs: list[dict[str, str]] = []
+            for mapping in mappings:
+                css_selector = str(mapping.get("selector") or "").strip()
+                field_value = str(mapping.get("mapped_value") or "")
+                if not css_selector or not field_value:
+                    continue
+                field_locator = page.locator(css_selector).first
+                field_locator.fill(field_value)
+                observed_value = field_locator.input_value()
+                if observed_value != field_value:
+                    return {
+                        "mode": "mismatch_blocked",
+                        "filled": len(filled_pairs),
+                        "submitted": False,
+                        "message": f"Field readback verification failed for '{mapping.get('label', css_selector)}'; stopped before submit.",
+                    }
+                filled_pairs.append({"label": str(mapping.get("label") or css_selector), "selector": css_selector, "value": observed_value})
+            submitted = False
+            if auto_submit and filled_pairs:
+                submit_btn = page.locator("button[type='submit'], input[type='submit']").first
+                if submit_btn.count() > 0:
+                    submit_btn.click()
+                    page.wait_for_timeout(1200)
+                    submitted = True
+            elif not auto_submit and filled_pairs:
+                # Keep visible window open so the human can review and submit or solve any post-load step.
+                try:
+                    page.wait_for_event("close", timeout=120000)
+                except Exception as close_exc:
+                    logging.getLogger(__name__).debug("Assisted form window wait ended cleanly: %s", close_exc)
+            return {
+                "mode": "playwright_filled",
+                "filled": len(filled_pairs),
+                "filled_pairs": filled_pairs,
+                "submitted": submitted,
+                "message": (
+                    f"Verified and submitted {len(filled_pairs)} approved field(s)."
+                    if submitted
+                    else f"Pre-filled {len(filled_pairs)} approved field(s) in browser for your final review."
+                ),
+            }
+        finally:
+            browser.close()
+
+
+def execute_assisted_form(
+    ref: str,
+    confirm_each: bool = False,
+    approved_selectors: list[str] | None = None,
+    auto_submit: bool = False,
+    _runner: Any | None = None,
+) -> dict[str, Any]:
+    """Execute explicit per-form verified prefill (or honest guided prefill when no CAPTCHA and 100% confident)."""
+    if not confirm_each:
+        raise fdb_errors.Oops("Explicit per-form agreement (confirm_each=True) is required before filling any form.")
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        req = state.get("requests", {}).get(str(ref or "").strip())
+        if not req:
+            raise fdb_errors.Oops(f"No request with reference {ref}.")
+        plan = req.get("form_plan")
+        if not isinstance(plan, dict):
+            raise fdb_errors.Oops("Analyze this form first so field accuracy and CAPTCHA safety can be verified.")
+        if plan.get("captcha_detected") or plan.get("id_check") or not plan.get("auto_fill_ready"):
+            reasons = "; ".join(plan.get("blocking_reasons") or ["Form is not 100% deterministically verifiable."])
+            raise fdb_errors.Oops(f"Blocked from automatic form fill: {reasons}")
+
+        allowed_sel = set(approved_selectors) if approved_selectors is not None else None
+        approved = [
+            m for m in (plan.get("field_mappings") or [])
+            if m.get("mapped") and m.get("selector") and m.get("mapped_value")
+            and (allowed_sel is None or m["selector"] in allowed_sel)
+        ]
+        if not approved:
+            raise fdb_errors.Oops("No approved verified fields matched to fill.")
+        target_url = str(plan.get("url") or "")
+        runner = _runner or _runtime_playwright_fill
+        outcome = runner(target_url, approved, bool(auto_submit))
+        if outcome.get("mode") == "unavailable":
+            return {
+                "ref": req["ref"],
+                "mode": "guided_prefill",
+                "form_url": target_url,
+                "google_prefill_url": str(plan.get("google_prefill_url") or ""),
+                "approved_pairs": approved,
+                "submitted": False,
+                "message": "Desktop Playwright runtime unavailable; use the verified Google pre-fill link or 1-click Copy buttons.",
+            }
+        if outcome.get("submitted"):
+            fdb_tracker.mark_sent(state, [req["ref"]])
+        fdb_records.log(req, f"Assisted form session ({outcome.get('mode')}): submitted={bool(outcome.get('submitted'))}.")
+        fdb_storage.save(state)
+    return {"ref": req["ref"], "form_url": target_url, "approved_pairs": approved, **outcome}
+
+
+def add_custom_request(
+    name: str,
+    url: str = "",
+    email: str = "",
+    notes: str = "",
+) -> dict[str, Any]:
+    """Add a custom people-search or broker listing target and queue an email or form request immediately."""
+    clean_name = " ".join(str(name or "").split())[:120]
+    clean_url = str(url or "").strip()
+    clean_email = str(email or "").strip()
+    if not clean_name:
+        raise fdb_errors.Oops("Enter the site or broker name for a custom removal request.")
+    if not clean_url and not clean_email:
+        raise fdb_errors.Oops("Provide either an opt-out/listing HTTPS URL or a privacy email address.")
+    if clean_url:
+        parsed = urllib.parse.urlsplit(clean_url)
+        if parsed.scheme.lower() not in ("https", "http") or not parsed.hostname:
+            raise fdb_errors.Oops("Custom listing URL must be a valid https:// or http:// URL.")
+    if clean_email and "@" not in clean_email:
+        raise fdb_errors.Oops("Custom contact email must include '@'.")
+
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        profile = fdb_person.need_profile(state)
+        law = fdb_person.law_of(state)
+        slug = re.sub(r"[^a-z0-9]+", "-", clean_name.lower()).strip("-")[:24] or "site"
+        digest = hashlib.sha256(f"{clean_name}|{clean_url}|{clean_email}".encode("utf-8")).hexdigest()[:6]
+        broker_key = f"custom-{slug}-{digest}"
+        broker_rec: dict[str, Any] = {
+            "name": clean_name,
+            "email": clean_email,
+            "website": clean_url if not clean_email else "",
+            "rights_url": clean_url,
+            "notes": str(notes or "").strip(),
+            "custom": True,
+            "source": "custom",
+        }
+        state["brokers"][broker_key] = broker_rec
+        ref = fdb_records.new_ref()
+        use_form = not clean_email and bool(clean_url)
+        subject, body = fdb_tracker.write_letter(profile, broker_rec, broker_key, law, ref, use_form, False)
+        if notes.strip():
+            body = body + f"\n\nListing / custom context noted by consumer: {notes.strip()}"
+        req: dict[str, Any] = {
+            "ref": ref,
+            "broker": broker_key,
+            "law": law,
+            "state": "form" if use_form else "draft",
+            "subject": subject,
+            "body": body,
+            "sent_at": 0,
+            "due_at": 0,
+            "answers": [],
+        }
+        if use_form:
+            req["via"] = "form"
+        else:
+            req["draft"] = fdb_outbound.write_draft(profile, clean_email, subject, body, ref, "request")
+        fdb_records.log(req, f"Custom takedown queued ({'web form' if use_form else 'email draft'}).")
+        state["requests"][ref] = req
+        fdb_storage.save(state)
+    return {
+        "ref": ref,
+        "broker_key": broker_key,
+        "broker_name": clean_name,
+        "channel": "form" if use_form else "email",
+        "form_url": clean_url,
+        "to": clean_email,
+    }
+
+
+def run_autopilot_cycle(
+    password: str = "",
+    smtp_host: str = "",
+    smtp_port: int | None = None,
+    smtp_tls: str = "",
+    imap_host: str = "",
+    imap_port: int | None = None,
+    imap_tls: str = "",
+    daily_limit: int | None = None,
+    delay_seconds: float | None = None,
+    check_replies: bool = True,
+    send_emails: bool = True,
+    refresh_registries: bool = False,
+    interval_days: int | None = None,
+) -> dict[str, Any]:
+    """Run one full local Autopilot sweep: drafts, overdue chases, optional IMAP/SMTP, and scorecard update."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        fdb_person.need_profile(state)
+        if interval_days is not None:
+            ap = dict(state.get("autopilot") or {})
+            ap["interval_days"] = max(7, min(365, int(interval_days)))
+            state["autopilot"] = ap
+        pw = password or _resolve_password(state, "")
+        relisted_rechecks = sum(
+            1 for r in state.get("requests", {}).values()
+            if r.get("state") in ("done", "no_record")
+            and int(r.get("sent_at") or 0) <= fdb_clock.now() - max(1, int((state.get("mail_settings") or {}).get("again_days") or fdb_tracker.AGAIN_DAYS)) * fdb_clock.DAY
+        )
+        fdb_storage.save(state)
+
+    registry_new = 0
+    if refresh_registries:
+        reg_res = refresh_broker_registry(confirm=True)
+        registry_new = int(reg_res.get("new", 0))
+
+    draft_res = generate_letters(include_forms_queue=True)
+    replies_count = 0
+    mail_notes: list[str] = []
+    if check_replies and pw:
+        try:
+            rep_res = check_replies_imap(password=pw, imap_host=imap_host, imap_port=imap_port, imap_tls=imap_tls)
+            replies_count = int(rep_res.get("count", 0))
+        except Exception as exc:
+            mail_notes.append(f"IMAP scan note: {str(exc)[:140]}")
+
+    chase_res = generate_chases()
+    sent_count = 0
+    daily_cap_reached = False
+    remaining_unsent = 0
+    if send_emails and pw:
+        try:
+            send_res = send_drafts_smtp(
+                password=pw,
+                smtp_host=smtp_host,
+                smtp_port=smtp_port,
+                smtp_tls=smtp_tls,
+                delay_seconds=delay_seconds,
+                daily_limit=daily_limit,
+                send_all=True,
+            )
+            sent_count = int(send_res.get("count", 0))
+            daily_cap_reached = bool(send_res.get("daily_cap_reached", False))
+            remaining_unsent = int(send_res.get("remaining_unsent", 0))
+        except Exception as exc:
+            mail_notes.append(f"SMTP dispatch note: {str(exc)[:140]}")
+    else:
+        with fdb_storage.one_at_a_time():
+            state = fdb_storage.load()
+            remaining_unsent = len(fdb_records.unsent(state))
+        if send_emails and not pw:
+            mail_notes.append("No app password entered: all emails drafted locally for Export / Send Page.")
+
+    send_page_path = build_send_page().get("path", "")
+    forms_page_path = build_forms_page().get("path", "")
+
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        summary_data = {
+            "registry_new": registry_new,
+            "email_drafts_created": int(draft_res.get("email_created", 0)),
+            "forms_queued_created": int(draft_res.get("forms_created", 0)),
+            "forms_pending_total": int(draft_res.get("forms_pending_total", 0)),
+            "replies_processed": replies_count,
+            "reminders_generated": int(chase_res.get("reminders_count", 0)),
+            "complaints_ready": int(chase_res.get("complaints_count", 0)),
+            "emails_sent": sent_count,
+            "remaining_unsent": remaining_unsent,
+            "daily_cap_reached": daily_cap_reached,
+            "relisted_rechecks": relisted_rechecks,
+            "notes": mail_notes,
+            "send_page": send_page_path,
+            "forms_page": forms_page_path,
+        }
+        ap_meta = dict(state.get("autopilot") or {})
+        ap_meta["last_run_at"] = fdb_clock.now()
+        ap_meta["last_summary"] = summary_data
+        state["autopilot"] = ap_meta
+        fdb_storage.save(state)
+        scorecard = _compute_scorecard(state)
+
+    return {**summary_data, "scorecard": scorecard}

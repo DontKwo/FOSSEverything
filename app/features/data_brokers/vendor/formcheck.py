@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import VERSION, addresses, clock, errors, records
+from . import VERSION, addresses, clock, errors, person, records  # FOSSEverything: person for safe mapped prefill previews
 
 
 # Companies that run privacy request forms for many brokers. A link in a broker's reply is kept, and a form page is
@@ -152,12 +152,15 @@ def onetrust_fields(page):
                     continue  # shown only for other kinds of request, never for a deletion
             else:
                 required = 'sometimes'
-        fields.append({'label': str(words.get(field.get('fieldKey')) or field.get('fieldKey'))[:120], 'type': field.get('inputType', ''), 'required': required})
+        fields.append({'label': str(words.get(field.get('fieldKey')) or field.get('fieldKey'))[:120], 'type': field.get('inputType', ''), 'required': required, 'field_key': str(field.get('fieldKey') or '')})
     checks = body.get('idVerification') or {}
     if any(s.get('fieldName') == 'AttachmentSubmission' and s.get('value') for s in body.get('formSettingInputs', [])):
         fields.append({'label': 'Attach a file', 'type': 'File', 'required': 'no'})
+    # FOSSEverything: record OneTrust CAPTCHA gate flag without touching or bypassing it.
+    ot_captcha = bool(body.get('captchaEnabled') or checks.get('EnableCaptcha') or 'recaptcha' in page.lower() or 'hcaptcha' in page.lower() or 'cf-turnstile' in page.lower())
     return {'made_with': 'OneTrust', 'fields': fields, 'email_check': bool(checks.get('EmailVerification')), 'phone_check': bool(checks.get('EnablePhoneNumberVerification')),
-            'id_check': bool(checks.get('IdVerificationEnabled')) and 'NoVerificationApplied' not in (checks.get('DefaultIdVerification') or [])}
+            'id_check': bool(checks.get('IdVerificationEnabled')) and 'NoVerificationApplied' not in (checks.get('DefaultIdVerification') or []),
+            'captcha_detected': ot_captcha}
 
 
 def google_form_fields(page):
@@ -173,9 +176,11 @@ def google_form_fields(page):
         if item[3] in (6, 8, 11, 12) or len(item) < 5 or not item[4]:
             continue
         required = bool(item[4][0][2]) if len(item[4][0]) > 2 else False
+        entry_val = str(item[4][0][0]) if item[4] and item[4][0] else ''
+        gf_sel = f'input[name="entry.{entry_val}"], textarea[name="entry.{entry_val}"]' if entry_val else ''
         fields.append({'label': ' '.join(str(item[1] or '').split())[:120], 'type': 'File' if item[3] == 13 else 'Select' if item[3] in (2, 3, 4, 5, 7) else 'Text',
-                       'required': ('sometimes' if section else 'yes') if required else 'no'})
-    return {'made_with': 'Google Forms', 'fields': fields, 'email_check': False, 'phone_check': False, 'id_check': False}
+                       'required': ('sometimes' if section else 'yes') if required else 'no', 'entry_id': entry_val, 'selector': gf_sel})
+    return {'made_with': 'Google Forms', 'fields': fields, 'email_check': False, 'phone_check': False, 'id_check': False, 'captcha_detected': False}
 
 
 class FormReader(html.parser.HTMLParser):
@@ -263,8 +268,14 @@ def html_form_fields(page):
             continue
         seen.add(name)
         required = marked or '*' in label or '(required)' in label.lower()
-        fields.append({'label': label.replace('*', '').replace('(Required)', '').strip()[:120], 'type': 'File' if control.get('type', '').lower() == 'file' else 'Text', 'required': 'yes' if required else 'no'})
-    return {'made_with': 'a plain web form', 'fields': fields, 'email_check': False, 'phone_check': False, 'id_check': False} if fields else None
+        tag_name = control.get('tag', 'input')
+        selector = (
+            f'#{control["id"]}' if control.get('id')
+            else f'{tag_name}[name="{control["name"]}"]' if control.get('name')
+            else ''
+        )
+        fields.append({'label': label.replace('*', '').replace('(Required)', '').strip()[:120], 'type': 'File' if control.get('type', '').lower() == 'file' else ('Select' if tag_name == 'select' else 'Text'), 'required': 'yes' if required else 'no', 'selector': selector, 'name_attr': control.get('name', '')})
+    return {'made_with': 'a plain web form', 'fields': fields, 'email_check': False, 'phone_check': False, 'id_check': False, 'captcha_detected': detect_captcha(page)} if fields else None
 
 
 def check_form(url, broker, read=None):
@@ -327,3 +338,163 @@ def form_check(state, ref, url=''):
     request['form_check'] = {k: found[k] for k in ('url', 'made_with', 'needs', 'may_need', 'optional', 'checked', 'meaning')}
     records.log(request, 'Form read: ' + (', '.join(found['needs']) or 'nothing') + ' beyond what the letter gave.')
     return {'ref': request['ref'], 'broker': broker['name'], **found}
+
+
+# FOSSEverything: deterministic CAPTCHA detection and confidence-gated per-form field mapping.
+CAPTCHA_MARKERS = re.compile(
+    r'g-recaptcha|recaptcha/api\.js|h-captcha|hcaptcha\.com|cf-turnstile|challenges\.cloudflare\.com|data-sitekey|arkoselabs|funcaptcha|geetest|bot-?challenge',
+    re.IGNORECASE,
+)
+
+
+def detect_captcha(page):
+    """Detect whether HTML includes any CAPTCHA / anti-bot challenge so automated fill stops cleanly."""
+    return bool(CAPTCHA_MARKERS.search(str(page or '')))
+
+
+def _asks_extended(label, kind=''):
+    base = asks_for(label, kind)
+    if base:
+        return base
+    low = ' '.join(str(label or '').lower().split())
+    if re.search(r'\b(first ?name|given ?name)\b', low):
+        return 'first_name'
+    if re.search(r'\b(last ?name|family ?name|surname)\b', low):
+        return 'last_name'
+    if re.search(r'\b(details|comments?|message|description|request ?details|reason|notes?)\b', low):
+        return 'request_text'
+    return ''
+
+
+def _profile_field_values(profile, request_text=''):
+    names = person.included_names(profile) if profile else []
+    full_name = str(names[0]['value']) if names else ''
+    name_parts = full_name.split(None, 1)
+    first_name = name_parts[0] if name_parts else ''
+    last_name = name_parts[1] if len(name_parts) > 1 else ''
+    search_emails = person.lookup_emails(profile) if profile else []
+    locs = person.included_locations(profile) if profile else []
+    loc = locs[0] if locs else {}
+    phones = person.included_phones(profile) if profile else []
+    return {
+        'name': full_name,
+        'first_name': first_name,
+        'last_name': last_name,
+        'email': search_emails[0] if search_emails else '',
+        'city': str(loc.get('city') or ''),
+        'region': str(loc.get('region') or ''),
+        'country': str(loc.get('country') or ''),
+        'phone number': phones[0] if phones else '',
+        'street address': str(profile.get('street_address') or '') if profile and profile.get('include_street_address') else '',
+        'date of birth': str(profile.get('date_of_birth') or '') if profile and profile.get('include_date_of_birth') else '',
+        'request_text': str(request_text or ''),
+    }
+
+
+def analyze_and_map_form(url, broker, profile, request_text='', read=None):
+    """Inspect a broker web form once, check CAPTCHA/ID gates, and decide whether 100% deterministic fill is safe."""
+    page = (read or read_page)(url, broker)
+    captcha = detect_captcha(page)
+    try:
+        parsed = onetrust_fields(page) or google_form_fields(page) or html_form_fields(page)
+    except (LookupError, TypeError, AttributeError, ValueError):
+        parsed = None
+    if not parsed:
+        return {
+            'url': url,
+            'made_with': 'unknown',
+            'captcha_detected': captcha,
+            'id_check': False,
+            'auto_fill_ready': False,
+            'confidence_pct': 0,
+            'blocking_reasons': ['Dynamic script-built form or unknown structure; open manually with Guided Copy buttons.'],
+            'field_mappings': [],
+            'google_prefill_url': '',
+            'checked': clock.day(clock.now()),
+            'meaning': 'Their form could not be inspected cleanly from static HTML; open and complete manually.',
+        }
+
+    captcha = bool(captcha or parsed.get('captcha_detected'))
+    id_check = bool(parsed.get('id_check'))
+    values = _profile_field_values(profile or {}, request_text=request_text)
+    blocking = []
+    if captcha:
+        blocking.append('CAPTCHA or anti-bot verification detected; automated fill and submission are blocked.')
+    if id_check:
+        blocking.append('Form requests identity document verification; use "Form Demands ID" instead of uploading ID.')
+    if parsed.get('email_check'):
+        blocking.append('Form requires clicking a confirmation link sent to your email after submission.')
+    if parsed.get('phone_check'):
+        blocking.append('Form requires phone SMS verification.')
+
+    mappings = []
+    for field in parsed.get('fields', []):
+        asks = _asks_extended(field.get('label', ''), field.get('type', ''))
+        req_flag = field.get('required', 'no')
+        mapped_val = ''
+        if field.get('type') not in ('File', 'Select', 'Multiselect') and asks in values:
+            mapped_val = values[asks]
+        selector = str(field.get('selector') or field.get('entry_id') or field.get('field_key') or '')
+        can_target = bool(selector) if parsed['made_with'] in ('a plain web form', 'Google Forms') else False
+        is_mapped = bool(mapped_val and can_target)
+        mappings.append({
+            'label': field.get('label', ''),
+            'type': field.get('type', 'Text'),
+            'required': req_flag,
+            'asks': asks,
+            'selector': selector,
+            'entry_id': str(field.get('entry_id') or ''),
+            'mapped_value': mapped_val,
+            'mapped': is_mapped,
+        })
+        if req_flag == 'yes':
+            if field.get('type') in ('Select', 'Multiselect'):
+                blocking.append(f"Required dropdown requires manual selection: {field.get('label', '')}")
+            elif field.get('type') == 'File':
+                blocking.append(f"Required file upload cannot be automated safely: {field.get('label', '')}")
+            elif not mapped_val:
+                if asks == 'email' and not values.get('email') and (profile or {}).get('email'):
+                    blocking.append('Required email field has no search email selected (burner reply-only emails are never disclosed).')
+                else:
+                    blocking.append(f"Missing required identifier value for '{field.get('label', '')}'.")
+            elif not can_target:
+                blocking.append(f"Field '{field.get('label', '')}' has no deterministic target selector on this form engine.")
+
+    if not any(m['mapped'] for m in mappings) and 'No mappable fields found.' not in blocking:
+        blocking.append('No deterministically targetable fields were mapped on this form.')
+
+    if parsed['made_with'] == 'OneTrust':
+        blocking.append('OneTrust DSAR apps render client-side Shadow/SPA inputs; open with 1-click Copy Runner instead of blind submit.')
+
+    dedup_blocking = list(dict.fromkeys(blocking))
+    auto_ready = (
+        not captcha
+        and not id_check
+        and parsed['made_with'] in ('a plain web form', 'Google Forms')
+        and all(
+            (m['required'] != 'yes') or m['mapped']
+            for m in mappings
+        )
+        and any(m['mapped'] for m in mappings)
+        and not any(r.startswith(('Required ', 'Missing ', 'Field ', 'CAPTCHA', 'Form requests')) for r in dedup_blocking)
+    )
+
+    google_prefill = ''
+    if parsed['made_with'] == 'Google Forms' and auto_ready:
+        params = [(f"entry.{m['entry_id']}", m['mapped_value']) for m in mappings if m['mapped'] and m['entry_id']]
+        if params:
+            base = url.split('#', 1)[0]
+            sep = '&' if '?' in base else '?'
+            google_prefill = f"{base}{sep}usp=pp_url&{urllib.parse.urlencode(params)}"
+
+    base_summary = check_form(url, broker, read=lambda _u, _b: page)
+    return {
+        **base_summary,
+        'captcha_detected': captcha,
+        'id_check': id_check,
+        'auto_fill_ready': auto_ready,
+        'confidence_pct': 100 if auto_ready else 0,
+        'blocking_reasons': dedup_blocking,
+        'field_mappings': mappings,
+        'google_prefill_url': google_prefill,
+    }
