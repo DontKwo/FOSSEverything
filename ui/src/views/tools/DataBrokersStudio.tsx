@@ -146,6 +146,30 @@ interface ChaseComplaintItem {
   include: string;
 }
 
+interface FormFieldMapping {
+  label: string;
+  type: string;
+  required: string;
+  asks: string;
+  selector: string;
+  entry_id?: string;
+  mapped_value: string;
+  mapped: boolean;
+}
+
+interface FormSafetyPlan {
+  url: string;
+  made_with: string;
+  captcha_detected: boolean;
+  id_check: boolean;
+  auto_fill_ready: boolean;
+  confidence_pct: number;
+  blocking_reasons: string[];
+  field_mappings: FormFieldMapping[];
+  google_prefill_url: string;
+  meaning?: string;
+}
+
 interface SavedState {
   stateVersion?: number;
   name: string;
@@ -170,14 +194,20 @@ interface SavedState {
   dailySendLog: Record<string, number>;
   trackerStatuses: Record<string, string>;
   learnedRules: string[];
+  customBrokers: BrokerEntry[];
+  autopilotMeta: {
+    lastRunDay: string;
+    lastSummaryText: string;
+    intervalDays: number;
+  };
 }
 
 const STORAGE_KEY = 'foss_data_brokers_web_state';
 const TABS: readonly WorkspaceTab[] = [
-  { id: 'profile', label: 'Profile & Law' },
+  { id: 'profile', label: 'Start & Profile' },
   { id: 'directory', label: 'Brokers Directory' },
   { id: 'letters', label: 'Letters & Export' },
-  { id: 'forms', label: 'Forms Queue' },
+  { id: 'forms', label: 'Forms Assistant' },
   { id: 'tracker', label: 'Tracker' },
   { id: 'help', label: 'Help & Glossary' },
 ];
@@ -255,6 +285,14 @@ const ACTION_TIPS: Record<string, string> = {
   markFormsSubmitted: 'Record selected web forms as submitted and start their statutory deadlines.',
   importBackup: 'Restore your profile, settings, and request tracker from a JSON backup after confirmation.',
   deleteAllData: 'Delete all local Data Broker state and outbox files after confirmation.',
+  startAutopilot: 'Validate your profile, preview what gets disclosed, draft all eligible email & web-form requests, and launch full removal in one flow.',
+  maintenanceSweep: 'Run a continuous maintenance pass: check replies, follow up overdue deadlines, flag due re-checks, and queue new drafts.',
+  customTakedown: 'Add a specific people-search URL or privacy email address into your local queue and tracking dashboard.',
+  analyzeFormSafe: 'Inspect the web form over the network once to check CAPTCHA or ID walls and verify 100% deterministic field matching.',
+  approvePrefillForm: 'Explicitly agree to fill ONLY the verified fields listed for this specific form without touching CAPTCHAs.',
+  submitAndNextForm: 'Record this web form as submitted, start its legal clock, and advance immediately to the next pending form.',
+  quickProvider: 'Apply Gmail, Yahoo, iCloud, or No-Password Local Batch settings without opening the full wizard.',
+  openFormsAssistant: 'Jump straight to your pending web forms step-by-step assistant.',
 };
 
 function HelpBadge({ tip }: { tip: string }): React.ReactElement {
@@ -325,6 +363,8 @@ export function migrateSavedBrowserState(raw: Partial<SavedState> | null): Saved
     dailySendLog: {},
     trackerStatuses: {},
     learnedRules: [],
+    customBrokers: [],
+    autopilotMeta: { lastRunDay: '', lastSummaryText: '', intervalDays: 30 },
   };
   if (!raw || typeof raw !== 'object') return base;
   const rawPlace = String(raw.place || 'us_other').trim().toLowerCase();
@@ -394,6 +434,14 @@ export function migrateSavedBrowserState(raw: Partial<SavedState> | null): Saved
     dailySendLog: raw.dailySendLog && typeof raw.dailySendLog === 'object' ? raw.dailySendLog : {},
     trackerStatuses: raw.trackerStatuses && typeof raw.trackerStatuses === 'object' ? raw.trackerStatuses : {},
     learnedRules: Array.isArray(raw.learnedRules) ? raw.learnedRules : [],
+    customBrokers: Array.isArray(raw.customBrokers) ? raw.customBrokers : [],
+    autopilotMeta: raw.autopilotMeta && typeof raw.autopilotMeta === 'object'
+      ? {
+          lastRunDay: String(raw.autopilotMeta.lastRunDay || ''),
+          lastSummaryText: String(raw.autopilotMeta.lastSummaryText || ''),
+          intervalDays: Math.max(7, Number(raw.autopilotMeta.intervalDays) || 30),
+        }
+      : { lastRunDay: '', lastSummaryText: '', intervalDays: 30 },
   };
 }
 
@@ -547,16 +595,21 @@ export default function DataBrokersStudio(): React.ReactElement {
     return 'uncontacted';
   };
 
+  const allCatalogBrokers = useMemo(
+    () => [...(catalog?.brokers || []), ...(state.customBrokers || [])],
+    [catalog, state.customBrokers],
+  );
+
   const applicableBrokers = useMemo(() => {
     if (!catalog) return [];
     const usSet = new Set(catalog.us_places || ['california', 'us_other']);
-    return catalog.brokers.filter((b) => {
+    return allCatalogBrokers.filter((b) => {
       if (applicableOnly && b.only && b.only.length > 0) {
         return b.only.includes(state.place) || (usSet.has(state.place) && b.only.includes('us_other'));
       }
       return true;
     });
-  }, [catalog, applicableOnly, state.place]);
+  }, [catalog, allCatalogBrokers, applicableOnly, state.place]);
 
   const filteredBrokers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -586,14 +639,27 @@ export default function DataBrokersStudio(): React.ReactElement {
   }, [applicableBrokers, search, tierFilter, channelFilter, statusFilter, sortBy, topNActive, topNValue, sentSet, skippedSet, draftedSet, queuedFormsSet]);
 
   const activeBroker = useMemo(
-    () => catalog?.brokers.find((b) => b.id === selectedBrokerId) ?? filteredBrokers[0] ?? null,
-    [catalog, selectedBrokerId, filteredBrokers],
+    () => allCatalogBrokers.find((b) => b.id === selectedBrokerId) ?? filteredBrokers[0] ?? null,
+    [allCatalogBrokers, selectedBrokerId, filteredBrokers],
   );
 
   const disclosure = useMemo(() => buildDisclosureDetails(state), [state]);
   const [profileNotice, setProfileNotice] = useState<string>('');
-  const [wizardOpen, setWizardOpen] = useState<boolean>(() => !state.wizardCompleted);
+  const [wizardOpen, setWizardOpen] = useState<boolean>(false);
   const [wizardStep, setWizardStep] = useState<number>(0);
+  const [autopilotConfirmOpen, setAutopilotConfirmOpen] = useState<boolean>(false);
+  const [autopilotConsentChecked, setAutopilotConsentChecked] = useState<boolean>(false);
+  const [autopilotResultText, setAutopilotResultText] = useState<string>('');
+  const [quickProviderPreset, setQuickProviderPreset] = useState<string>('local');
+  const [customName, setCustomName] = useState<string>('');
+  const [customTarget, setCustomTarget] = useState<string>('');
+  const [customNotes, setCustomNotes] = useState<string>('');
+  const [activeFormIdx, setActiveFormIdx] = useState<number>(0);
+  const [copiedFieldLabel, setCopiedFieldLabel] = useState<string>('');
+  const [formSafetyPlans, setFormSafetyPlans] = useState<Record<string, FormSafetyPlan>>({});
+  const [perFormConsentChecked, setPerFormConsentChecked] = useState<Record<string, boolean>>({});
+  const [perFormAutoSubmitChecked, setPerFormAutoSubmitChecked] = useState<Record<string, boolean>>({});
+  const [formRunnerNotice, setFormRunnerNotice] = useState<string>('');
   const [mailPassword, setMailPassword] = useState<string>('');
   const [connectionStatus, setConnectionStatus] = useState<string>('');
   const [batchLimit, setBatchLimit] = useState<number>(25);
@@ -916,7 +982,7 @@ export default function DataBrokersStudio(): React.ReactElement {
   const trackerRows = useMemo(() => {
     const allIds = Array.from(new Set([...draftedIds, ...state.sentIds, ...state.queuedFormsIds, ...Object.keys(state.trackerStatuses)]));
     return allIds.map((id) => {
-      const b = catalog?.brokers.find((item) => item.id === id);
+      const b = allCatalogBrokers.find((item) => item.id === id);
       const overrideSt = state.trackerStatuses[id];
       const st = overrideSt || (state.sentIds.includes(id) ? 'sent' : (state.queuedFormsIds.includes(id) ? 'form' : 'draft'));
       return {
@@ -928,7 +994,7 @@ export default function DataBrokersStudio(): React.ReactElement {
         dueDays: deadlineDays,
       };
     });
-  }, [catalog, draftedIds, state.sentIds, state.queuedFormsIds, state.trackerStatuses, deadlineDays]);
+  }, [allCatalogBrokers, draftedIds, state.sentIds, state.queuedFormsIds, state.trackerStatuses, deadlineDays]);
 
   const trackerCounts = useMemo(() => {
     const map: Record<string, number> = { all: trackerRows.length, draft: 0, form: 0, sent: 0, overdue: 0, done: 0, no_record: 0, refused: 0 };
@@ -1209,6 +1275,254 @@ export default function DataBrokersStudio(): React.ReactElement {
     setSafetyNotice('All saved personal details, drafts, and request records have been deleted.');
   };
 
+  const handleApplyProviderPreset = (presetId: string): void => {
+    setQuickProviderPreset(presetId);
+    const guide = catalog?.provider_guides?.find((g) => g.id === presetId && g.supported);
+    if (!guide) return;
+    setState((s) => ({
+      ...s,
+      mailSettings: {
+        ...s.mailSettings,
+        smtpHost: guide.smtp_host || s.mailSettings.smtpHost,
+        smtpPort: guide.smtp_port || 587,
+        smtpTls: guide.smtp_tls === 'ssl' ? 'ssl' : 'starttls',
+        imapHost: guide.imap_host || s.mailSettings.imapHost,
+        imapPort: guide.imap_port || 993,
+        imapTls: guide.imap_tls === 'starttls' ? 'starttls' : 'ssl',
+      },
+    }));
+  };
+
+  const handleStartFullRemovalClick = (): void => {
+    if (disclosure.searchIdentifierCount === 0) {
+      setAutopilotResultText('Enter at least one name, search email, or location to include before starting removal.');
+      return;
+    }
+    const validEmails = state.emails.filter((e) => e.value.trim());
+    if (validEmails.length === 0) {
+      setAutopilotResultText('Enter at least one valid email address to start removal.');
+      return;
+    }
+    setAutopilotConfirmOpen(true);
+  };
+
+  const handleConfirmAutopilotRun = async (): Promise<void> => {
+    if (!autopilotConsentChecked) {
+      setAutopilotResultText('Check the consent box confirming who will receive your selected search details before starting.');
+      return;
+    }
+    await handleSaveProfile();
+    const emailIds = eligibleEmailBrokers.map((b) => b.id);
+    const formIds = eligibleFormBrokers.map((b) => b.id);
+    const res = await callApi('data_brokers_run_autopilot', {
+      password: mailPassword,
+      smtp_host: state.mailSettings.smtpHost,
+      smtp_port: state.mailSettings.smtpPort,
+      smtp_tls: state.mailSettings.smtpTls,
+      imap_host: state.mailSettings.imapHost,
+      imap_port: state.mailSettings.imapPort,
+      imap_tls: state.mailSettings.imapTls,
+      daily_limit: state.mailSettings.dailyBatchEnabled ? state.mailSettings.dailyBatchLimit : 0,
+      delay_seconds: state.mailSettings.delaySeconds,
+      check_replies: Boolean(mailPassword),
+      send_emails: Boolean(mailPassword),
+      refresh_registries: false,
+      interval_days: state.autopilotMeta.intervalDays,
+    }, { silent: true });
+
+    let nextMsg = '';
+    if (!res.desktop_only && res.ok !== false) {
+      const sentCnt = Number(res.emails_sent || 0);
+      const draftCnt = Number(res.email_drafts_created || 0);
+      const formsPending = Number(res.forms_pending_total || formIds.length);
+      nextMsg = `Autopilot sweep completed: ${sentCnt} email(s) sent, ${draftCnt} new draft(s), ${formsPending} web form(s) queued in Forms Assistant.`;
+      setAutopilotResultText(nextMsg);
+      setDraftedIds((prev) => Array.from(new Set([...prev, ...emailIds])));
+      setState((s) => ({
+        ...s,
+        queuedFormsIds: Array.from(new Set([...s.queuedFormsIds, ...formIds])),
+        autopilotMeta: { ...s.autopilotMeta, lastRunDay: todayIso, lastSummaryText: nextMsg },
+      }));
+    } else {
+      // Browser offline mode: queue all eligible emails + forms locally and download ready .eml ZIP when email brokers exist.
+      if (emailIds.length > 0) {
+        await downloadEmlBatch();
+      }
+      nextMsg = `Full removal prepared locally: ${emailIds.length} email letter(s) drafted, ${formIds.length} web form(s) ready in Forms Assistant.`;
+      setAutopilotResultText(nextMsg);
+      setDraftedIds((prev) => Array.from(new Set([...prev, ...emailIds])));
+      setState((s) => ({
+        ...s,
+        queuedFormsIds: Array.from(new Set([...s.queuedFormsIds, ...formIds])),
+        autopilotMeta: { ...s.autopilotMeta, lastRunDay: todayIso, lastSummaryText: nextMsg },
+      }));
+    }
+    setAutopilotConfirmOpen(false);
+    setAutopilotConsentChecked(false);
+  };
+
+  const handleMaintenanceSweep = async (): Promise<void> => {
+    const res = await callApi('data_brokers_run_autopilot', {
+      password: mailPassword,
+      smtp_host: state.mailSettings.smtpHost,
+      smtp_port: state.mailSettings.smtpPort,
+      smtp_tls: state.mailSettings.smtpTls,
+      imap_host: state.mailSettings.imapHost,
+      imap_port: state.mailSettings.imapPort,
+      imap_tls: state.mailSettings.imapTls,
+      check_replies: Boolean(mailPassword),
+      send_emails: Boolean(mailPassword),
+      interval_days: state.autopilotMeta.intervalDays,
+    }, { silent: true });
+    if (!res.desktop_only && res.ok !== false) {
+      const msg = `Maintenance sweep: ${Number(res.replies_processed || 0)} reply(s) scanned, ${Number(res.reminders_generated || 0)} reminder(s), ${Number(res.relisted_rechecks || 0)} due re-check(s).`;
+      setAutopilotResultText(msg);
+      setState((s) => ({ ...s, autopilotMeta: { ...s.autopilotMeta, lastRunDay: todayIso, lastSummaryText: msg } }));
+      return;
+    }
+    await handleChaseOverdue();
+    const localMsg = `Local maintenance check finished: ${eligibleEmailBrokers.length} unsent broker(s), ${formsQueueBrokers.length} form(s) pending.`;
+    setAutopilotResultText(localMsg);
+    setState((s) => ({ ...s, autopilotMeta: { ...s.autopilotMeta, lastRunDay: todayIso, lastSummaryText: localMsg } }));
+  };
+
+  const handleAddCustomTakedown = async (): Promise<void> => {
+    const nameClean = customName.trim();
+    const targetClean = customTarget.trim();
+    if (!nameClean || !targetClean) {
+      setAutopilotResultText('Enter both the site or broker name and either an https:// opt-out URL or privacy email.');
+      return;
+    }
+    const isEmail = targetClean.includes('@') && !targetClean.startsWith('http');
+    const customId = `custom-${nameClean.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20)}-${Date.now().toString(36).slice(-4)}`;
+    const newBroker: BrokerEntry = {
+      id: customId,
+      name: nameClean,
+      email: isEmail ? targetClean : undefined,
+      rights_url: isEmail ? undefined : targetClean,
+      priority: 'Standard',
+      notes: customNotes.trim(),
+    };
+    setState((s) => ({
+      ...s,
+      customBrokers: [...(s.customBrokers || []), newBroker],
+      queuedFormsIds: isEmail ? s.queuedFormsIds : Array.from(new Set([...s.queuedFormsIds, customId])),
+    }));
+    if (isEmail) {
+      setDraftedIds((prev) => Array.from(new Set([...prev, customId])));
+    }
+    await callApi('data_brokers_add_custom_request', {
+      name: nameClean,
+      url: isEmail ? '' : targetClean,
+      email: isEmail ? targetClean : '',
+      notes: customNotes.trim(),
+    }, { silent: true });
+    setAutopilotResultText(`Added custom request for ${nameClean} (${isEmail ? 'email draft' : 'Forms Assistant queue'}).`);
+    setCustomName('');
+    setCustomTarget('');
+    setCustomNotes('');
+  };
+
+  const handleCopyFieldWithPulse = async (label: string, value: string): Promise<void> => {
+    await callApi('copy_to_clipboard', { text: value });
+    setCopiedFieldLabel(`${label} copied`);
+  };
+
+  const safeActiveFormIdx = formsQueueBrokers.length > 0 ? Math.min(activeFormIdx, formsQueueBrokers.length - 1) : 0;
+  const spotlightFormBroker = formsQueueBrokers[safeActiveFormIdx] || null;
+
+  const handleAnalyzeActiveForm = async (): Promise<void> => {
+    if (!spotlightFormBroker) return;
+    const targetUrl = formUrlOf(spotlightFormBroker);
+    const res = await callApi('data_brokers_analyze_form', { ref: spotlightFormBroker.id, url: targetUrl }, { silent: true });
+    if (res.desktop_only) {
+      setFormSafetyPlans((prev) => ({
+        ...prev,
+        [spotlightFormBroker.id]: {
+          url: targetUrl,
+          made_with: 'browser-mode',
+          captcha_detected: false,
+          id_check: false,
+          auto_fill_ready: false,
+          confidence_pct: 0,
+          blocking_reasons: ['Inspecting remote forms safely over HTTPS runs in the Desktop runtime; use Open Form and 1-click Copy buttons below.'],
+          field_mappings: [],
+          google_prefill_url: '',
+        },
+      }));
+      return;
+    }
+    if (res.ok === false) {
+      setFormRunnerNotice(res.error || 'Could not analyze form.');
+      return;
+    }
+    const plan: FormSafetyPlan = {
+      url: String(res.url || targetUrl),
+      made_with: String(res.made_with || 'unknown'),
+      captcha_detected: Boolean(res.captcha_detected),
+      id_check: Boolean(res.id_check),
+      auto_fill_ready: Boolean(res.auto_fill_ready),
+      confidence_pct: Number(res.confidence_pct || 0),
+      blocking_reasons: Array.isArray(res.blocking_reasons) ? (res.blocking_reasons as string[]) : [],
+      field_mappings: Array.isArray(res.field_mappings) ? (res.field_mappings as FormFieldMapping[]) : [],
+      google_prefill_url: String(res.google_prefill_url || ''),
+      meaning: String(res.meaning || ''),
+    };
+    setFormSafetyPlans((prev) => ({ ...prev, [spotlightFormBroker.id]: plan }));
+    setFormRunnerNotice(
+      plan.auto_fill_ready
+        ? `100% deterministic match verified for ${spotlightFormBroker.name}. Review the exact pairs below before approving.`
+        : `Safe gate paused auto-fill for ${spotlightFormBroker.name}: ${plan.blocking_reasons[0] || 'complete manually.'}`,
+    );
+  };
+
+  const handleExecuteApprovedForm = async (): Promise<void> => {
+    if (!spotlightFormBroker) return;
+    if (!perFormConsentChecked[spotlightFormBroker.id]) {
+      setFormRunnerNotice('Check the per-form agreement box after reviewing every field mapping first.');
+      return;
+    }
+    const res = await callApi('data_brokers_execute_assisted_form', {
+      ref: spotlightFormBroker.id,
+      confirm_each: true,
+      auto_submit: Boolean(perFormAutoSubmitChecked[spotlightFormBroker.id]),
+    }, { silent: true });
+    if (res.desktop_only) {
+      setFormRunnerNotice('Open Form in a new tab and use the 1-click Copy buttons below; desktop Playwright pre-fill runs on the Desktop build.');
+      return;
+    }
+    if (res.ok === false) {
+      setFormRunnerNotice(res.error || 'Assisted pre-fill blocked.');
+      return;
+    }
+    setFormRunnerNotice(String(res.message || 'Assisted form session completed.'));
+    if (res.submitted) {
+      setState((s) => ({
+        ...s,
+        sentIds: Array.from(new Set([...s.sentIds, spotlightFormBroker.id])),
+        queuedFormsIds: s.queuedFormsIds.filter((id) => id !== spotlightFormBroker.id),
+      }));
+    }
+  };
+
+  const handleSubmitActiveFormAndNext = async (): Promise<void> => {
+    if (!spotlightFormBroker) return;
+    const finishedId = spotlightFormBroker.id;
+    setState((s) => ({
+      ...s,
+      sentIds: Array.from(new Set([...s.sentIds, finishedId])),
+      queuedFormsIds: s.queuedFormsIds.filter((id) => id !== finishedId),
+    }));
+    setFormRunnerNotice(`Marked ${spotlightFormBroker.name} as submitted and loaded next form.`);
+    setActiveFormIdx((idx) => Math.max(0, Math.min(idx, formsQueueBrokers.length - 2)));
+    await callApi('data_brokers_bulk_mark_sent', { refs: [finishedId] }, { silent: true });
+  };
+
+  const applicableTotalCount = applicableBrokers.length;
+  const removedCleanCount = state.sentIds.filter((id) => state.trackerStatuses[id] === 'done' || state.trackerStatuses[id] === 'no_record').length;
+  const activeCoveredCount = state.sentIds.length;
+  const coveragePct = applicableTotalCount > 0 ? Math.round((activeCoveredCount / applicableTotalCount) * 100) : 0;
+
   const preview = activeBroker ? buildLetter(activeBroker) : null;
   const getTip = (key: string): string => catalog?.tooltips?.[key] || '';
 
@@ -1453,6 +1767,174 @@ export default function DataBrokersStudio(): React.ReactElement {
 
       {tab === 'profile' ? (
         <div {...stylex.props(fossStyles.sectionStack)}>
+          <div {...stylex.props(fossStyles.surfaceCard)}>
+            <div {...stylex.props(fossStyles.rowBetween)}>
+              <div>
+                <strong>One-Click Removal Autopilot</strong>
+                <div {...stylex.props(fossStyles.muted)}>
+                  Enter your name, email, and jurisdiction below, pick Local Batch or Auto Mail, and press Start Full Removal.
+                </div>
+              </div>
+              <div {...stylex.props(fossStyles.rowWrap)}>
+                <button
+                  type="button"
+                  title={ACTION_TIPS.startAutopilot}
+                  data-testid="data_brokers.autopilot_start_btn"
+                  className="ui-pulse-confirm"
+                  {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                  onClick={handleStartFullRemovalClick}
+                >
+                  Start Full Removal
+                </button>
+                <button
+                  type="button"
+                  title={ACTION_TIPS.maintenanceSweep}
+                  data-testid="data_brokers.autopilot_sweep_btn"
+                  className="ui-pulse-confirm"
+                  {...stylex.props(fossStyles.btn)}
+                  onClick={() => void handleMaintenanceSweep()}
+                >
+                  Run Maintenance Sweep
+                </button>
+              </div>
+            </div>
+
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <span {...stylex.props(fossStyles.badge)}>Applicable Brokers: {applicableTotalCount}</span>
+              <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)}>In Progress: {activeCoveredCount} ({coveragePct}%)</span>
+              <span {...stylex.props(fossStyles.badge)}>Removed Clean: {removedCleanCount}</span>
+              <span {...stylex.props(fossStyles.badge)}>Re-Check Cycle: {state.mailSettings.againDays}d</span>
+              <button
+                type="button"
+                title={ACTION_TIPS.openFormsAssistant}
+                data-testid="data_brokers.jump_forms_btn"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => setTab('forms')}
+              >
+                Open Forms Assistant ({formsQueueBrokers.length})
+              </button>
+            </div>
+            <progress max={Math.max(1, applicableTotalCount)} value={activeCoveredCount} {...stylex.props(fossStyles.inputFull)} />
+
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <select
+                title={ACTION_TIPS.quickProvider}
+                data-testid="data_brokers.quick_provider_select"
+                aria-label="Mail delivery mode"
+                value={quickProviderPreset}
+                onChange={(e) => handleApplyProviderPreset(e.target.value)}
+                {...stylex.props(fossStyles.input)}
+              >
+                <option value="local">Mode: Local Batch (.eml ZIP + Mailto, no password)</option>
+                <option value="gmail">Auto Mail: Gmail App Password (smtp.gmail.com)</option>
+                <option value="yahoo">Auto Mail: Yahoo App Password (smtp.mail.yahoo.com)</option>
+                <option value="icloud">Auto Mail: iCloud App Password (smtp.mail.me.com)</option>
+              </select>
+              {quickProviderPreset !== 'local' ? (
+                <input
+                  type="password"
+                  title={getTip('App password')}
+                  data-testid="data_brokers.quick_pass_input"
+                  value={mailPassword}
+                  onChange={(e) => setMailPassword(e.target.value)}
+                  placeholder="16-char App Password (session memory only)"
+                  aria-label="Quick app password"
+                  {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+                />
+              ) : null}
+            </div>
+
+            {autopilotResultText ? (
+              <span {...stylex.props(fossStyles.muted)} data-testid="data_brokers.autopilot_status">{autopilotResultText}</span>
+            ) : state.autopilotMeta.lastRunDay ? (
+              <span {...stylex.props(fossStyles.muted)}>Last Autopilot run: {state.autopilotMeta.lastRunDay} ({state.autopilotMeta.lastSummaryText})</span>
+            ) : null}
+
+            {autopilotConfirmOpen ? (
+              <div {...stylex.props(fossStyles.surfaceCard)} data-testid="data_brokers.autopilot_confirm_panel">
+                <strong>Confirm Before Starting Removal Sweep</strong>
+                <span {...stylex.props(fossStyles.muted)}>
+                  Ready to process {eligibleEmailBrokers.length} email broker(s) and {eligibleFormBrokers.length} web-form broker(s) using From address {fromEmail}. Third-party CAPTCHA forms always stay manual; nothing is submitted without explicit per-form consent.
+                </span>
+                <span {...stylex.props(fossStyles.muted)}>{providerLimitWarning}</span>
+                <textarea readOnly title={ACTION_TIPS.letterBody} data-testid="data_brokers.autopilot_disclosure_preview" aria-label="Autopilot disclosure summary" value={disclosure.text} {...stylex.props(fossStyles.codeArea)} />
+                <label {...stylex.props(fossStyles.rowWrap)}>
+                  <input
+                    type="checkbox"
+                    data-testid="data_brokers.autopilot_consent_chk"
+                    checked={autopilotConsentChecked}
+                    onChange={(e) => setAutopilotConsentChecked(e.target.checked)}
+                  />
+                  <span>I authorize generating and dispatching my removal requests with these checked search identifiers only.</span>
+                </label>
+                <div {...stylex.props(fossStyles.rowWrap)}>
+                  <button
+                    type="button"
+                    title={ACTION_TIPS.startAutopilot}
+                    data-testid="data_brokers.autopilot_confirm_btn"
+                    className="ui-pulse-confirm"
+                    {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                    onClick={() => void handleConfirmAutopilotRun()}
+                  >
+                    Confirm &amp; Run Removal
+                  </button>
+                  <button
+                    type="button"
+                    title={ACTION_TIPS.startAutopilot}
+                    data-testid="data_brokers.autopilot_cancel_btn"
+                    {...stylex.props(fossStyles.btn)}
+                    onClick={() => setAutopilotConfirmOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            <div {...stylex.props(fossStyles.rowWrap)}>
+              <input
+                type="text"
+                title={ACTION_TIPS.customTakedown}
+                data-testid="data_brokers.custom_name_input"
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                placeholder="Site or broker name"
+                aria-label="Custom site or broker name"
+                {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+              />
+              <input
+                type="text"
+                title={ACTION_TIPS.customTakedown}
+                data-testid="data_brokers.custom_target_input"
+                value={customTarget}
+                onChange={(e) => setCustomTarget(e.target.value)}
+                placeholder="Opt-out URL or email"
+                aria-label="Custom opt-out URL or email"
+                {...stylex.props(fossStyles.input, fossStyles.inputGrow)}
+              />
+              <input
+                type="text"
+                title={ACTION_TIPS.customTakedown}
+                data-testid="data_brokers.custom_notes_input"
+                value={customNotes}
+                onChange={(e) => setCustomNotes(e.target.value)}
+                placeholder="Notes (optional)"
+                aria-label="Custom listing notes"
+                {...stylex.props(fossStyles.input)}
+              />
+              <button
+                type="button"
+                title={ACTION_TIPS.customTakedown}
+                data-testid="data_brokers.custom_add_btn"
+                className="ui-pulse-confirm"
+                {...stylex.props(fossStyles.btn)}
+                onClick={() => void handleAddCustomTakedown()}
+              >
+                Add Custom Takedown
+              </button>
+            </div>
+          </div>
+
           <div {...stylex.props(fossStyles.surfaceCard)}>
             <div {...stylex.props(fossStyles.rowBetween)}>
               <strong>Names (Legal Name, Aliases &amp; Former Names)</strong>
@@ -2164,6 +2646,161 @@ export default function DataBrokersStudio(): React.ReactElement {
 
       {tab === 'forms' ? (
         <div {...stylex.props(fossStyles.sectionStack)}>
+          <div {...stylex.props(fossStyles.surfaceCard)} data-testid="data_brokers.form_runner_card">
+            <div {...stylex.props(fossStyles.rowBetween)}>
+              <strong>
+                {spotlightFormBroker
+                  ? `Step-by-Step Form Assistant (${safeActiveFormIdx + 1} of ${formsQueueBrokers.length}): ${spotlightFormBroker.name}`
+                  : 'Step-by-Step Form Assistant (All Clear)'}
+              </strong>
+              <div {...stylex.props(fossStyles.rowWrap)}>
+                <button
+                  type="button"
+                  title={ACTION_TIPS.openFormsAssistant}
+                  data-testid="data_brokers.form_prev_btn"
+                  disabled={formsQueueBrokers.length <= 1}
+                  {...stylex.props(fossStyles.btn)}
+                  onClick={() => setActiveFormIdx((idx) => (idx <= 0 ? Math.max(0, formsQueueBrokers.length - 1) : idx - 1))}
+                >
+                  Previous Form
+                </button>
+                <button
+                  type="button"
+                  title={ACTION_TIPS.openFormsAssistant}
+                  data-testid="data_brokers.form_next_btn"
+                  disabled={formsQueueBrokers.length <= 1}
+                  {...stylex.props(fossStyles.btn)}
+                  onClick={() => setActiveFormIdx((idx) => (formsQueueBrokers.length ? (idx + 1) % formsQueueBrokers.length : 0))}
+                >
+                  Next Form
+                </button>
+                <button
+                  type="button"
+                  title={ACTION_TIPS.submitAndNextForm}
+                  data-testid="data_brokers.form_submit_next_btn"
+                  disabled={!spotlightFormBroker}
+                  className="ui-pulse-confirm"
+                  {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                  onClick={() => void handleSubmitActiveFormAndNext()}
+                >
+                  Mark Submitted &amp; Load Next
+                </button>
+              </div>
+            </div>
+            {spotlightFormBroker ? (
+              <div {...stylex.props(fossStyles.sectionStack)}>
+                <div {...stylex.props(fossStyles.rowWrap)}>
+                  <span {...stylex.props(fossStyles.badge)}>{spotlightFormBroker.priority || 'Standard'}</span>
+                  <span {...stylex.props(fossStyles.muted)}>{formUrlOf(spotlightFormBroker)}</span>
+                </div>
+                <div {...stylex.props(fossStyles.rowWrap)}>
+                  <a
+                    title={ACTION_TIPS.openForm}
+                    data-testid="data_brokers.spotlight_open_form_link"
+                    href={formUrlOf(spotlightFormBroker) || '#'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                  >
+                    Open Form
+                  </a>
+                  <button
+                    type="button"
+                    title={ACTION_TIPS.copyLetter}
+                    data-testid="data_brokers.spotlight_copy_text_btn"
+                    className="ui-pulse-confirm"
+                    {...stylex.props(fossStyles.btn)}
+                    onClick={() => void handleCopyFieldWithPulse('Request text', buildLetter(spotlightFormBroker).body)}
+                  >
+                    Copy Request Text
+                  </button>
+                  <button
+                    type="button"
+                    title={ACTION_TIPS.analyzeFormSafe}
+                    data-testid="data_brokers.analyze_active_form_btn"
+                    className="ui-pulse-confirm"
+                    {...stylex.props(fossStyles.btn)}
+                    onClick={() => void handleAnalyzeActiveForm()}
+                  >
+                    Analyze Form &amp; Auto-Fill Safety (Uses Network)
+                  </button>
+                </div>
+                {copiedFieldLabel ? <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)}>{copiedFieldLabel}</span> : null}
+                {formRunnerNotice ? <span {...stylex.props(fossStyles.muted)}>{formRunnerNotice}</span> : null}
+                {formSafetyPlans[spotlightFormBroker.id] ? (
+                  <div {...stylex.props(fossStyles.surfaceCard)}>
+                    <div {...stylex.props(fossStyles.rowBetween)}>
+                      <strong>
+                        Safe Auto-Fill Audit ({formSafetyPlans[spotlightFormBroker.id].confidence_pct}% deterministic match)
+                      </strong>
+                      <span {...stylex.props(fossStyles.badge)}>
+                        {formSafetyPlans[spotlightFormBroker.id].auto_fill_ready ? 'Verified Safe for Consent Pre-Fill' : 'Manual Assisted Mode'}
+                      </span>
+                    </div>
+                    {formSafetyPlans[spotlightFormBroker.id].blocking_reasons.map((reason, rIdx) => (
+                      <span key={`blk-${rIdx}`} {...stylex.props(fossStyles.muted)}>{reason}</span>
+                    ))}
+                    {formSafetyPlans[spotlightFormBroker.id].auto_fill_ready ? (
+                      <div {...stylex.props(fossStyles.sectionStack)}>
+                        {formSafetyPlans[spotlightFormBroker.id].field_mappings
+                          .filter((m) => m.mapped)
+                          .map((m, mIdx) => (
+                            <span key={`map-${mIdx}`} {...stylex.props(fossStyles.muted)}>
+                              <strong>{m.label}:</strong> {m.mapped_value}
+                            </span>
+                          ))}
+                        <label {...stylex.props(fossStyles.rowWrap)}>
+                          <input
+                            type="checkbox"
+                            data-testid="data_brokers.approve_form_chk"
+                            checked={Boolean(perFormConsentChecked[spotlightFormBroker.id])}
+                            onChange={(e) => setPerFormConsentChecked((prev) => ({ ...prev, [spotlightFormBroker.id]: e.target.checked }))}
+                          />
+                          <span>I reviewed this specific form and approve filling only these verified fields.</span>
+                        </label>
+                        <label {...stylex.props(fossStyles.rowWrap)}>
+                          <input
+                            type="checkbox"
+                            data-testid="data_brokers.approve_autosubmit_chk"
+                            checked={Boolean(perFormAutoSubmitChecked[spotlightFormBroker.id])}
+                            onChange={(e) => setPerFormAutoSubmitChecked((prev) => ({ ...prev, [spotlightFormBroker.id]: e.target.checked }))}
+                          />
+                          <span>Also submit this approved form automatically if zero CAPTCHA appears.</span>
+                        </label>
+                        <div {...stylex.props(fossStyles.rowWrap)}>
+                          <button
+                            type="button"
+                            title={ACTION_TIPS.approvePrefillForm}
+                            data-testid="data_brokers.approve_prefill_btn"
+                            className="ui-pulse-confirm"
+                            {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)}
+                            onClick={() => void handleExecuteApprovedForm()}
+                          >
+                            Approve &amp; Pre-Fill This Form
+                          </button>
+                          {formSafetyPlans[spotlightFormBroker.id].google_prefill_url ? (
+                            <a
+                              title={ACTION_TIPS.openForm}
+                              data-testid="data_brokers.google_prefill_link"
+                              href={formSafetyPlans[spotlightFormBroker.id].google_prefill_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              {...stylex.props(fossStyles.btn)}
+                            >
+                              Open Verified Pre-Filled Google Form
+                            </a>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <span {...stylex.props(fossStyles.muted)}>No web forms are currently pending. Click Start Full Removal on Start &amp; Profile to queue eligible brokers.</span>
+            )}
+          </div>
+
           <div {...stylex.props(fossStyles.surfaceCard)}>
             <div {...stylex.props(fossStyles.rowBetween)}>
               <strong>Interactive Web Forms Queue ({formsQueueBrokers.length} pending)</strong>
@@ -2178,7 +2815,7 @@ export default function DataBrokersStudio(): React.ReactElement {
               </button>
             </div>
             <span {...stylex.props(fossStyles.muted)}>
-              Who gets what: This tool never auto-submits third-party web forms. Only the checked search fields shown below are copied when you click a button; your reply-only burner email stays out.
+              Who gets what: This tool never auto-submits third-party web forms without your per-form consent and 100% deterministic verification. Only checked search fields copy below; your reply-only burner email stays out.
             </span>
             {formActionNotice ? <span {...stylex.props(fossStyles.muted)}>{formActionNotice}</span> : null}
             <div {...stylex.props(fossStyles.rowWrap)}>
@@ -2188,8 +2825,9 @@ export default function DataBrokersStudio(): React.ReactElement {
                   type="button"
                   title={ACTION_TIPS.copyProfileField}
                   data-testid={`data_brokers.copy_field_${idx}`}
+                  className="ui-pulse-confirm"
                   {...stylex.props(fossStyles.btn)}
-                  onClick={() => void callApi('copy_to_clipboard', { text: fld.value })}
+                  onClick={() => void handleCopyFieldWithPulse(fld.label, fld.value)}
                 >
                   Copy {fld.label}
                 </button>

@@ -367,9 +367,207 @@ window.FOSS = window.FOSS || {};
       "data-testid": "data_brokers-law-summary"
     });
 
+    var scorecardRow = window.FOSS.dom.el("div", {
+      className: "row gap-2 flex-wrap",
+      "data-testid": "data_brokers-scorecard-strip"
+    });
+    var autopilotStatusEl = window.FOSS.dom.el("div", {
+      className: "text-xs text-muted",
+      "data-testid": "data_brokers-autopilot-status",
+      text: "Save your details or click Start Full Removal to draft all eligible opt-outs and queue web forms in one step."
+    });
+
+    function saveProfileFromInputs() {
+      var namesList = [{ value: nameInput.value, kind: "legal", include: true }];
+      String(aliasesInput.value || "").split(",").forEach(function (a) {
+        var clean = a.trim();
+        if (clean) namesList.push({ value: clean, kind: "alias", include: true });
+      });
+      var emailsList = [{
+        value: emailInput.value,
+        role: replyOnlySwitch.isChecked() ? "reply_only" : "search",
+        include: !replyOnlySwitch.isChecked()
+      }];
+      if (email2Input.value.trim()) {
+        emailsList.push({ value: email2Input.value.trim(), role: "search", include: true });
+      }
+      String(extraSearchEmailsInput.value || "").split(",").forEach(function (em) {
+        var clean = em.trim();
+        if (clean) emailsList.push({ value: clean, role: "search", include: true });
+      });
+      var locsList = [{ city: cityInput.value, region: regionInput.value, country: countryInput.value, kind: "current", include: true }];
+      String(pastLocationsInput.value || "").split(";").forEach(function (seg) {
+        var parts = seg.split(",").map(function (s) { return s.trim(); });
+        if (parts.some(Boolean)) {
+          locsList.push({ city: parts[0] || "", region: parts[1] || "", country: parts[2] || "", kind: "past", include: true });
+        }
+      });
+      var phonesList = [];
+      String(phonesInput.value || "").split(",").forEach(function (ph) {
+        var clean = ph.trim();
+        if (clean) phonesList.push({ value: clean, include: includePhoneChk.isChecked() });
+      });
+      return window.FOSS.api("data_brokers_save_profile", {
+        name: nameInput.value,
+        email: emailInput.value,
+        email2: email2Input.value,
+        city: cityInput.value,
+        region: regionInput.value,
+        country: countryInput.value,
+        place: placeSelect.value || "us_other",
+        reply_only: replyOnlySwitch.isChecked(),
+        names: namesList,
+        emails: emailsList,
+        locations: locsList,
+        phones: phonesList,
+        street_address: streetInput.value,
+        include_street_address: includeStreetChk.isChecked(),
+        date_of_birth: dobInput.value,
+        include_date_of_birth: includeDobChk.isChecked()
+      });
+    }
+
+    var startAutopilotBtn = window.FOSS.dom.el("button", {
+      title: "Validate profile, draft all eligible email & form requests, check replies, follow up overdue items, and send confirmed mail",
+      className: "btn btn-primary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-autopilot-start-btn",
+      text: "Start Full Removal",
+      onClick: function () {
+        clearError();
+        saveProfileFromInputs().then(function (saveRes) {
+          if (saveRes && saveRes.ok === false) {
+            showError(saveRes.error || "Please complete your Name, Email, and Jurisdiction first.");
+            return;
+          }
+          var pwField = window.FOSS.dom.el("input", {
+            type: "password",
+            className: "input input-sm",
+            placeholder: "Optional 16-char Gmail/Yahoo/iCloud App Password (leave empty for Local Send Page only)"
+          });
+          var agreeChk = window.FOSS.dom.el("input", { type: "checkbox" });
+          var agreeLabel = window.FOSS.dom.el("label", { className: "row gap-2 text-xs" }, [
+            agreeChk,
+            document.createTextNode("I confirm sending or drafting removal requests containing ONLY my checked search identifiers.")
+          ]);
+          var body = window.FOSS.dom.el("div", { className: "stack-sm" }, [
+            window.FOSS.dom.el("p", { className: "text-xs text-muted", text: "This will draft letters for all eligible email brokers, place web-form brokers in your Forms Queue, run overdue chases, and dispatch SMTP mail only if an App Password is provided." }),
+            window.FOSS.components.field("App Password (Optional)", pwField),
+            agreeLabel
+          ]);
+          window.FOSS.dialogs.custom({
+            title: "Confirm One-Click Full Removal",
+            body: body,
+            confirmText: "Confirm & Run Removal"
+          }).then(function (accepted) {
+            if (!accepted) return;
+            if (!agreeChk.checked) {
+              window.FOSS.toast.show("Check the authorization box before running Autopilot.", "error");
+              return;
+            }
+            window.FOSS.api("data_brokers_run_autopilot", {
+              password: pwField.value || "",
+              check_replies: Boolean(pwField.value),
+              send_emails: Boolean(pwField.value)
+            }).then(function (apRes) {
+              if (apRes.ok === false) {
+                showError(apRes.error || "Autopilot sweep failed");
+                return;
+              }
+              autopilotStatusEl.textContent = "Autopilot complete: " + (apRes.emails_sent || 0) + " sent, " + (apRes.email_drafts_created || 0) + " drafted, " + (apRes.forms_pending_total || 0) + " form(s) queued.";
+              window.FOSS.toast.show("Full removal sweep finished", "success");
+              refreshView();
+            });
+          });
+        });
+      }
+    });
+
+    var sweepAutopilotBtn = window.FOSS.dom.el("button", {
+      title: "Run continuous maintenance sweep for replies, overdue reminders, and due re-checks",
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-autopilot-sweep-btn",
+      text: "Run Maintenance Sweep",
+      onClick: function () {
+        clearError();
+        window.FOSS.api("data_brokers_run_autopilot", {
+          check_replies: false,
+          send_emails: false
+        }).then(function (apRes) {
+          if (apRes.ok === false) {
+            showError(apRes.error || "Maintenance sweep failed");
+            return;
+          }
+          autopilotStatusEl.textContent = "Sweep finished: " + (apRes.reminders_generated || 0) + " reminder(s), " + (apRes.complaints_ready || 0) + " complaint(s), " + (apRes.relisted_rechecks || 0) + " due re-check(s).";
+          refreshView();
+        });
+      }
+    });
+
+    var customSiteNameIn = window.FOSS.dom.el("input", {
+      type: "text",
+      className: "input input-sm",
+      placeholder: "Custom site name",
+      "data-testid": "data_brokers-custom-name-input",
+      "aria-label": "Custom site name"
+    });
+    var customSiteTargetIn = window.FOSS.dom.el("input", {
+      type: "text",
+      className: "input input-sm grow",
+      placeholder: "https://site.example/optout or privacy@site.example",
+      "data-testid": "data_brokers-custom-target-input",
+      "aria-label": "Custom opt-out URL or email"
+    });
+    var addCustomBtn = window.FOSS.dom.el("button", {
+      title: "Add a specific people-search URL or email directly to your removal queue",
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-custom-add-btn",
+      text: "Add Custom Takedown",
+      onClick: function () {
+        clearError();
+        var cleanName = String(customSiteNameIn.value || "").trim();
+        var cleanTarget = String(customSiteTargetIn.value || "").trim();
+        if (!cleanName || !cleanTarget) {
+          showError("Enter both custom site name and an https:// URL or email.");
+          return;
+        }
+        var isEmail = cleanTarget.indexOf("@") !== -1 && cleanTarget.indexOf("http") !== 0;
+        window.FOSS.api("data_brokers_add_custom_request", {
+          name: cleanName,
+          url: isEmail ? "" : cleanTarget,
+          email: isEmail ? cleanTarget : ""
+        }).then(function (cRes) {
+          if (cRes.ok === false) {
+            showError(cRes.error || "Failed to add custom takedown");
+            return;
+          }
+          customSiteNameIn.value = "";
+          customSiteTargetIn.value = "";
+          window.FOSS.toast.show("Added " + cleanName + " to " + (cRes.channel || "queue"), "success");
+          refreshView();
+        });
+      }
+    });
+
+    var autopilotCard = window.FOSS.dom.el("div", {
+      className: "card card-compact flex-col gap-2",
+      "data-testid": "data_brokers-autopilot-card"
+    }, [
+      window.FOSS.dom.el("div", { className: "row-between flex-wrap" }, [
+        window.FOSS.dom.el("strong", { className: "text-sm", text: "One-Click Removal Autopilot & Scorecard" }),
+        window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap" }, [startAutopilotBtn, sweepAutopilotBtn])
+      ]),
+      scorecardRow,
+      autopilotStatusEl,
+      window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap" }, [customSiteNameIn, customSiteTargetIn, addCustomBtn])
+    ]);
+
     panel.appendChild(window.FOSS.dom.el("div", { className: "tool-stack-workbench" }, [
       statusBar,
       errorBanner,
+      autopilotCard,
       setupCard,
       lawHost
     ]));
@@ -441,6 +639,22 @@ window.FOSS = window.FOSS || {};
           text: "Powered by gary23w/f-ck_data_brokers (MIT License). Data folder: " + (summary.home_dir || "~/.fosseverything/data_brokers") + ". You send the letters from your own mailbox and are responsible for them."
         })
       ]));
+
+      scorecardRow.replaceChildren();
+      var sc = summary.scorecard || {};
+      var funnel = sc.funnel || {};
+      [
+        ["Applicable", String(sc.applicable_total || summary.brokers_total || 0), "badge"],
+        ["In Progress", String(funnel.in_progress || 0) + " (" + String(sc.coverage_pct || 0) + "%)", "badge badge-accent"],
+        ["Forms Pending", String((summary.counts && summary.counts.form) || 0), "badge"],
+        ["Removed Clean", String(funnel.removed_clean || 0), "badge"],
+        ["Re-Check", String(sc.again_days || 180) + "d cycle", "badge"]
+      ].forEach(function (pair) {
+        scorecardRow.appendChild(window.FOSS.dom.el("span", {
+          className: pair[2] + " text-xs",
+          text: pair[0] + ": " + pair[1]
+        }));
+      });
     }
 
     function refreshView() {
@@ -1969,6 +2183,51 @@ window.FOSS = window.FOSS || {};
               });
             }
           });
+          var analyzeBtn = window.FOSS.dom.el("button", {
+            title: "Inspect this form page once (uses network) to check CAPTCHAs and 100% deterministic field matching",
+            className: "btn btn-secondary btn-sm",
+            type: "button",
+            text: "Analyze Safety (100% Gate)",
+            onClick: function () {
+              window.FOSS.api("data_brokers_analyze_form", { ref: item.ref }).then(function (aRes) {
+                if (aRes.ok === false) {
+                  window.FOSS.toast.show(aRes.error || "Analysis failed", "error");
+                  return;
+                }
+                if (aRes.auto_fill_ready) {
+                  var pairs = (aRes.field_mappings || []).filter(function (m) { return m.mapped; });
+                  var agreeChk = window.FOSS.dom.el("input", { type: "checkbox" });
+                  var subChk = window.FOSS.dom.el("input", { type: "checkbox" });
+                  var modalBody = window.FOSS.dom.el("div", { className: "stack-sm" }, [
+                    window.FOSS.dom.el("div", { className: "text-xs", text: "100% deterministic match, zero CAPTCHA detected. Exact values to fill for " + item.broker_name + ":" }),
+                    window.FOSS.dom.el("div", { className: "card card-compact text-xs font-mono" }, pairs.map(function (p) {
+                      return window.FOSS.dom.el("div", { text: p.label + " -> " + p.mapped_value });
+                    })),
+                    window.FOSS.dom.el("label", { className: "row gap-2 text-xs" }, [agreeChk, document.createTextNode("I approve filling ONLY these fields on this specific form.")]),
+                    window.FOSS.dom.el("label", { className: "row gap-2 text-xs" }, [subChk, document.createTextNode("Also click Submit if zero CAPTCHA appears at runtime.")])
+                  ]);
+                  window.FOSS.dialogs.custom({
+                    title: "Per-Form Verified Pre-Fill Consent",
+                    body: modalBody,
+                    confirmText: "Approve & Pre-Fill"
+                  }).then(function (okFill) {
+                    if (!okFill || !agreeChk.checked) return;
+                    window.FOSS.api("data_brokers_execute_assisted_form", {
+                      ref: item.ref,
+                      confirm_each: true,
+                      auto_submit: Boolean(subChk.checked)
+                    }).then(function (exRes) {
+                      window.FOSS.toast.show(exRes.message || "Assisted session finished", exRes.submitted ? "success" : "info");
+                      loadForms();
+                    });
+                  });
+                } else {
+                  window.FOSS.toast.show((aRes.blocking_reasons && aRes.blocking_reasons[0]) || "Manual assisted mode required", "info");
+                  loadForms();
+                }
+              });
+            }
+          });
           var idWallBtn = window.FOSS.dom.el("button", {
             title: "Escalate if this form demands a photo ID or government ID",
             className: "btn btn-ghost btn-sm",
@@ -1991,7 +2250,7 @@ window.FOSS = window.FOSS || {};
                 chk,
                 window.FOSS.dom.el("strong", { className: "text-xs", text: item.broker_name + " (" + item.ref + ")" })
               ]),
-              window.FOSS.dom.el("div", { className: "row gap-1 flex-wrap" }, [openBtn, copyTextBtn, checkFormBtn, idWallBtn])
+              window.FOSS.dom.el("div", { className: "row gap-1 flex-wrap" }, [openBtn, copyTextBtn, checkFormBtn, analyzeBtn, idWallBtn])
             ]),
             window.FOSS.dom.el("div", { className: "text-xs font-mono text-muted", text: item.form_url }),
             item.form_check ? window.FOSS.dom.el("div", { className: "text-xs", text: "Form inspection: " + (item.form_check.meaning || "") }) : null

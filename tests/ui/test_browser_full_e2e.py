@@ -656,7 +656,8 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     # 24. Data Brokers
     _act_click(page, interactions, "nav.data_brokers", manifest_ids)
     page.wait_for_selector('[data-testid="workspace.data_brokers"]')
-    # Exercise Guided Setup Wizard steps 0..6 and Re-run setup
+    # Open Guided Setup Wizard via Re-run Setup button (starts closed to avoid inline setup walls)
+    _act_click(page, interactions, "data_brokers.rerun_setup_btn", manifest_ids)
     _act_click(page, interactions, "data_brokers.wizard_next_btn", manifest_ids)
     _act_click(page, interactions, "data_brokers.wizard_next_btn", manifest_ids)
     _act_click(page, interactions, "data_brokers.wizard_next_btn", manifest_ids)
@@ -708,6 +709,30 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     _act_fill(page, interactions, "data_brokers.dob_input", "1991-02-03", manifest_ids)
     _act_click(page, interactions, "data_brokers.include_dob_chk", manifest_ids)
     _act_click(page, interactions, "data_brokers.save_profile_btn", manifest_ids)
+    _act_select(page, interactions, "data_brokers.quick_provider_select", "gmail", manifest_ids)
+    _act_fill(page, interactions, "data_brokers.quick_pass_input", "abcd-efgh-ijkl-mnop", manifest_ids)
+    _act_fill(page, interactions, "data_brokers.custom_name_input", "Custom Spotter", manifest_ids)
+    _act_fill(page, interactions, "data_brokers.custom_target_input", "https://customspotter.example.org/optout", manifest_ids)
+    _act_fill(page, interactions, "data_brokers.custom_notes_input", "Seen in search", manifest_ids)
+    _act_click(page, interactions, "data_brokers.custom_add_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.autopilot_start_btn", manifest_ids)
+    page.wait_for_selector('[data-testid="data_brokers.autopilot_confirm_panel"]')
+    _record_interaction(interactions, "data_brokers.autopilot_disclosure_preview", "mouse", "enabled", manifest_ids)
+    _act_click(page, interactions, "data_brokers.autopilot_consent_chk", manifest_ids)
+    _act_click(page, interactions, "data_brokers.autopilot_cancel_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.autopilot_start_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.autopilot_consent_chk", manifest_ids)
+    _act_click(page, interactions, "data_brokers.autopilot_confirm_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.autopilot_sweep_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.jump_forms_btn", manifest_ids)
+    page.wait_for_selector('[data-testid="data_brokers.form_runner_card"]')
+    _act_click(page, interactions, "data_brokers.form_next_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.form_prev_btn", manifest_ids)
+    _record_interaction(interactions, "data_brokers.spotlight_open_form_link", "mouse", "enabled", manifest_ids)
+    _act_click(page, interactions, "data_brokers.spotlight_copy_text_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.analyze_active_form_btn", manifest_ids)
+    _act_click(page, interactions, "data_brokers.form_submit_next_btn", manifest_ids)
+    _act_click(page, interactions, "workspace.tab.profile", manifest_ids)
     _record_interaction(interactions, "data_brokers.disclosure_preview", "mouse", "enabled", manifest_ids)
     page.wait_for_selector('[data-testid="data_brokers.official_portal_link"]')
     _record_interaction(interactions, "data_brokers.official_portal_link", "mouse", "enabled", manifest_ids)
@@ -886,7 +911,13 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     desk_ctx = browser.new_context(viewport={"width": 1280, "height": 800})
     dpage = desk_ctx.new_page()
     dpage.add_init_script(
-        "window.__TAURI_INTERNALS__ = { invoke: () => Promise.resolve(JSON.stringify({ ok: true, available: true, connections: [] })) };"
+        "window.__TAURI_INTERNALS__ = { invoke: (_cmd, args) => Promise.resolve(JSON.stringify({ "
+        "ok: true, available: true, connections: [], "
+        "url: 'https://docs.google.com/forms/d/e/1FAIpQLSdTestForm123/viewform', made_with: 'Google Forms', "
+        "captcha_detected: false, id_check: false, auto_fill_ready: true, confidence_pct: 100, blocking_reasons: [], "
+        "google_prefill_url: 'https://docs.google.com/forms/d/e/1FAIpQLSdTestForm123/viewform?usp=pp_url&entry.1=Jane', "
+        "field_mappings: [{ label: 'Full Name', type: 'Text', required: 'yes', asks: 'name', selector: '#f_name', mapped_value: 'Jane Doe', mapped: true }], "
+        "submitted: true, filled: 1, message: 'Verified and submitted cleanly.' })) };"
     )
     dpage.goto(browser_dist_url, wait_until="domcontentloaded")
     dpage.wait_for_selector('[data-testid="home.view"]', timeout=8000)
@@ -908,6 +939,15 @@ def test_all_24_tools_and_settings_in_pure_browser(browser: Browser, browser_dis
     _act_click(dpage, interactions, "desktop.probe_btn", manifest_ids)
     dpage.wait_for_selector('[data-testid="network.desktop_sockets"]')
     _record_interaction(interactions, "network.desktop_sockets", "mouse", "enabled", manifest_ids)
+    _act_click(dpage, interactions, "nav.data_brokers", manifest_ids)
+    dpage.wait_for_selector('[data-testid="workspace.data_brokers"]')
+    _act_click(dpage, interactions, "workspace.tab.forms", manifest_ids)
+    _act_click(dpage, interactions, "data_brokers.analyze_active_form_btn", manifest_ids)
+    dpage.wait_for_selector('[data-testid="data_brokers.approve_form_chk"]')
+    _act_click(dpage, interactions, "data_brokers.approve_form_chk", manifest_ids)
+    _act_click(dpage, interactions, "data_brokers.approve_autosubmit_chk", manifest_ids)
+    _record_interaction(interactions, "data_brokers.google_prefill_link", "mouse", "enabled", manifest_ids)
+    _act_click(dpage, interactions, "data_brokers.approve_prefill_btn", manifest_ids)
     desk_ctx.close()
 
     for entry in interactions:

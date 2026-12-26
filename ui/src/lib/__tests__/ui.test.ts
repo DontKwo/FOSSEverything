@@ -255,5 +255,7 @@ describe('Browser client engines across tools', () => {
     expect(migrated.mailSettings.againDays).toBe(90);
     expect(migrated.learnedRules).toEqual(['done: purged from database']);
     expect(migrated.trackerStatuses).toEqual({});
+    expect(migrated.customBrokers).toEqual([]);
+    expect(migrated.autopilotMeta.intervalDays).toBe(30);
   });
 });
