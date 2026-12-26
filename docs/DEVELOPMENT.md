@@ -52,10 +52,10 @@ Output directory: `dist/FOSSEverything/`.
 
 ## Architecture Overview
 
-1. **Rust Core & WASM Engine (`crates/foss-core`, `crates/foss-wasm`)**: Pure-Rust domain implementations (encoding, text/words, GFM Markdown, scientific units, structured data conversion, palettes, QR/barcodes, archive inspection/creation, metadata stripping, STL/OBJ inspection, PDF inspection, ATS scoring) shared across desktop native IPC, browser WASM, and Android APK.
-2. **Astryx React 19 Interface (`ui/`)**: Strict TypeScript UI using StyleX tokens and `@dontkwo/astryx-ui`, compiled with Vite into `ui/dist/`.
-3. **Tauri v2 Desktop Host (`src-tauri/`)**: Lightweight native executable embedding `ui/dist/`, linked with `foss-core` + `adt-tauri-host`, spawning `app/worker.py` (`main.py --worker`) lazily only for native C/ML/OS studios.
-4. **Python Worker & Feature Layer (`app/worker.py`, `app/features/`, `app/web/api/`)**: Headless JSON-RPC sidecar backing `PyMuPDF`, `cadquery-ocp`, `rembg`, `opencv`, `ffmpeg`, `yt-dlp`, `h5py`, and OS network/username tools without GUI dependencies.
+1. **Python Domain Layer (`app/features/`)**: Headless pure-Python processing modules with zero GUI dependencies.
+2. **Frontend Container (`main.py` + `pywebview`)**: Native OS webview host with drag-and-drop routing, single-instance IPC (`127.0.0.1:47891`), and `--self-test` / `--configure` flags.
+3. **Web Interface (`app/web/`)**: Vanilla HTML5, CSS3, and JavaScript loaded locally.
+4. **RPC Bridge (`app/web/api/`)**: Mixin-based `WebApi` methods exposed via `@api_method` returning `ok()` or `fail()`.
 
 ---
 

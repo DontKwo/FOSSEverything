@@ -40,8 +40,7 @@ def calc_scenario_audit_errors(
     sc_fn: Any,
 ) -> list[str]:
     # Execute UI scenario and return unallowed audit findings.
-    if tool_id == "none":
-        raise AssertionError("No UI scenarios discovered yet")
+    assert tool_id != "none", "No scenarios discovered yet"
     if hasattr(api, "_dialog_answers"):
         api._dialog_answers.clear()
     vp = next(v for v in VIEWPORTS if v["id"] == vp_id)

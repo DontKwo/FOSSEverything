@@ -73,7 +73,7 @@ def make_py_call_handler(api: Any) -> Callable[[str, str], str]:
             method = getattr(api, name)
             res = method(*args)
             return json.dumps(res, default=str)
-        except (AttributeError, ImportError, ValueError, TypeError, OSError, RuntimeError, json.JSONDecodeError) as exc:
+        except Exception as exc:
             return json.dumps({"ok": False, "error": str(exc)})
 
     return py_call_handler
@@ -420,6 +420,7 @@ class BaseApi:
         # Open URL in default web browser.
         require(params, "url")
         target_url = str(params["url"]).strip()
+        import webbrowser  # noqa: 13
         webbrowser.open(target_url)
         return ok()
 
@@ -470,7 +471,7 @@ class BaseApi:
                     finally:
                         user32.CloseClipboard()
                 return ok()
-            except (AttributeError, OSError, UnicodeEncodeError, ValueError, TypeError) as exc:
+            except Exception as exc:
                 return fail(f"Clipboard unavailable: {exc}", code="ClipboardError")
         return ok()
 
@@ -646,8 +647,8 @@ class BaseApi:
                 try:
                     if self._window:
                         self._window.destroy()
-                except (AttributeError, OSError, RuntimeError) as close_err:
-                    _ = close_err
+                except Exception:  # noqa: 10
+                    pass
                 os._exit(0)
 
             threading.Timer(0.9, _exit_for_update).start()

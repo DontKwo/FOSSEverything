@@ -117,7 +117,6 @@ def test_every_law_citation_has_source_url_and_verified_date() -> None:
 
     meta_path = Path("app/features/data_brokers/vendor/data/laws_metadata.json")
     raw_meta = json.loads(meta_path.read_text(encoding="utf-8"))["laws"]
-    catalog = json.loads(Path("ui/src/data/data_brokers_catalog.json").read_text(encoding="utf-8"))
 
     for place_key, (_, law_code) in laws.PLACES.items():
         assert law_code in raw_meta, f"Missing metadata for {place_key} ({law_code})"
@@ -132,9 +131,6 @@ def test_every_law_citation_has_source_url_and_verified_date() -> None:
         last_verified = str(entry.get("last_verified", "")).strip()
         assert source_url.startswith("https://"), f"{law_code} invalid source_url: {source_url!r}"
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", last_verified), f"{law_code} invalid last_verified: {last_verified!r}"
-        assert place_key in catalog["places"]
-        assert catalog["law_metadata"][law_code]["source_url"] == source_url
-        assert catalog["law_metadata"][law_code]["last_verified"] == last_verified
 
 
 def test_us_other_honest_fallback_and_state_registries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -759,10 +755,7 @@ def test_phase10_docs_honesty_license_consistency_and_disclaimer() -> None:
     for term in ("registry refresh", "smtp", "imap", "form", "links"):
         assert term in low_priv, f"PRIVACY.md missing network disclosure term: {term}"
 
-    tsx_src = Path("ui/src/views/tools/DataBrokersStudio.tsx").read_text(encoding="utf-8").lower()
     js_src = Path("app/web/js/tools/data_brokers.js").read_text(encoding="utf-8").lower()
-    assert "not legal advice" in tsx_src
-    assert "results not guaranteed" in tsx_src
     assert "not legal advice" in js_src
     assert "results are not guaranteed" in js_src
 

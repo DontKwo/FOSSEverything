@@ -101,9 +101,6 @@ Name: "autostart"; Description: "Launch FOSSEverything automatically at Windows 
 [Files]
 Source: "..\dist\FOSSEverything\*"; DestDir: "{app}"; Components: main; Flags: ignoreversion recursesubdirs createallsubdirs
 
-[InstallDelete]
-Type: files; Name: "{%TEMP}\fosseverything-desktop.instance.lock"
-
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Comment: "All-in-one offline desktop utility suite"; AppUserModelID: "FOSSEverything.DesktopApp"; Components: main
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; AppUserModelID: "FOSSEverything.DesktopApp"; Tasks: desktopicon
@@ -117,7 +114,6 @@ Filename: "{app}\{#MyAppExeName}"; Check: ShouldRelaunchAfterSilentUpdate; Flags
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
-Type: filesandordirs; Name: "{app}\foss-worker"
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: files; Name: "{app}\*.log"
 Type: files; Name: "{app}\*.tmp"
@@ -729,13 +725,9 @@ end;
 procedure StopRunningAppForUninstall();
 var
   ResultCode: Integer;
-  TempRoot: String;
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(300);
-  TempRoot := RemoveBackslashUnlessRoot(Trim(ExpandConstant('{%TEMP|}')));
-  if TempRoot <> '' then
-    DeleteFile(TempRoot + '\fosseverything-desktop.instance.lock');
 end;
 
 procedure CleanupShellAndCapabilitiesRegistry();

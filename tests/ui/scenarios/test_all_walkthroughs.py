@@ -26,9 +26,13 @@ from tests.ui.scenarios.palette import SCENARIOS as PALETTE_SCENARIOS
 from tests.ui.scenarios.qr import SCENARIOS as QR_SCENARIOS
 
 
-def test_full_application_walkthrough(page: Page, api: Any, tmp_path: Path, fixtures: dict[str, str]) -> None:
+def test_full_application_walkthrough(page: Page, api: Any, tmp_path: Path) -> None:
     # Complete automated Playwright test exercising all 21 canonical tools sequentially.
-    api._dialog_answers.clear()
+    fixtures: dict[str, str] = {
+        "sample.pdf": str(Path("tests/ui/_fixtures/sample.pdf")),
+        "sample.png": str(Path("tests/ui/_fixtures/sample.png")),
+        "sample2.png": str(Path("tests/ui/_fixtures/sample.png")),
+    }
 
     # 1. PDF
     test_pdf_walkthrough(page, api, tmp_path)
@@ -40,86 +44,60 @@ def test_full_application_walkthrough(page: Page, api: Any, tmp_path: Path, fixt
     test_markdown_walkthrough(page, api, tmp_path)
 
     # 4. Resume
-    api._dialog_answers.clear()
-    test_resume_walkthrough(page, api, tmp_path, fixtures)
+    test_resume_walkthrough(page, api, tmp_path)
 
     # 5. Images
-    api._dialog_answers.clear()
     for _, sc in IMAGES_SCENARIOS:
-        api._dialog_answers.clear()
-        page.evaluate("window.FOSS.router.open('home')")
         sc(page, fixtures, api)
 
     # 6. Collage
-    api._dialog_answers.clear()
     test_collage_walkthrough(page, api, tmp_path)
 
     # 7. Palette
-    api._dialog_answers.clear()
     for _, sc in PALETTE_SCENARIOS:
-        api._dialog_answers.clear()
-        page.evaluate("window.FOSS.router.open('home')")
         sc(page, fixtures, api)
 
     # 8. Model3D
-    api._dialog_answers.clear()
     test_model3d_walkthrough(page, api, tmp_path)
 
     # 9. Media
-    api._dialog_answers.clear()
     test_media_walkthrough(page, api, tmp_path)
 
     # 10. Playlist
-    api._dialog_answers.clear()
     test_playlist_walkthrough(page, api, tmp_path)
 
     # 11. Converter
-    api._dialog_answers.clear()
     for _, sc in CONVERTER_SCENARIOS:
-        api._dialog_answers.clear()
-        page.evaluate("window.FOSS.router.open('home')")
         sc(page, fixtures, api)
 
     # 12. Compressor
-    api._dialog_answers.clear()
     test_compressor_walkthrough(page, api, tmp_path)
 
     # 13. Archive
-    api._dialog_answers.clear()
     test_archive_walkthrough(page, api, tmp_path)
 
     # 14. Renamer
-    api._dialog_answers.clear()
-    test_renamer_walkthrough(page, api, fixtures)
+    test_renamer_walkthrough(page, api, tmp_path)
 
     # 15. Metadata
-    api._dialog_answers.clear()
     test_metadata_walkthrough(page, api, tmp_path)
 
     # 16. QR
-    api._dialog_answers.clear()
     for _, sc in QR_SCENARIOS:
-        api._dialog_answers.clear()
-        page.evaluate("window.FOSS.router.open('home')")
         sc(page, fixtures, api)
 
     # 17. Network Monitor
-    api._dialog_answers.clear()
-    test_network_monitor_walkthrough(page, fixtures, api)
+    test_network_monitor_walkthrough(page, api, tmp_path)
 
     # 18. Unit Converter
-    api._dialog_answers.clear()
     test_unit_converter_walkthrough(page, api, tmp_path)
 
     # 19. Data Studio
-    api._dialog_answers.clear()
     test_data_walkthrough(page, api, tmp_path)
 
     # 20. Text Tools
-    api._dialog_answers.clear()
-    test_text_tools_walkthrough(page, api)
+    test_text_tools_walkthrough(page, api, tmp_path)
 
     # 21. Encoding
-    api._dialog_answers.clear()
-    test_encoding_walkthrough(page, api, fixtures)
+    test_encoding_walkthrough(page, api, tmp_path)
     assert page.locator("#view-root > *").count() > 0

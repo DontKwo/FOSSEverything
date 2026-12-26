@@ -7,7 +7,7 @@ This file contains operational details, guidelines, and context about the FOSSEv
 FOSSEverything uses a decoupled architecture with a strict separation between domain logic and presentation:
 - **Backend**: Python-based headless domain logic. The entry point is `main.py`, orchestrating local file operations.
 - **Frontend Container**: The application utilizes `pywebview` to render the web interface natively on desktop operating systems (Edge WebView2 on Windows, WebKit on macOS and Linux).
-- **Web Interface**: Located in `app/web/` and `ui/`, bundling local assets for offline-first processing while network-capable features (documented in `PRIVACY.md`) connect only on explicit user action.
+- **Web Interface**: Located in `app/web/`, bundling local assets for offline-first processing while network-capable features (documented in `PRIVACY.md`) connect only on explicit user action.
 
 ## Database Schemas
 

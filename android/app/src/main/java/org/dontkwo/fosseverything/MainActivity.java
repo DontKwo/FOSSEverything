@@ -41,18 +41,7 @@ public class MainActivity extends AppCompatActivity {
             @Nullable
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                WebResourceResponse resp = assetLoader.shouldInterceptRequest(request.getUrl());
-                if (resp != null) {
-                    String path = request.getUrl().getPath();
-                    if (path != null) {
-                        if (path.endsWith(".wasm")) {
-                            resp.setMimeType("application/wasm");
-                        } else if (path.endsWith(".js") || path.endsWith(".mjs")) {
-                            resp.setMimeType("application/javascript");
-                        }
-                    }
-                }
-                return resp;
+                return assetLoader.shouldInterceptRequest(request.getUrl());
             }
 
             @Override

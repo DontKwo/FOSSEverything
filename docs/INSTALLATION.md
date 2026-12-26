@@ -46,7 +46,7 @@ The build is for Apple Silicon. Intel Macs are not supported yet.
 ### Android & Live Web
 
 - **Android APK**: Download `FOSSEverything-Android.apk` from [Latest Releases](https://github.com/DontKwo/FOSSEverything/releases/latest) and follow [Android APK Installation Guide](APK_INSTALLATION.md).
-- **Live Web App**: Launch the browser edition at [FOSSEverything Web App](https://dontkwo.github.io/FOSSEverything/) powered offline by Rust WebAssembly (`foss-wasm`) across text, data, encoding, markdown, units, palette, QR, archives, metadata, renamer, 3D viewer, PDF byte inspector, and resume studios.
+- **Live Web App**: Launch the browser edition at [FOSSEverything Web App](https://dontkwo.github.io/FOSSEverything/) (`text`, `data`, `encoding`, `markdown`, and `unit_converter` tools run offline directly in your browser).
 
 ---
 

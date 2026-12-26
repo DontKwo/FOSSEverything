@@ -31,26 +31,6 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Setup Rust & WASM Target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Cache Cargo Build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Install wasm-pack
-        uses: taiki-e/install-action@v2
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        with:
-          tool: wasm-pack
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
       - name: Clone ai-dev-tools
         shell: bash
         run: |
@@ -68,28 +48,6 @@ jobs:
             exit 1
           fi
           uv run --no-project python "${{ runner.temp }}/_aitools/scripts/link_checker.py" .
-
-      - name: Build Rust Core, WASM, and Astryx React UI
-        run: |
-          cargo test -p foss-core -p foss-wasm
-          wasm-pack build crates/foss-wasm --target web --out-dir ../../target/wasm-pkg
-          npm --prefix ui ci
-          npm --prefix ui run build
-          mkdir -p ui/dist/wasm
-          cp target/wasm-pkg/foss_wasm.js target/wasm-pkg/foss_wasm_bg.wasm ui/dist/wasm/ || true
-          npm --prefix ui test
-
-      - name: Upload WASM Package Artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: wasm-pkg
-          path: target/wasm-pkg
-
-      - name: Upload Built React UI Bundle
-        uses: actions/upload-artifact@v7
-        with:
-          name: ui-dist
-          path: ui/dist
 
       - name: Run Unit Test Suite
         run: uv run pytest --ignore=tests/ui -q
@@ -133,55 +91,19 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Setup Rust & WASM Target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Cache Cargo Build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Download WASM Package
-        uses: actions/download-artifact@v8
-        with:
-          name: wasm-pkg
-          path: target/wasm-pkg
-
-      - name: Download Built React UI Bundle
-        uses: actions/download-artifact@v8
-        with:
-          name: ui-dist
-          path: ui/dist
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
       - name: Install Dependencies
         run: uv sync --locked --dev
 
       - name: Run Unit Tests
         run: uv run pytest --ignore=tests/ui -q
 
-      - name: Build Tauri Desktop Host, Slim Worker, and Windows Setup
-        shell: pwsh
+      - name: Build Executable and Windows Setup
         run: |
-          $ErrorActionPreference = "Stop"
           uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
-          cargo test --workspace
-          cargo build --release -p fosseverything_desktop
-          Move-Item dist\FOSSEverything dist\foss-worker-stage
-          New-Item -ItemType Directory -Path dist\FOSSEverything\foss-worker -Force | Out-Null
-          Move-Item dist\foss-worker-stage\* dist\FOSSEverything\foss-worker\
-          Remove-Item dist\foss-worker-stage -Recurse -Force
-          Move-Item dist\FOSSEverything\foss-worker\FOSSEverything.exe dist\FOSSEverything\foss-worker\foss-worker.exe
-          Copy-Item target\release\FOSSEverything.exe dist\FOSSEverything\FOSSEverything.exe
           .\dist\FOSSEverything\FOSSEverything.exe --verify-api
           .\dist\FOSSEverything\FOSSEverything.exe --self-test
-          uv run pytest tests/test_worker_and_tauri.py -v
           uv run python scripts/build_installer.py --skip-exe --version=${{ needs.lint-and-test.outputs.version }}
-          New-Item -ItemType Directory -Path release-assets -Force | Out-Null
+          mkdir -Force release-assets | Out-Null
           Copy-Item installer\Output\FOSSEverything-Windows-Installer.exe release-assets\FOSSEverything-Windows-Installer.exe
           Compress-Archive -Path dist\FOSSEverything\* -DestinationPath release-assets\FOSSEverything-Windows-Portable.zip -Force
 
@@ -206,6 +128,11 @@ jobs:
             } else {
               Write-Output "No log file at $LogPath"
             }
+            $tempLogs = Get-ChildItem -LiteralPath $env:TEMP -Filter "Uninstall Log*.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 3
+            foreach ($tl in $tempLogs) {
+              Write-Output "--- TEMP log ($($tl.FullName)) ---"
+              Get-Content -LiteralPath $tl.FullName
+            }
           }
 
           Write-Output "[$(Get-Date -Format o)] Starting silent install into $installDir"
@@ -219,9 +146,9 @@ jobs:
           if ($instProc.ExitCode -ne 0) {
             throw "Windows installer failed with exit code $($instProc.ExitCode)"
           }
+          Write-Output "[$(Get-Date -Format o)] Silent install finished; verifying installed artifacts"
 
           $exePath = Join-Path $installDir "FOSSEverything.exe"
-          $workerPath = Join-Path $installDir "foss-worker\foss-worker.exe"
           $uninsPath = Join-Path $installDir "unins000.exe"
           $startMenuLnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\FOSSEverything.lnk"
           $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{E4A1B8F2-6C3D-4F9A-8E7B-2D5C9A1F3B60}_is1"
@@ -229,7 +156,7 @@ jobs:
           $starShellKey = "HKCU:\Software\Classes\*\shell\FOSSEverything"
           $dirShellKey = "HKCU:\Software\Classes\Directory\shell\FOSSEverything"
 
-          foreach ($requiredPath in @($exePath, $workerPath, $uninsPath, $startMenuLnk, $uninstallKey, $appPathsKey, $starShellKey, $dirShellKey)) {
+          foreach ($requiredPath in @($exePath, $uninsPath, $startMenuLnk, $uninstallKey, $appPathsKey, $starShellKey, $dirShellKey)) {
             if (-not (Test-Path -LiteralPath $requiredPath)) {
               throw "Missing expected post-install path: $requiredPath"
             }
@@ -242,6 +169,17 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($entry.UninstallString) -or [string]::IsNullOrWhiteSpace($entry.QuietUninstallString)) {
             throw "UninstallString or QuietUninstallString is empty"
           }
+
+          # Simulate runtime bytecode cache and HKCU file-association capabilities created by the app.
+          $pycacheDir = Join-Path $installDir "_internal\__pycache__"
+          New-Item -ItemType Directory -Path $pycacheDir -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $pycacheDir "dummy.pyc") -Value "debris"
+          New-Item -Path "HKCU:\Software\FOSSEverything\Capabilities" -Force | Out-Null
+          New-Item -Path "HKCU:\Software\RegisteredApplications" -Force | Out-Null
+          Set-ItemProperty -LiteralPath "HKCU:\Software\RegisteredApplications" -Name "FOSSEverything" -Value "Software\FOSSEverything\Capabilities"
+          New-Item -Path "HKCU:\Software\Classes\FOSSEverything.pdf" -Force | Out-Null
+          New-Item -Path "HKCU:\Software\Classes\.pdf\OpenWithProgids" -Force | Out-Null
+          Set-ItemProperty -LiteralPath "HKCU:\Software\Classes\.pdf\OpenWithProgids" -Name "FOSSEverything.pdf" -Value ""
 
           $rawUninstall = ([string]$entry.UninstallString).Trim()
           if ($rawUninstall -match '^"([^"]+)"(?:\s+(.*))?$') {
@@ -265,26 +203,59 @@ jobs:
           }
           $uninsArgs = @($mappedArgs + @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"))
 
+          Write-Output "[$(Get-Date -Format o)] Starting uninstaller: $uninsExe $($uninsArgs -join ' ')"
           $uninsProc = Start-Process -FilePath $uninsExe -ArgumentList $uninsArgs -PassThru
           $exited = $uninsProc.WaitForExit(120000)
-          if (-not $exited -or $uninsProc.ExitCode -ne 0) {
+          if (-not $exited) {
             Write-UninstallDiagnostics -LogPath $uninsLog
-            throw "Uninstaller failed or timed out"
+            Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(_?unins)' } | Stop-Process -Force -ErrorAction SilentlyContinue
+            throw "Uninstaller did not exit within 120 seconds"
           }
+          if ($uninsProc.ExitCode -ne 0) {
+            Write-UninstallDiagnostics -LogPath $uninsLog
+            throw "Uninstaller failed with exit code $($uninsProc.ExitCode)"
+          }
+          Write-Output "[$(Get-Date -Format o)] Uninstaller process exited cleanly; waiting for async cleanup"
 
           $deadline = (Get-Date).AddSeconds(45)
           while ((Get-Date) -lt $deadline) {
-            if (-not (Test-Path -LiteralPath $uninstallKey) -and -not (Test-Path -LiteralPath $installDir) -and -not (Test-Path -LiteralPath $startMenuLnk)) {
+            $stillHasKey = Test-Path -LiteralPath $uninstallKey
+            $stillHasDir = Test-Path -LiteralPath $installDir
+            $stillHasLnk = Test-Path -LiteralPath $startMenuLnk
+            if (-not $stillHasKey -and -not $stillHasDir -and -not $stillHasLnk) {
               break
             }
             Start-Sleep -Milliseconds 500
           }
 
-          foreach ($item in @($uninstallKey, $installDir, $startMenuLnk, $starShellKey, $dirShellKey, $appPathsKey)) {
+          $leftovers = @(
+            $uninstallKey,
+            $installDir,
+            $startMenuLnk,
+            $starShellKey,
+            $dirShellKey,
+            $appPathsKey,
+            "HKCU:\Software\Classes\Applications\FOSSEverything.exe",
+            "HKCU:\Software\Classes\FOSSEverything.File",
+            "HKCU:\Software\FOSSEverything",
+            "HKCU:\Software\Classes\FOSSEverything.pdf"
+          )
+          foreach ($item in $leftovers) {
             if (Test-Path -LiteralPath $item) {
               Write-UninstallDiagnostics -LogPath $uninsLog
               throw "Uninstaller left behind: $item"
             }
+          }
+
+          $regApps = Get-ItemProperty -LiteralPath "HKCU:\Software\RegisteredApplications" -ErrorAction SilentlyContinue
+          if ($null -ne $regApps -and ($regApps.PSObject.Properties.Name -contains "FOSSEverything")) {
+            Write-UninstallDiagnostics -LogPath $uninsLog
+            throw "Uninstaller left behind RegisteredApplications\FOSSEverything"
+          }
+          $openWith = Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.pdf\OpenWithProgids" -ErrorAction SilentlyContinue
+          if ($null -ne $openWith -and ($openWith.PSObject.Properties.Name -contains "FOSSEverything.pdf")) {
+            Write-UninstallDiagnostics -LogPath $uninsLog
+            throw "Uninstaller left behind .pdf\OpenWithProgids\FOSSEverything.pdf"
           }
           Write-Output "[$(Get-Date -Format o)] Verified clean install and complete uninstall from UninstallString."
 
@@ -308,47 +279,15 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Setup Rust & WASM Target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Cache Cargo Build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Download WASM Package
-        uses: actions/download-artifact@v8
-        with:
-          name: wasm-pkg
-          path: target/wasm-pkg
-
-      - name: Download Built React UI Bundle
-        uses: actions/download-artifact@v8
-        with:
-          name: ui-dist
-          path: ui/dist
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
       - name: Install Dependencies
         run: uv sync --locked --dev
 
       - name: Run Unit Tests
         run: uv run pytest --ignore=tests/ui -q
 
-      - name: Build macOS Tauri App, Slim Worker, and DMG
+      - name: Build macOS App and DMG
         run: |
           uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
-          cargo test --workspace
-          cargo build --release -p fosseverything_desktop
-          mkdir -p dist/FOSSEverything.app/Contents/MacOS/foss-worker
-          mv dist/FOSSEverything/* dist/FOSSEverything.app/Contents/MacOS/foss-worker/
-          mv dist/FOSSEverything.app/Contents/MacOS/foss-worker/FOSSEverything dist/FOSSEverything.app/Contents/MacOS/foss-worker/foss-worker
-          cp target/release/FOSSEverything dist/FOSSEverything.app/Contents/MacOS/FOSSEverything
-          chmod +x dist/FOSSEverything.app/Contents/MacOS/FOSSEverything dist/FOSSEverything.app/Contents/MacOS/foss-worker/foss-worker
           ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --verify-api
           ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --self-test
           mkdir -p release-assets
@@ -375,57 +314,28 @@ jobs:
       - name: Install System WebKit Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev xvfb pkg-config gcc
-
-      - name: Setup Rust & WASM Target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Cache Cargo Build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Download WASM Package
-        uses: actions/download-artifact@v8
-        with:
-          name: wasm-pkg
-          path: target/wasm-pkg
-
-      - name: Download Built React UI Bundle
-        uses: actions/download-artifact@v8
-        with:
-          name: ui-dist
-          path: ui/dist
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
+          sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 xvfb pkg-config libcairo2-dev libgirepository1.0-dev gcc
+          if apt-cache show libgirepository-2.0-dev >/dev/null 2>&1; then
+            sudo apt-get install -y libgirepository-2.0-dev
+          fi
 
       - name: Install Dependencies
-        run: uv sync --locked --dev
+        run: |
+          uv sync --locked --dev
+          uv pip install PyGObject
 
       - name: Run Unit Tests
         run: uv run pytest --ignore=tests/ui -q
 
-      - name: Build Linux Tauri Host, Slim Worker, and Archives
+      - name: Build Linux Package and Self-Test
         run: |
           uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
-          cargo test --workspace
-          cargo build --release -p fosseverything_desktop
-          mv dist/FOSSEverything dist/foss-worker-stage
-          mkdir -p dist/FOSSEverything/foss-worker
-          mv dist/foss-worker-stage/* dist/FOSSEverything/foss-worker/
-          rm -rf dist/foss-worker-stage
-          mv dist/FOSSEverything/foss-worker/FOSSEverything dist/FOSSEverything/foss-worker/foss-worker
-          cp target/release/FOSSEverything dist/FOSSEverything/FOSSEverything
-          chmod +x dist/FOSSEverything/FOSSEverything dist/FOSSEverything/foss-worker/foss-worker
           ./dist/FOSSEverything/FOSSEverything --verify-api
           WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a ./dist/FOSSEverything/FOSSEverything --self-test
           mkdir -p release-assets stage/FOSSEverything
           cp -r dist/FOSSEverything/* stage/FOSSEverything/
           cp installer/install-linux.sh stage/install.sh
-          chmod +x stage/install.sh stage/FOSSEverything/FOSSEverything stage/FOSSEverything/foss-worker/foss-worker
+          chmod +x stage/install.sh stage/FOSSEverything/FOSSEverything
           tar -czf release-assets/FOSSEverything-Linux.tar.gz -C stage .
           uv run python scripts/build_appimage.py dist/FOSSEverything release-assets
 
@@ -438,52 +348,31 @@ jobs:
             release-assets/FOSSEverything-Linux-AppDir.tar.gz
 
   ui-tests:
-    name: UI & Playwright WASM Verification
+    name: UI Tests (${{ matrix.shard }})
     needs: lint-and-test
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: min
+            expr: "min"
+          - shard: hd720
+            expr: "hd720 and not min"
+          - shard: rest
+            expr: "not min and not hd720"
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
-
       - name: Setup uv
         uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
-
-      - name: Setup Rust & WASM Target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Cache Cargo Build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Download WASM Package
-        uses: actions/download-artifact@v8
-        with:
-          name: wasm-pkg
-          path: target/wasm-pkg
-
-      - name: Download Built React UI Bundle
-        uses: actions/download-artifact@v8
-        with:
-          name: ui-dist
-          path: ui/dist
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Install Python Dependencies & Chromium
-        run: |
-          uv sync --locked --dev
-          uv run python -m playwright install chromium --with-deps
-
-      - name: Run Web UI & Offline Bridge Playwright E2E
-        run: |
-          uv run pytest tests/test_offline_bridge.py tests/ui/test_browser_full_e2e.py -q
+      - name: Install Dependencies
+        run: uv sync --locked --dev
+      - name: Run UI Tests
+        run: uv run pytest tests/ui/test_ui_shell.py tests/ui/test_ui_tools.py tests/ui/scenarios/test_layout_and_new_tools.py tests/ui/scenarios/test_tool_defaults_settings.py -q -k "${{ matrix.expr }}"
 
   build-android:
     name: Build Android APK
@@ -504,36 +393,11 @@ jobs:
         with:
           gradle-version: "9.9.4"
 
-      - name: Setup Rust & WASM Target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Cache Cargo Build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Download WASM Package
-        uses: actions/download-artifact@v8
-        with:
-          name: wasm-pkg
-          path: target/wasm-pkg
-
-      - name: Download Built React UI Bundle
-        uses: actions/download-artifact@v8
-        with:
-          name: ui-dist
-          path: ui/dist
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
       - name: Bundle Web App into Android Assets
         run: |
           rm -rf android/app/src/main/assets
           mkdir -p android/app/src/main/assets
-          cp -r ui/dist/* android/app/src/main/assets/
+          cp -r app/web/* android/app/src/main/assets/
 
       - name: Build Signed Release APK
         env:
@@ -585,35 +449,10 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v7
 
-      - name: Setup Rust & WASM Target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Cache Cargo Build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Download WASM Package
-        uses: actions/download-artifact@v8
-        with:
-          name: wasm-pkg
-          path: target/wasm-pkg
-
-      - name: Download Built React UI Bundle
-        uses: actions/download-artifact@v8
-        with:
-          name: ui-dist
-          path: ui/dist
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
       - name: Prepare Pages Bundle
         run: |
           mkdir -p dist-pages
-          cp -r ui/dist/* dist-pages/
+          cp -r app/web/* dist-pages/
           cp assets/icon.png dist-pages/icon.png
           touch dist-pages/.nojekyll
 
@@ -623,13 +462,13 @@ jobs:
           enablement: true
 
       - name: Upload Pages Artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@v3
         with:
           path: dist-pages
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v4
 
   release:
     needs: [lint-and-test, build-windows, build-macos, build-linux, build-android]
@@ -727,35 +566,13 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Setup Rust & WASM Target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Download WASM Package
-        uses: actions/download-artifact@v8
-        with:
-          name: wasm-pkg
-          path: target/wasm-pkg
-
-      - name: Download Built React UI Bundle
-        uses: actions/download-artifact@v8
-        with:
-          name: ui-dist
-          path: ui/dist
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
       - name: Clone ai-dev-tools
         shell: bash
         run: |
           git clone --no-checkout https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
           git -C "${{ runner.temp }}/_aitools" checkout 6b7ec558fa8ff623aa1bc9442b9249c9d5afa237
 
-      - name: Build UI and Capture Screenshots
+      - name: Capture and Sync Screenshots
         run: |
           sudo apt-get update && sudo apt-get install -y fonts-inter
           uv sync --locked --dev

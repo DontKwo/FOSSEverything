@@ -16,9 +16,16 @@ except Exception:
 
 assets_dir = os.path.join(ROOT_DIR, 'assets')
 assets_datas = [(assets_dir, 'assets')] if os.path.exists(assets_dir) else []
-web_dir = os.path.join(ROOT_DIR, 'ui', 'dist') if os.path.isdir(os.path.join(ROOT_DIR, 'ui', 'dist')) else os.path.join(ROOT_DIR, 'app', 'web')
-web_datas = [(web_dir, 'ui/dist')] if web_dir.endswith(os.path.join('ui', 'dist')) else ([(web_dir, 'app/web')] if os.path.exists(web_dir) else [])
+web_dir = os.path.join(ROOT_DIR, 'app', 'web')
+web_datas = [(web_dir, 'app/web')] if os.path.exists(web_dir) else []
+
+# Collect pywebview interop libraries for frozen mode
+import webview
+webview_lib_dir = os.path.join(os.path.dirname(webview.__file__), 'lib')
 webview_datas = []
+if os.path.exists(webview_lib_dir):
+    webview_datas.append((webview_lib_dir, 'webview/lib'))
+    webview_datas.append((webview_lib_dir, '.'))
 
 # Collect language_tool_python package data (integrity.toml etc)
 lt_datas, lt_binaries, lt_hidden = [], [], []
@@ -56,11 +63,11 @@ a = Analysis(
     pathex=[ROOT_DIR],
     binaries=[] + app_binaries + ocp_binaries + lt_binaries + pint_binaries,
     datas=assets_datas + web_datas + version_datas + app_datas + ffmpeg_datas + ocp_datas + lt_datas + webview_datas + pint_datas + sherlock_datas + data_brokers_datas,
-    hiddenimports=['pymupdf', 'fitz', 'PIL', 'PIL.Image', 'imageio_ffmpeg', 'mutagen', 'tinytag', 'yaml', 'cv2', 'trimesh', 'shapely', 'mapbox_earcut', 'psutil', 'pint', 'yt_dlp'] + app_hidden + ocp_hidden + lt_hidden + pint_hidden,
+    hiddenimports=['webview', 'pythonnet', 'clr_loader', 'bottle', 'proxy_tools', 'pymupdf', 'fitz', 'PIL', 'PIL.Image', 'imageio_ffmpeg', 'mutagen', 'tinytag', 'yaml', 'cv2', 'trimesh', 'shapely', 'mapbox_earcut', 'psutil', 'matplotlib', 'pint', 'yt_dlp'] + app_hidden + ocp_hidden + lt_hidden + pint_hidden,
     hookspath=[os.path.join(ROOT_DIR, 'scripts', 'pyinstaller_hooks')],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['webview', 'pythonnet', 'clr_loader', 'bottle', 'proxy_tools', 'matplotlib', 'PyQt6', 'PyQt6.QtCore', 'PyQt6.QtGui', 'PyQt6.QtWidgets', 'PyQt5', 'PySide6', 'PySide2', 'tkinter', 'wx', 'pytest', 'playwright', 'IPython', 'jupyter', 'notebook', 'numpy.testing', 'scipy.tests', 'matplotlib.tests', 'pydoc_data'],
+    excludes=['PyQt6', 'PyQt6.QtCore', 'PyQt6.QtGui', 'PyQt6.QtWidgets', 'PyQt5', 'PySide6', 'PySide2', 'tkinter', 'wx', 'pytest', 'playwright', 'IPython', 'jupyter', 'notebook', 'numpy.testing', 'scipy.tests', 'matplotlib.tests', 'pydoc_data'],
     noarchive=False,
     optimize=0,
 )

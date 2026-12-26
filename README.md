@@ -58,7 +58,7 @@ Browse release notes on [All Releases](https://github.com/DontKwo/FOSSEverything
 | Data & Text | Data Studio, Text & Word Studio, Encoding & Decoding, Unit Converter |
 | Utilities | QR & Barcode Studio |
 
-- **Architecture**: Lightweight Tauri v2 desktop binary (`foss-core` native Rust) with lazy Python worker (`app/worker.py`) for native C/ML/OS backends, plus shared Astryx React 19 + Rust/WASM engine for local browser execution on GitHub Pages and Android APK.
+- **Architecture**: Desktop application built with Python and pywebview (`main.py`), plus a client-side browser offline bridge (`app/web/`) for GitHub Pages and Android APK.
 - Local files are processed on your device across desktop, browser WebAssembly, and Android, while optional features marked "Uses network" (such as Sherlock, Network Monitor, optional AI model downloads, Playlist sync, Update Check, and Data Broker Remover's registry refresh, SMTP/IMAP mail sync, form checks, and external links) connect only on explicit user action.
 - Seven WCAG AA color themes and interface scaling from 50% to 250%.
 - The Windows installer optionally adds Explorer context-menu entries, and the uninstaller removes them cleanly.
