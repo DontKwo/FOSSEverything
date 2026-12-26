@@ -124,7 +124,13 @@ export function parsePageRangeString(spec: string, totalPages: number): number[]
 export async function buildOrganizedPdf(
   srcBytes: Uint8Array,
   pageOps: { index0: number; rotateExtraDeg: number }[],
-  opts?: { watermarkText?: string; addPageNumbers?: boolean; signaturePngBytes?: Uint8Array },
+  opts?: {
+    watermarkText?: string;
+    addPageNumbers?: boolean;
+    pageNumFormat?: 'n' | 'page_n' | 'n_of_total';
+    pageNumPos?: 'bottom-center' | 'bottom-right' | 'bottom-left' | 'top-right';
+    signaturePngBytes?: Uint8Array;
+  },
 ): Promise<Uint8Array> {
   const src = await PDFDocument.load(srcBytes, { ignoreEncryption: true });
   const out = await PDFDocument.create();
@@ -152,9 +158,18 @@ export async function buildOrganizedPdf(
       });
     }
     if (opts?.addPageNumbers) {
-      page.drawText(`${i + 1} / ${copied.length}`, {
-        x: width / 2 - 16,
-        y: 18,
+      const label =
+        opts.pageNumFormat === 'n'
+          ? `${i + 1}`
+          : opts.pageNumFormat === 'page_n'
+            ? `Page ${i + 1}`
+            : `${i + 1} / ${copied.length}`;
+      const pos = opts.pageNumPos || 'bottom-center';
+      const nx = pos.endsWith('right') ? Math.max(24, width - 72) : pos.endsWith('left') ? 24 : width / 2 - 16;
+      const ny = pos.startsWith('top') ? Math.max(24, height - 24) : 18;
+      page.drawText(label, {
+        x: nx,
+        y: ny,
         size: 10,
         font,
         color: hexToPdfRgb(DEFAULT_TOOL_COLORS.pdfTextMuted),

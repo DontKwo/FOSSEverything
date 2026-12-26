@@ -1,14 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
-import { StyledDropzone } from '@dontkwo/astryx-ui';
 import jsQR from 'jsqr';
-import { ToolWorkspace, type WorkspaceTab } from '../../components/ToolWorkspace';
+import { FileDropTemplate, ToolPageTemplate, type TemplateTab } from '../../templates';
 import { loadImageElement } from '../../lib/browser/mediaPlaylistPdfSvg';
 import { DEFAULT_TOOL_COLORS } from '../../lib/catalog';
 import { callApi, downloadText } from '../../lib/fossBridge';
-import { fossStyles } from '../../styles';
 
-const TABS: readonly WorkspaceTab[] = [
+const TABS: readonly TemplateTab[] = [
   { id: 'qr', label: 'QR Generator' },
   { id: 'barcode', label: '1D Barcodes' },
   { id: 'scan', label: 'Scan & Decode' },
@@ -16,7 +13,7 @@ const TABS: readonly WorkspaceTab[] = [
 
 export default function QrStudio(): React.ReactElement {
   const [tab, setTab] = useState<string>('qr');
-  const [payloadType, setPayloadType] = useState<'url' | 'wifi' | 'vcard' | 'raw'>('url');
+  const [payloadType, setPayloadType] = useState<'url' | 'wifi' | 'vcard' | 'email' | 'phone' | 'sms' | 'geo' | 'raw'>('url');
   const [payload, setPayload] = useState<string>('https://github.com/DontKwo/FOSSEverything');
   const [wifiSsid, setWifiSsid] = useState<string>('HomeNetwork');
   const [wifiPass, setWifiPass] = useState<string>('SecretPass');
@@ -27,14 +24,22 @@ export default function QrStudio(): React.ReactElement {
   const [barcodeText, setBarcodeText] = useState<string>('FOSS-2026');
   const [barcodeSvg, setBarcodeSvg] = useState<string>('');
   const [decodedText, setDecodedText] = useState<string>('');
-  const [scanStatus, setScanStatus] = useState<string>('Drop any PNG/JPEG/WebP QR image to decode offline in your browser.');
+  const [scanStatus, setScanStatus] = useState<string>('Drop any PNG/JPEG/WebP QR image to decode offline.');
 
   const resolvedText =
     payloadType === 'wifi'
       ? `WIFI:T:WPA;S:${wifiSsid};P:${wifiPass};;`
       : payloadType === 'vcard'
         ? `BEGIN:VCARD\nVERSION:3.0\nFN:${payload}\nEND:VCARD`
-        : payload;
+        : payloadType === 'email'
+          ? `mailto:${payload}`
+          : payloadType === 'phone'
+            ? `tel:${payload}`
+            : payloadType === 'sms'
+              ? `smsto:${payload}`
+              : payloadType === 'geo'
+                ? `geo:${payload}`
+                : payload;
 
   useEffect(() => {
     void callApi('qr_generate_svg', { text: resolvedText, ecc, fg, bg }).then((res) => {
@@ -65,7 +70,9 @@ export default function QrStudio(): React.ReactElement {
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   };
 
-  const scanFile = async (file: File): Promise<void> => {
+  const scanFiles = async (files: FileList): Promise<void> => {
+    const file = files[0];
+    if (!file) return;
     const img = await loadImageElement(file);
     const c = document.createElement('canvas');
     c.width = img.naturalWidth;
@@ -85,18 +92,22 @@ export default function QrStudio(): React.ReactElement {
   };
 
   return (
-    <ToolWorkspace toolId="qr" tabs={TABS} activeTab={tab} onTabChange={setTab}>
+    <ToolPageTemplate toolId="qr" tabs={TABS} activeTab={tab} onTabChange={setTab}>
       {tab === 'qr' ? (
-        <div {...stylex.props(fossStyles.twoColGrid)}>
-          <div {...stylex.props(fossStyles.surfaceCard)}>
-            <div {...stylex.props(fossStyles.rowWrap)}>
-              <select data-testid="qr.template_select" value={payloadType} onChange={(e) => setPayloadType(e.target.value as 'url' | 'wifi' | 'vcard' | 'raw')} aria-label="QR template" {...stylex.props(fossStyles.input)}>
+        <div className="split-workbench">
+          <div className="editor-pane">
+            <div className="home-filters-row">
+              <select data-testid="qr.template_select" value={payloadType} onChange={(e) => setPayloadType(e.target.value as 'url' | 'wifi' | 'vcard' | 'email' | 'phone' | 'sms' | 'geo' | 'raw')} aria-label="QR template" className="select select-sm">
                 <option value="url">URL / Link</option>
                 <option value="wifi">Wi-Fi Network</option>
-                <option value="vcard">vCard Name</option>
+                <option value="vcard">Contact (vCard)</option>
+                <option value="email">Email Address</option>
+                <option value="phone">Phone Number</option>
+                <option value="sms">SMS Message</option>
+                <option value="geo">Geo Coordinates</option>
                 <option value="raw">Plain Text</option>
               </select>
-              <select data-testid="qr.ecc_select" value={ecc} onChange={(e) => setEcc(e.target.value as 'L' | 'M' | 'Q' | 'H')} aria-label="Error correction" {...stylex.props(fossStyles.input)}>
+              <select data-testid="qr.ecc_select" value={ecc} onChange={(e) => setEcc(e.target.value as 'L' | 'M' | 'Q' | 'H')} aria-label="Error correction" className="select select-sm">
                 <option value="L">ECC L (7%)</option>
                 <option value="M">ECC M (15%)</option>
                 <option value="Q">ECC Q (25%)</option>
@@ -106,23 +117,24 @@ export default function QrStudio(): React.ReactElement {
               <input type="color" data-testid="qr.bg_color" value={bg} onChange={(e) => setBg(e.target.value)} aria-label="QR background color" />
             </div>
             {payloadType === 'wifi' ? (
-              <div {...stylex.props(fossStyles.rowWrap)}>
-                <input type="text" data-testid="qr.wifi_ssid" value={wifiSsid} onChange={(e) => setWifiSsid(e.target.value)} placeholder="SSID" aria-label="WiFi SSID" {...stylex.props(fossStyles.input)} />
-                <input type="text" data-testid="qr.wifi_pass" value={wifiPass} onChange={(e) => setWifiPass(e.target.value)} placeholder="Password" aria-label="WiFi Password" {...stylex.props(fossStyles.input)} />
+              <div className="workbench-body">
+                <input type="text" data-testid="qr.wifi_ssid" value={wifiSsid} onChange={(e) => setWifiSsid(e.target.value)} placeholder="SSID" aria-label="WiFi SSID" className="input input-sm" />
+                <input type="text" data-testid="qr.wifi_pass" value={wifiPass} onChange={(e) => setWifiPass(e.target.value)} placeholder="Password" aria-label="WiFi Password" className="input input-sm" />
               </div>
             ) : (
-              <input type="text" value={payload} onChange={(e) => setPayload(e.target.value)} placeholder="Payload..." aria-label="QR code payload" {...stylex.props(fossStyles.input, fossStyles.inputFull)} data-testid="qr.payload_input" />
+              <input type="text" value={payload} onChange={(e) => setPayload(e.target.value)} placeholder="Payload..." aria-label="QR code payload" className="input input-sm" data-testid="qr.payload_input" />
             )}
-            <div {...stylex.props(fossStyles.rowWrap)}>
-              <button type="button" disabled={!svgMarkup} {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} data-testid="qr.download_svg" onClick={() => downloadText(svgMarkup, 'qr_code.svg', 'image/svg+xml')}>
+            <div className="home-filters-row">
+              <button type="button" disabled={!svgMarkup} className="btn btn-primary btn-sm" data-testid="qr.download_svg" onClick={() => downloadText(svgMarkup, 'qr_code.svg', 'image/svg+xml')}>
                 Download Vector SVG
               </button>
-              <button type="button" disabled={!svgMarkup} {...stylex.props(fossStyles.btn)} data-testid="qr.download_png" onClick={() => downloadPngFromSvg(svgMarkup, 'qr_code.png')}>
+              <button type="button" disabled={!svgMarkup} className="btn btn-sm" data-testid="qr.download_png" onClick={() => downloadPngFromSvg(svgMarkup, 'qr_code.png')}>
                 Download Raster PNG
               </button>
             </div>
           </div>
-          <div {...stylex.props(fossStyles.surfaceCard, fossStyles.qrPreviewCard)} data-testid="qr.svg_preview">
+
+          <div className="editor-pane" style={{ alignItems: 'center', justifyContent: 'center' }} data-testid="qr.svg_preview">
             {svgMarkup ? (
               <img
                 src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`}
@@ -135,10 +147,10 @@ export default function QrStudio(): React.ReactElement {
       ) : null}
 
       {tab === 'barcode' ? (
-        <div {...stylex.props(fossStyles.surfaceCard)}>
-          <div {...stylex.props(fossStyles.rowWrap)}>
-            <input type="text" data-testid="qr.barcode_input" value={barcodeText} onChange={(e) => setBarcodeText(e.target.value)} aria-label="Barcode text" {...stylex.props(fossStyles.input)} />
-            <button type="button" data-testid="qr.barcode_dl" disabled={!barcodeSvg} {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} onClick={() => downloadText(barcodeSvg, 'barcode_code39.svg', 'image/svg+xml')}>
+        <div className="editor-pane">
+          <div className="home-filters-row">
+            <input type="text" data-testid="qr.barcode_input" value={barcodeText} onChange={(e) => setBarcodeText(e.target.value)} aria-label="Barcode text" className="input input-sm" />
+            <button type="button" data-testid="qr.barcode_dl" disabled={!barcodeSvg} className="btn btn-primary btn-sm" onClick={() => downloadText(barcodeSvg, 'barcode_code39.svg', 'image/svg+xml')}>
               Download Code-39 SVG
             </button>
           </div>
@@ -153,12 +165,12 @@ export default function QrStudio(): React.ReactElement {
       ) : null}
 
       {tab === 'scan' ? (
-        <div {...stylex.props(fossStyles.sectionStack)}>
-          <StyledDropzone accept="image/*" label="Drop a QR code image (PNG/JPEG/WebP) to decode offline with jsQR" onSelectFile={(f) => void scanFile(f)} />
-          <span {...stylex.props(fossStyles.muted)} data-testid="qr.scan_status">{scanStatus}</span>
-          {decodedText ? <textarea readOnly value={decodedText} {...stylex.props(fossStyles.codeArea)} aria-label="Decoded QR text" data-testid="qr.decoded_output" /> : null}
+        <div className="workbench-body">
+          <FileDropTemplate accept="image/*" title="Drop a QR code image (PNG/JPEG/WebP) to decode offline with jsQR" testId="qr.dropzone" onFiles={(fl) => void scanFiles(fl)} />
+          <span className="tile-desc" data-testid="qr.scan_status">{scanStatus}</span>
+          {decodedText ? <textarea readOnly value={decodedText} className="foss-textarea" aria-label="Decoded QR text" data-testid="qr.decoded_output" /> : null}
         </div>
       ) : null}
-    </ToolWorkspace>
+    </ToolPageTemplate>
   );
 }

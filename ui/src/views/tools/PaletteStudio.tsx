@@ -1,26 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
-import { NumericField, StyledDropzone } from '@dontkwo/astryx-ui';
-import { ToolWorkspace } from '../../components/ToolWorkspace';
+import { NumericField } from '@dontkwo/astryx-ui';
+import { FileDropTemplate, ToolPageTemplate } from '../../templates';
 import { loadImageElement } from '../../lib/browser/mediaPlaylistPdfSvg';
 import { DEFAULT_PALETTE_COLORS, DEFAULT_TOOL_COLORS } from '../../lib/catalog';
 import { callApi, downloadText } from '../../lib/fossBridge';
-import { fossStyles } from '../../styles';
+
+function srgbToLinear(hexPair: string): number {
+  const s = parseInt(hexPair || '00', 16) / 255;
+  if (s <= 0.03928) return s / 12.92;
+  const shifted = (s + 0.055) / 1.055;
+  return shifted * shifted * Math.pow(shifted, 0.4);
+}
+
+function relativeLuminance(hex: string): number {
+  const c = hex.replace('#', '');
+  const weights = [0.2126, 0.7152, 0.0722];
+  let sum = 0;
+  for (let idx = 0; idx < 3; idx += 1) {
+    sum += weights[idx] * srgbToLinear(c.slice(idx * 2, idx * 2 + 2));
+  }
+  return sum;
+}
 
 function wcagContrast(fgHex: string, bgHex: string): number {
-  const lum = (hex: string): number => {
-    const c = hex.replace('#', '');
-    const rgb = [0, 2, 4].map((i) => {
-      const s = parseInt(c.slice(i, i + 2) || '00', 16) / 255;
-      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-    });
-    const lumR = 0.2126 * rgb[0];
-    const lumG = 0.7152 * rgb[1];
-    const lumB = 0.0722 * rgb[2];
-    return lumR + lumG + lumB;
-  };
-  const l1 = lum(fgHex);
-  const l2 = lum(bgHex);
+  const l1 = relativeLuminance(fgHex);
+  const l2 = relativeLuminance(bgHex);
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
@@ -58,10 +62,7 @@ export default function PaletteStudio(): React.ReactElement {
     const buckets = new Map<string, { r: number; g: number; b: number; n: number }>();
     for (let i = 0; i < d.length; i += 4) {
       if (d[i + 3] < 60) continue;
-      const qr = d[i] >> 5;
-      const qg = d[i + 1] >> 5;
-      const qb = d[i + 2] >> 5;
-      const key = `${qr},${qg},${qb}`;
+      const key = `${d[i] >> 5},${d[i + 1] >> 5},${d[i + 2] >> 5}`;
       const cur = buckets.get(key) || { r: 0, g: 0, b: 0, n: 0 };
       cur.r += d[i]; cur.g += d[i + 1]; cur.b += d[i + 2]; cur.n += 1;
       buckets.set(key, cur);
@@ -106,29 +107,31 @@ export default function PaletteStudio(): React.ReactElement {
   const cssVars = swatches.map((s, i) => `  --swatch-${i + 1}: ${s};`).join('\n');
 
   return (
-    <ToolWorkspace toolId="palette">
-      <div {...stylex.props(fossStyles.surfaceCard)}>
-        <div {...stylex.props(fossStyles.rowWrap)}>
+    <ToolPageTemplate toolId="palette">
+      <div className="editor-pane-header toolbar-bar">
+        <div className="topbar-left" style={{ flexWrap: 'wrap' }}>
           <input type="color" value={fg} aria-label="Foreground color" onChange={(e) => setFg(e.target.value)} data-testid="palette.fg_input" />
           <input type="color" value={bg} aria-label="Background color" onChange={(e) => setBg(e.target.value)} data-testid="palette.bg_input" />
-          <span {...stylex.props(fossStyles.badge)} data-testid="palette.contrast_result">
+          <span className="badge" data-testid="palette.contrast_result">
             WCAG Ratio: {ratio.toFixed(2)}:1 | AA {ratio >= 4.5 ? 'Pass' : 'Fail'} | AAA {ratio >= 7 ? 'Pass' : 'Fail'}
           </span>
           <NumericField id="palette.k" ariaLabel="Swatches count" value={kCount} min={3} max={12} onChange={(k) => { setKCount(k); if (imgEl) setSwatches(extractSwatches(imgEl, k)); }} />
-          <button type="button" data-testid="palette.export_css" {...stylex.props(fossStyles.btn)} onClick={() => downloadText(`:root {\n${cssVars}\n}`, 'palette.css', 'text/css')}>
-            Export CSS
-          </button>
-          <button type="button" data-testid="palette.export_json" {...stylex.props(fossStyles.btn)} onClick={() => downloadText(JSON.stringify(swatches, null, 2), 'palette.json', 'application/json')}>
-            Export JSON
-          </button>
+        </div>
+        <div className="topbar-right">
+          <button type="button" data-testid="palette.export_css" className="btn btn-sm" onClick={() => downloadText(`:root {\n${cssVars}\n}`, 'palette.css', 'text/css')}>Export CSS</button>
+          <button type="button" data-testid="palette.export_json" className="btn btn-primary btn-sm" onClick={() => downloadText(JSON.stringify(swatches, null, 2), 'palette.json', 'application/json')}>Export JSON</button>
         </div>
       </div>
 
-      <StyledDropzone
+      <FileDropTemplate
+        title={imgEl ? 'Drop another PNG / JPEG image' : 'Drop PNG or JPEG to extract dominant palette & sample zoomed pixels with Eyedropper'}
+        compact={Boolean(imgEl)}
         accept="image/*"
-        label="Drop PNG or JPEG to extract dominant palette swatches & sample zoomed pixels with Eyedropper"
-        onSelectFile={async (file) => {
-          const el = await loadImageElement(file);
+        testId="palette.dropzone"
+        onFiles={async (fl) => {
+          const f = fl[0];
+          if (!f) return;
+          const el = await loadImageElement(f);
           setImgEl(el);
           setZoom(1);
           setPan({ x: 0, y: 0 });
@@ -137,20 +140,20 @@ export default function PaletteStudio(): React.ReactElement {
       />
 
       {imgEl ? (
-        <div {...stylex.props(fossStyles.surfaceCard)} data-testid="palette.zoom_panel">
-          <div {...stylex.props(fossStyles.rowBetween)}>
-            <div {...stylex.props(fossStyles.rowWrap)}>
-              <button type="button" {...stylex.props(fossStyles.btn)} data-testid="palette.zoom_out" onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}>-</button>
-              <button type="button" {...stylex.props(fossStyles.btn)} data-testid="palette.zoom_in" onClick={() => setZoom((z) => Math.min(8, Number((z + 0.25).toFixed(2))))}>+</button>
-              <button type="button" {...stylex.props(fossStyles.btn)} data-testid="palette.zoom_100" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>Fit / 100%</button>
-              <span {...stylex.props(fossStyles.badge)}>Zoom: {Math.round(zoom * 100)}%</span>
+        <div className="editor-pane" data-testid="palette.zoom_panel">
+          <div className="editor-pane-header">
+            <div className="topbar-left">
+              <button type="button" className="btn btn-sm" data-testid="palette.zoom_out" onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}>-</button>
+              <button type="button" className="btn btn-sm" data-testid="palette.zoom_in" onClick={() => setZoom((z) => Math.min(8, Number((z + 0.25).toFixed(2))))}>+</button>
+              <button type="button" className="btn btn-sm" data-testid="palette.zoom_100" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>Fit / 100%</button>
+              <span className="badge">Zoom: {Math.round(zoom * 100)}%</span>
             </div>
             {pickedHex ? (
-              <button type="button" data-testid="palette.copy_picked" {...stylex.props(fossStyles.btn)} onClick={() => void callApi('copy_to_clipboard', { text: pickedHex })}>
+              <button type="button" data-testid="palette.copy_picked" className="btn btn-primary btn-sm" onClick={() => void callApi('copy_to_clipboard', { text: pickedHex })}>
                 Sampled Pixel: {pickedHex} (Copy)
               </button>
             ) : (
-              <span {...stylex.props(fossStyles.muted)}>Click image to sample exact pixel; scroll wheel to zoom.</span>
+              <span className="tile-desc">Click image to sample exact pixel; scroll wheel to zoom.</span>
             )}
           </div>
           <canvas
@@ -165,19 +168,19 @@ export default function PaletteStudio(): React.ReactElement {
         </div>
       ) : null}
 
-      <div {...stylex.props(fossStyles.rowWrap)} data-testid="palette.swatches">
+      <div className="home-grid" data-testid="palette.swatches">
         {swatches.map((hex, i) => (
-          <div key={`${hex}-${i}`} {...stylex.props(fossStyles.surfaceCard, fossStyles.swatchCard)}>
-            <div style={{ background: hex }} {...stylex.props(fossStyles.swatchBox)} />
-            <div {...stylex.props(fossStyles.rowBetween)}>
-              <span {...stylex.props(fossStyles.mono)}>{hex.toUpperCase()}</span>
-              <button type="button" data-testid={`palette.copy_${i}`} {...stylex.props(fossStyles.btn)} onClick={() => { setFg(hex); void callApi('copy_to_clipboard', { text: hex }); }}>
+          <div key={`${hex}-${i}`} className="editor-pane">
+            <div style={{ background: hex, height: '2.75rem', borderRadius: '0.375rem' }} />
+            <div className="editor-pane-header">
+              <span className="font-mono">{hex.toUpperCase()}</span>
+              <button type="button" data-testid={`palette.copy_${i}`} className="btn btn-sm" onClick={() => { setFg(hex); void callApi('copy_to_clipboard', { text: hex }); }}>
                 Copy
               </button>
             </div>
           </div>
         ))}
       </div>
-    </ToolWorkspace>
+    </ToolPageTemplate>
   );
 }

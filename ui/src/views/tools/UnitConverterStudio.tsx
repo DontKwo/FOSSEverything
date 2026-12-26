@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
 import { NumericField } from '@dontkwo/astryx-ui';
-import { ToolWorkspace, type WorkspaceTab } from '../../components/ToolWorkspace';
+import { ToolPageTemplate, type TemplateTab } from '../../templates';
 import { callApi } from '../../lib/fossBridge';
-import { fossStyles } from '../../styles';
 
 interface UnitOption {
   id: string;
@@ -17,7 +15,7 @@ interface UnitCategory {
   units: UnitOption[];
 }
 
-const TABS: readonly WorkspaceTab[] = [
+const TABS: readonly TemplateTab[] = [
   { id: 'standard', label: 'Standard & All Units' },
   { id: 'expression', label: 'Compound Expressions' },
 ];
@@ -62,78 +60,82 @@ export default function UnitConverterStudio(): React.ReactElement {
   const curCat = categories.find((c) => c.id === catId) ?? categories[0];
 
   return (
-    <ToolWorkspace toolId="unit_converter" tabs={TABS} activeTab={tab} onTabChange={setTab}>
+    <ToolPageTemplate toolId="unit_converter" tabs={TABS} activeTab={tab} onTabChange={setTab}>
       {tab === 'standard' ? (
-        <div {...stylex.props(fossStyles.sectionStack)}>
-          <div {...stylex.props(fossStyles.rowWrap)}>
-            <select
-              value={catId}
-              aria-label="Unit category"
-              {...stylex.props(fossStyles.input)}
-              data-testid="units.category_select"
-              onChange={(e) => {
-                const nextId = e.target.value;
-                setCatId(nextId);
-                const found = categories.find((c) => c.id === nextId);
-                if (found && found.units.length >= 2) {
-                  setFromUnit(found.units[0].id);
-                  setToUnit(found.units[1].id);
-                }
-              }}
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
+        <div className="workbench-body">
+          <div className="editor-pane-header toolbar-bar">
+            <div className="home-filters-row">
+              <select
+                value={catId}
+                aria-label="Unit category"
+                className="select select-sm"
+                data-testid="units.category_select"
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setCatId(nextId);
+                  const found = categories.find((c) => c.id === nextId);
+                  if (found && found.units.length >= 2) {
+                    setFromUnit(found.units[0].id);
+                    setToUnit(found.units[1].id);
+                  }
+                }}
+              >
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
 
-            <NumericField id="units.val" ariaLabel="Input value" step={0.5} value={val} onChange={setVal} />
+              <NumericField id="units.val" ariaLabel="Input value" step={0.5} value={val} onChange={setVal} />
 
-            <select value={fromUnit} onChange={(e) => setFromUnit(e.target.value)} aria-label="From unit" {...stylex.props(fossStyles.input)} data-testid="units.from_select">
-              {(curCat?.units || []).map((u) => (
-                <option key={u.id} value={u.id}>{u.label} ({u.symbol})</option>
-              ))}
-            </select>
+              <select value={fromUnit} onChange={(e) => setFromUnit(e.target.value)} aria-label="From unit" className="select select-sm" data-testid="units.from_select">
+                {(curCat?.units || []).map((u) => (
+                  <option key={u.id} value={u.id}>{u.label} ({u.symbol})</option>
+                ))}
+              </select>
 
-            <button type="button" {...stylex.props(fossStyles.btn)} data-testid="units.swap_btn" onClick={() => { const a = fromUnit; setFromUnit(toUnit); setToUnit(a); }}>
-              Swap
-            </button>
+              <button type="button" className="btn btn-sm" data-testid="units.swap_btn" onClick={() => { const a = fromUnit; setFromUnit(toUnit); setToUnit(a); }}>
+                Swap
+              </button>
 
-            <select value={toUnit} onChange={(e) => setToUnit(e.target.value)} aria-label="To unit" {...stylex.props(fossStyles.input)} data-testid="units.to_select">
-              {(curCat?.units || []).map((u) => (
-                <option key={u.id} value={u.id}>{u.label} ({u.symbol})</option>
-              ))}
-            </select>
+              <select value={toUnit} onChange={(e) => setToUnit(e.target.value)} aria-label="To unit" className="select select-sm" data-testid="units.to_select">
+                {(curCat?.units || []).map((u) => (
+                  <option key={u.id} value={u.id}>{u.label} ({u.symbol})</option>
+                ))}
+              </select>
 
-            <NumericField id="units.sigfigs" ariaLabel="Significant Digits" min={2} max={12} value={sigFigs} onChange={setSigFigs} />
+              <NumericField id="units.sigfigs" ariaLabel="Significant Digits" min={2} max={12} value={sigFigs} onChange={setSigFigs} />
+            </div>
           </div>
 
-          <div {...stylex.props(fossStyles.surfaceCard, fossStyles.rowBetween)}>
-            <strong {...stylex.props(fossStyles.resultText)} data-testid="units.result">{output}</strong>
-            <span {...stylex.props(fossStyles.badge)}>Dim: {meta.dim || ''} | SI: {meta.si || ''}</span>
+          <div className="card">
+            <div className="editor-pane-header">
+              <strong style={{ fontSize: '1.1rem' }} data-testid="units.result">{output}</strong>
+              <span className="badge">Dim: {meta.dim || ''} | SI: {meta.si || ''}</span>
+            </div>
           </div>
 
-          <div {...stylex.props(fossStyles.surfaceCard)}>
+          <div className="card">
             <strong>All Compatible Units in {curCat?.name || catId}</strong>
             {tableRows.map((r) => (
-              <div key={r.unit} {...stylex.props(fossStyles.rowBetween)}>
+              <div key={r.unit} className="editor-pane-header">
                 <span>{r.label} ({r.symbol})</span>
-                <span {...stylex.props(fossStyles.mono)}>{r.result}</span>
+                <span className="font-mono">{r.result}</span>
               </div>
             ))}
           </div>
         </div>
       ) : (
-        <div {...stylex.props(fossStyles.surfaceCard)}>
-          <div {...stylex.props(fossStyles.rowWrap)}>
-            <input type="text" data-testid="units.expr_input" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="e.g. 100 km / 2 hr" aria-label="Compound expression" {...stylex.props(fossStyles.input, fossStyles.inputGrow)} />
-            <input type="text" data-testid="units.expr_target" value={exprTarget} onChange={(e) => setExprTarget(e.target.value)} placeholder="Target unit (e.g. mph, m_s)" aria-label="Target unit" {...stylex.props(fossStyles.input)} />
-            <button type="button" data-testid="units.expr_btn" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} onClick={() => void callApi('units_expression', { expression: expr, target_unit: exprTarget, sig_figs: sigFigs }).then((r) => setExprOut(r.ok ? String(r.formula_str) : String(r.error)))}>
+        <div className="card">
+          <div className="home-filters-row">
+            <input type="text" data-testid="units.expr_input" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="e.g. 100 km / 2 hr" aria-label="Compound expression" className="input input-sm" style={{ flex: 1 }} />
+            <input type="text" data-testid="units.expr_target" value={exprTarget} onChange={(e) => setExprTarget(e.target.value)} placeholder="Target unit (e.g. mph, m_s)" aria-label="Target unit" className="input input-sm" />
+            <button type="button" data-testid="units.expr_btn" className="btn btn-primary btn-sm" onClick={() => void callApi('units_expression', { expression: expr, target_unit: exprTarget, sig_figs: sigFigs }).then((r) => setExprOut(r.ok ? String(r.formula_str) : String(r.error)))}>
               Evaluate
             </button>
           </div>
-          {exprOut ? <strong {...stylex.props(fossStyles.resultText)}>{exprOut}</strong> : null}
+          {exprOut ? <strong style={{ fontSize: '1.1rem' }}>{exprOut}</strong> : null}
         </div>
       )}
-    </ToolWorkspace>
+    </ToolPageTemplate>
   );
 }

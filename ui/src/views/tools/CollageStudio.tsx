@@ -1,11 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
-import { ConfirmDialog, NumericField, StyledDropzone } from '@dontkwo/astryx-ui';
-import { ToolWorkspace } from '../../components/ToolWorkspace';
+import { ConfirmDialog, NumericField } from '@dontkwo/astryx-ui';
+import { FileDropTemplate, ToolPageTemplate } from '../../templates';
 import { loadImageElement } from '../../lib/browser/mediaPlaylistPdfSvg';
 import { COLLAGE_CAPTION_FONT } from '../../lib/tokens.stylex';
 import { DEFAULT_TOOL_COLORS } from '../../lib/catalog';
-import { fossStyles } from '../../styles';
 
 interface CollageLayer {
   id: string;
@@ -27,9 +25,11 @@ export default function CollageStudio(): React.ReactElement {
   const [caption, setCaption] = useState<string>('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const addLayerFile = async (file: File): Promise<void> => {
-    const img = await loadImageElement(file);
-    setLayers((prev) => [...prev, { id: `${Date.now()}-${Math.random()}`, name: file.name, img, rotateDeg: 0 }]);
+  const addLayerFiles = async (files: FileList): Promise<void> => {
+    for (const file of Array.from(files)) {
+      const img = await loadImageElement(file);
+      setLayers((prev) => [...prev, { id: `${Date.now()}-${Math.random()}`, name: file.name, img, rotateDeg: 0 }]);
+    }
   };
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export default function CollageStudio(): React.ReactElement {
     });
 
     if (caption.trim()) {
-      ctx.fillStyle = transparentBg ? DEFAULT_TOOL_COLORS.whitePaper : DEFAULT_TOOL_COLORS.whitePaper;
+      ctx.fillStyle = DEFAULT_TOOL_COLORS.whitePaper;
       ctx.font = COLLAGE_CAPTION_FONT;
       ctx.textAlign = 'center';
       ctx.fillText(caption.trim(), c.width / 2, c.height - 16);
@@ -100,56 +100,63 @@ export default function CollageStudio(): React.ReactElement {
   };
 
   return (
-    <ToolWorkspace toolId="collage">
-      <StyledDropzone accept="image/*" label="Add images to stack into the grid & layered collage canvas" onSelectFile={(f) => void addLayerFile(f)} />
-
-      <div {...stylex.props(fossStyles.surfaceCard)}>
-        <div {...stylex.props(fossStyles.rowWrap)}>
+    <ToolPageTemplate toolId="collage">
+      <div className="editor-pane-header toolbar-bar">
+        <div className="topbar-left" style={{ flexWrap: 'wrap' }}>
           <NumericField id="collage.cols" ariaLabel="Columns" value={columns} min={1} max={5} onChange={setColumns} />
           <NumericField id="collage.width" ariaLabel="Canvas Width" value={canvasWidth} min={400} max={3840} step={100} onChange={setCanvasWidth} />
           <NumericField id="collage.gap" ariaLabel="Gap px" value={gapPx} min={0} max={80} onChange={setGapPx} />
           <NumericField id="collage.radius" ariaLabel="Corner Radius px" value={radiusPx} min={0} max={64} onChange={setRadiusPx} />
           <input type="color" data-testid="collage.bg_color" value={bgColor} onChange={(e) => setBgColor(e.target.value)} aria-label="Background color" />
-          <label>
-            <input type="checkbox" data-testid="collage.transparent_bg" checked={transparentBg} onChange={(e) => setTransparentBg(e.target.checked)} /> Transparent BG
+          <label className="topbar-left" style={{ fontSize: '0.78rem' }}>
+            <input type="checkbox" data-testid="collage.transparent_bg" checked={transparentBg} onChange={(e) => setTransparentBg(e.target.checked)} /> Transparent
           </label>
-          <input type="text" data-testid="collage.caption" value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Footer caption..." aria-label="Caption text" {...stylex.props(fossStyles.input)} />
+          <input type="text" data-testid="collage.caption" value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Footer caption..." aria-label="Caption text" className="input input-sm" />
         </div>
-        <div {...stylex.props(fossStyles.rowWrap)}>
-          <button type="button" disabled={layers.length === 0} {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} data-testid="collage.export_png" onClick={() => exportCollage('image/png')}>Export PNG</button>
-          <button type="button" disabled={layers.length === 0} {...stylex.props(fossStyles.btn)} data-testid="collage.export_webp" onClick={() => exportCollage('image/webp')}>Export WebP</button>
-          <button type="button" disabled={layers.length === 0} {...stylex.props(fossStyles.btn)} data-testid="collage.clear_btn" onClick={() => setConfirmClear(true)}>Clear All</button>
-          {undoLayers ? <button type="button" {...stylex.props(fossStyles.btn)} data-testid="collage.undo_btn" onClick={() => { setLayers(undoLayers); setUndoLayers(null); }}>Undo Restore</button> : null}
+        <div className="topbar-right">
+          <button type="button" disabled={layers.length === 0} className="btn btn-primary btn-sm" data-testid="collage.export_png" onClick={() => exportCollage('image/png')}>Export PNG</button>
+          <button type="button" disabled={layers.length === 0} className="btn btn-sm" data-testid="collage.export_webp" onClick={() => exportCollage('image/webp')}>Export WebP</button>
+          <button type="button" disabled={layers.length === 0} className="btn btn-sm" data-testid="collage.clear_btn" onClick={() => setConfirmClear(true)}>Clear All</button>
+          {undoLayers ? <button type="button" className="btn btn-sm" data-testid="collage.undo_btn" onClick={() => { setLayers(undoLayers); setUndoLayers(null); }}>Undo Restore</button> : null}
         </div>
       </div>
 
+      <FileDropTemplate
+        title="Add images to stack into the grid & layered collage canvas"
+        compact={layers.length > 0}
+        accept="image/*"
+        multiple={true}
+        testId="collage.dropzone"
+        onFiles={(fl) => void addLayerFiles(fl)}
+      />
+
       {layers.length > 0 ? (
-        <div {...stylex.props(fossStyles.twoColGrid)}>
-          <div {...stylex.props(fossStyles.surfaceCard)}>
+        <div className="split-workbench">
+          <div className="card">
             <strong>Layers ({layers.length})</strong>
             {layers.map((l, idx) => (
-              <div key={l.id} {...stylex.props(fossStyles.rowBetween)}>
+              <div key={l.id} className="editor-pane-header">
                 <span>{idx + 1}. {l.name}</span>
-                <div {...stylex.props(fossStyles.rowWrap)}>
-                  <button type="button" data-testid={`collage.layer_up_${idx}`} {...stylex.props(fossStyles.btn)} onClick={() => moveLayer(idx, -1)}>Up</button>
-                  <button type="button" data-testid={`collage.layer_down_${idx}`} {...stylex.props(fossStyles.btn)} onClick={() => moveLayer(idx, 1)}>Down</button>
-                  <button type="button" data-testid={`collage.layer_rotate_${idx}`} {...stylex.props(fossStyles.btn)} onClick={() => setLayers((prev) => prev.map((x, k) => (k === idx ? { ...x, rotateDeg: (x.rotateDeg + 90) % 360 } : x)))}>90 deg</button>
+                <div className="topbar-left">
+                  <button type="button" data-testid={`collage.layer_up_${idx}`} className="btn btn-sm" onClick={() => moveLayer(idx, -1)}>Up</button>
+                  <button type="button" data-testid={`collage.layer_down_${idx}`} className="btn btn-sm" onClick={() => moveLayer(idx, 1)}>Down</button>
+                  <button type="button" data-testid={`collage.layer_rotate_${idx}`} className="btn btn-sm" onClick={() => setLayers((prev) => prev.map((x, k) => (k === idx ? { ...x, rotateDeg: (x.rotateDeg + 90) % 360 } : x)))}>90</button>
                   <button
                     type="button"
                     data-testid={`collage.layer_remove_${idx}`}
-                    {...stylex.props(fossStyles.btn)}
+                    className="btn btn-sm"
                     onClick={() => {
                       setUndoLayers(layers);
                       setLayers((prev) => prev.filter((_, k) => k !== idx));
                     }}
                   >
-                    Remove
+                    Drop
                   </button>
                 </div>
               </div>
             ))}
           </div>
-          <div {...stylex.props(fossStyles.surfaceCard)}>
+          <div className="card">
             <canvas ref={canvasRef} className="canvas-full-box" />
           </div>
         </div>
@@ -166,6 +173,6 @@ export default function CollageStudio(): React.ReactElement {
         }}
         onCancel={() => setConfirmClear(false)}
       />
-    </ToolWorkspace>
+    </ToolPageTemplate>
   );
 }

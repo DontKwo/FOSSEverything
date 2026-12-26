@@ -1,12 +1,10 @@
 import React, { useRef, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
-import { NumericField, StyledDropzone } from '@dontkwo/astryx-ui';
-import { ToolWorkspace, type WorkspaceTab } from '../../components/ToolWorkspace';
+import { NumericField } from '@dontkwo/astryx-ui';
+import { FileDropTemplate, ToolPageTemplate, type TemplateTab } from '../../templates';
 import { processAudioFileToWav } from '../../lib/browser/mediaPlaylistPdfSvg';
 import { callApi, downloadBytes, downloadText, formatBytes, isTauriDesktop } from '../../lib/fossBridge';
-import { fossStyles } from '../../styles';
 
-const TABS: readonly WorkspaceTab[] = [
+const TABS: readonly TemplateTab[] = [
   { id: 'trim', label: 'Player & Frames' },
   { id: 'audio', label: 'Audio WAV FX' },
   { id: 'subtitles', label: 'SRT / VTT Subtitles' },
@@ -23,10 +21,12 @@ export default function MediaStudio(): React.ReactElement {
   const [speed, setSpeed] = useState<number>(1.0);
   const [reverseAudio, setReverseAudio] = useState<boolean>(false);
   const [srtText, setSrtText] = useState<string>('1\n00:00:00,000 --> 00:00:03,500\nWelcome to FOSSEverything Media Studio\n\n2\n00:00:04,000 --> 00:00:08,000\nProcessed locally in your browser.');
-  const [status, setStatus] = useState<string>('Drop MP3, WAV, OGG, M4A, MP4, or WebM media to play, grab frames, or export processed WAV.');
+  const [status, setStatus] = useState<string>('Ready');
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  const onSelectMedia = (picked: File): void => {
+  const onSelectFiles = (files: FileList): void => {
+    const picked = files[0];
+    if (!picked) return;
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
     const nextUrl = URL.createObjectURL(picked);
     setFile(picked);
@@ -69,12 +69,33 @@ export default function MediaStudio(): React.ReactElement {
   };
 
   return (
-    <ToolWorkspace toolId="media" tabs={TABS} activeTab={tab} onTabChange={setTab}>
-      <StyledDropzone accept="audio/*,video/*" label="Drop audio or video file (MP3, WAV, OGG, MP4, WebM) to process locally" onSelectFile={onSelectMedia} />
-      <span {...stylex.props(fossStyles.muted)} data-testid="media.status">{status}</span>
+    <ToolPageTemplate toolId="media" tabs={TABS} activeTab={tab} onTabChange={setTab}>
+      <div className="editor-pane-header toolbar-bar">
+        <span className="tile-desc" data-testid="media.status">{status}</span>
+        {tab === 'trim' ? (
+          <div className="topbar-right">
+            <button type="button" disabled={!isVideo || !mediaUrl} className="btn btn-primary btn-sm" data-testid="media.capture_frame" onClick={captureVideoFrame}>
+              Capture Frame (PNG)
+            </button>
+            {isTauriDesktop() ? (
+              <button type="button" className="btn btn-sm" data-testid="media.probe_btn" onClick={() => void callApi('media_get_info', {})}>
+                Desktop FFmpeg Probe
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      <FileDropTemplate
+        accept="audio/*,video/*"
+        compact={Boolean(mediaUrl)}
+        title={file ? `${file.name} (${formatBytes(file.size)})` : 'Drop audio or video file (MP3, WAV, OGG, MP4, WebM) to process locally'}
+        testId="media.dropzone"
+        onFiles={onSelectFiles}
+      />
 
       {mediaUrl ? (
-        <div {...stylex.props(fossStyles.surfaceCard)}>
+        <div className="card">
           {isVideo ? (
             <video ref={videoRef} src={mediaUrl} controls className="dark-canvas-bg" />
           ) : (
@@ -83,30 +104,17 @@ export default function MediaStudio(): React.ReactElement {
         </div>
       ) : null}
 
-      {tab === 'trim' ? (
-        <div {...stylex.props(fossStyles.rowWrap)}>
-          <button type="button" disabled={!isVideo || !mediaUrl} {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} data-testid="media.capture_frame" onClick={captureVideoFrame}>
-            Capture Frame (PNG)
-          </button>
-          {isTauriDesktop() ? (
-            <button type="button" {...stylex.props(fossStyles.btn)} data-testid="media.probe_btn" onClick={() => void callApi('media_get_info', {})}>
-              Desktop FFmpeg Probe
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
       {tab === 'audio' ? (
-        <div {...stylex.props(fossStyles.surfaceCard)}>
-          <div {...stylex.props(fossStyles.rowWrap)}>
+        <div className="card">
+          <div className="home-filters-row">
             <NumericField id="media.start" ariaLabel="Start (sec)" step={0.5} min={0} value={startSec} onChange={setStartSec} />
             <NumericField id="media.end" ariaLabel="End (sec)" step={0.5} min={0} value={endSec} onChange={setEndSec} />
             <NumericField id="media.gain" ariaLabel="Gain (x)" step={0.1} min={0} max={4} value={gain} onChange={setGain} />
             <NumericField id="media.speed" ariaLabel="Speed (x)" step={0.1} min={0.25} max={3} value={speed} onChange={setSpeed} />
-            <label>
+            <label className="topbar-left" style={{ fontSize: '0.78rem' }}>
               <input type="checkbox" data-testid="media.reverse_audio" checked={reverseAudio} onChange={(e) => setReverseAudio(e.target.checked)} /> Reverse Audio
             </label>
-            <button type="button" disabled={!file} {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} data-testid="media.export_wav" onClick={() => void exportWav()}>
+            <button type="button" disabled={!file} className="btn btn-primary btn-sm" data-testid="media.export_wav" onClick={() => void exportWav()}>
               Process &amp; Export WAV
             </button>
           </div>
@@ -114,14 +122,14 @@ export default function MediaStudio(): React.ReactElement {
       ) : null}
 
       {tab === 'subtitles' ? (
-        <div {...stylex.props(fossStyles.surfaceCard)}>
-          <textarea data-testid="media.srt_input" value={srtText} onChange={(e) => setSrtText(e.target.value)} {...stylex.props(fossStyles.codeArea)} aria-label="SRT subtitle text" />
-          <div {...stylex.props(fossStyles.rowWrap)}>
-            <button type="button" data-testid="media.dl_srt" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} onClick={() => downloadText(srtText, 'subtitles.srt')}>Download .srt</button>
-            <button type="button" data-testid="media.dl_vtt" {...stylex.props(fossStyles.btn)} onClick={() => downloadText(`WEBVTT\n\n${srtText.replace(/,(\d{3})/g, '.$1')}`, 'subtitles.vtt', 'text/vtt')}>Download .vtt</button>
+        <div className="card">
+          <textarea data-testid="media.srt_input" value={srtText} onChange={(e) => setSrtText(e.target.value)} className="foss-textarea" aria-label="SRT subtitle text" />
+          <div className="home-filters-row">
+            <button type="button" data-testid="media.dl_srt" className="btn btn-primary btn-sm" onClick={() => downloadText(srtText, 'subtitles.srt')}>Download .srt</button>
+            <button type="button" data-testid="media.dl_vtt" className="btn btn-sm" onClick={() => downloadText(`WEBVTT\n\n${srtText.replace(/,(\d{3})/g, '.$1')}`, 'subtitles.vtt', 'text/vtt')}>Download .vtt</button>
           </div>
         </div>
       ) : null}
-    </ToolWorkspace>
+    </ToolPageTemplate>
   );
 }

@@ -1,10 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
-import { NumericField, StyledDropzone } from '@dontkwo/astryx-ui';
-import { ToolWorkspace } from '../../components/ToolWorkspace';
+import { NumericField } from '@dontkwo/astryx-ui';
+import { FileDropTemplate, ToolPageTemplate } from '../../templates';
 import { createZipFromFiles, previewBatchRename } from '../../lib/browser/dataQrRenamerArchiveMeta';
 import { downloadBytes } from '../../lib/fossBridge';
-import { fossStyles } from '../../styles';
 
 export default function RenamerStudio(): React.ReactElement {
   const [rawNames, setRawNames] = useState<string>('IMG_001.JPG\nFinal Report (v2).PDF\nmeeting notes.txt');
@@ -41,9 +39,11 @@ export default function RenamerStudio(): React.ReactElement {
     [activeNames, prefix, suffix, find, replace, useRegex, caseMode, addCounter, counterPad, extMode],
   );
 
-  const onDropFile = async (file: File): Promise<void> => {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    setRealFiles((prev) => [...prev, { name: file.name, bytes }]);
+  const onDropFiles = async (files: FileList): Promise<void> => {
+    const items = await Promise.all(
+      Array.from(files).map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })),
+    );
+    setRealFiles((prev) => [...prev, ...items]);
   };
 
   const downloadRenamedZip = async (): Promise<void> => {
@@ -54,19 +54,17 @@ export default function RenamerStudio(): React.ReactElement {
   };
 
   return (
-    <ToolWorkspace toolId="renamer">
-      <StyledDropzone label="Drop real files to rename & download as ZIP (or edit filename list directly below)" onSelectFile={(f) => void onDropFile(f)} />
-
-      <div {...stylex.props(fossStyles.surfaceCard)}>
-        <div {...stylex.props(fossStyles.rowWrap)}>
-          <input type="text" data-testid="renamer.find" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find..." aria-label="Find text" {...stylex.props(fossStyles.input)} />
-          <input type="text" data-testid="renamer.replace" value={replace} onChange={(e) => setReplace(e.target.value)} placeholder="Replace..." aria-label="Replace text" {...stylex.props(fossStyles.input)} />
-          <label><input type="checkbox" data-testid="renamer.regex" checked={useRegex} onChange={(e) => setUseRegex(e.target.checked)} /> Regex</label>
-          <input type="text" value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="Prefix" aria-label="Prefix" {...stylex.props(fossStyles.input)} data-testid="renamer.prefix" />
-          <input type="text" data-testid="renamer.suffix" value={suffix} onChange={(e) => setSuffix(e.target.value)} placeholder="Suffix" aria-label="Suffix" {...stylex.props(fossStyles.input)} />
-        </div>
-        <div {...stylex.props(fossStyles.rowWrap)}>
-          <select value={caseMode} onChange={(e) => setCaseMode(e.target.value)} aria-label="Case rule" {...stylex.props(fossStyles.input)} data-testid="renamer.case">
+    <ToolPageTemplate toolId="renamer">
+      <div className="card">
+        <div className="home-filters-row">
+          <input type="text" data-testid="renamer.find" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find..." aria-label="Find text" className="input input-sm" />
+          <input type="text" data-testid="renamer.replace" value={replace} onChange={(e) => setReplace(e.target.value)} placeholder="Replace..." aria-label="Replace text" className="input input-sm" />
+          <label className="topbar-left" style={{ fontSize: '0.78rem' }}>
+            <input type="checkbox" data-testid="renamer.regex" checked={useRegex} onChange={(e) => setUseRegex(e.target.checked)} /> Regex
+          </label>
+          <input type="text" value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="Prefix" aria-label="Prefix" className="input input-sm" data-testid="renamer.prefix" />
+          <input type="text" data-testid="renamer.suffix" value={suffix} onChange={(e) => setSuffix(e.target.value)} placeholder="Suffix" aria-label="Suffix" className="input input-sm" />
+          <select value={caseMode} onChange={(e) => setCaseMode(e.target.value)} aria-label="Case rule" className="select select-sm" data-testid="renamer.case">
             <option value="none">Keep Stem Case</option>
             <option value="kebab">kebab-case</option>
             <option value="snake">snake_case</option>
@@ -74,36 +72,46 @@ export default function RenamerStudio(): React.ReactElement {
             <option value="lower">lowercase</option>
             <option value="upper">UPPERCASE</option>
           </select>
-          <select data-testid="renamer.ext_mode" value={extMode} onChange={(e) => setExtMode(e.target.value as 'keep' | 'lower' | 'upper')} aria-label="Extension case" {...stylex.props(fossStyles.input)}>
+          <select data-testid="renamer.ext_mode" value={extMode} onChange={(e) => setExtMode(e.target.value as 'keep' | 'lower' | 'upper')} aria-label="Extension case" className="select select-sm">
             <option value="lower">.ext lowercase</option>
             <option value="keep">Keep .ext</option>
             <option value="upper">.EXT UPPERCASE</option>
           </select>
-          <label><input type="checkbox" data-testid="renamer.counter_chk" checked={addCounter} onChange={(e) => setAddCounter(e.target.checked)} /> Append counter</label>
+          <label className="topbar-left" style={{ fontSize: '0.78rem' }}>
+            <input type="checkbox" data-testid="renamer.counter_chk" checked={addCounter} onChange={(e) => setAddCounter(e.target.checked)} /> Counter
+          </label>
           {addCounter ? <NumericField id="renamer.pad" ariaLabel="Padding digits" value={counterPad} min={1} max={6} onChange={setCounterPad} /> : null}
           {realFiles.length > 0 ? (
             <>
-              <button type="button" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} data-testid="renamer.download_zip" onClick={() => void downloadRenamedZip()}>
+              <button type="button" className="btn btn-primary btn-sm" data-testid="renamer.download_zip" onClick={() => void downloadRenamedZip()}>
                 Download Renamed ZIP ({realFiles.length})
               </button>
-              <button type="button" data-testid="renamer.use_list_btn" {...stylex.props(fossStyles.btn)} onClick={() => setRealFiles([])}>Use Text List</button>
+              <button type="button" data-testid="renamer.use_list_btn" className="btn btn-sm" onClick={() => setRealFiles([])}>Use Text List</button>
             </>
           ) : null}
         </div>
       </div>
 
-      <div {...stylex.props(fossStyles.twoColGrid)}>
-        <textarea value={realFiles.length > 0 ? activeNames.join('\n') : rawNames} readOnly={realFiles.length > 0} onChange={(e) => setRawNames(e.target.value)} {...stylex.props(fossStyles.codeArea)} aria-label="Source filenames" data-testid="renamer.input" />
-        <div {...stylex.props(fossStyles.surfaceCard)} data-testid="renamer.preview_list">
+      <FileDropTemplate
+        title="Drop real files to rename & download as ZIP (or edit list below)"
+        compact={true}
+        multiple={true}
+        testId="renamer.dropzone"
+        onFiles={(fl) => void onDropFiles(fl)}
+      />
+
+      <div className="split-even">
+        <textarea value={realFiles.length > 0 ? activeNames.join('\n') : rawNames} readOnly={realFiles.length > 0} onChange={(e) => setRawNames(e.target.value)} className="foss-textarea" aria-label="Source filenames" data-testid="renamer.input" />
+        <div className="card" data-testid="renamer.preview_list">
           <strong>Conflict-Free Live Preview</strong>
           {previewRows.map((row, idx) => (
-            <div key={`${row.original}-${idx}`} {...stylex.props(fossStyles.rowBetween)}>
-              <span {...stylex.props(fossStyles.muted)}>{row.original}</span>
+            <div key={`${row.original}-${idx}`} className="editor-pane-header">
+              <span className="tile-desc">{row.original}</span>
               <strong>{row.next}</strong>
             </div>
           ))}
         </div>
       </div>
-    </ToolWorkspace>
+    </ToolPageTemplate>
   );
 }

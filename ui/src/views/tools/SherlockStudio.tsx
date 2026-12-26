@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
 import { ConfirmDialog } from '@dontkwo/astryx-ui';
-import { ToolWorkspace } from '../../components/ToolWorkspace';
+import { ToolPageTemplate } from '../../templates';
 import { callApi, downloadText, isTauriDesktop } from '../../lib/fossBridge';
-import { fossStyles } from '../../styles';
 
 interface SiteTarget {
   site: string;
@@ -34,10 +32,18 @@ interface CheckRow {
 
 export default function SherlockStudio(): React.ReactElement {
   const [username, setUsername] = useState<string>('dontkwo');
+  const [filterMode, setFilterMode] = useState<'all' | 'taken' | 'available' | 'open_tab'>('all');
   const [confirmOpen, setConfirmOpen] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [rows, setRows] = useState<CheckRow[]>([]);
   const [status, setStatus] = useState<string>('Enter a username to check public APIs & profile links (network prompt before requests).');
+
+  const visibleRows = filterMode === 'all' ? rows : rows.filter((r) => r.status === filterMode);
+
+  const exportCsv = (): void => {
+    const lines = ['site,status,url', ...visibleRows.map((r) => `"${r.site}","${r.status}","${r.url}"`)];
+    downloadText(lines.join('\n'), `sherlock_${username}.csv`, 'text/csv');
+  };
 
   const runSearch = async (): Promise<void> => {
     setConfirmOpen(false);
@@ -82,31 +88,57 @@ export default function SherlockStudio(): React.ReactElement {
   };
 
   return (
-    <ToolWorkspace toolId="sherlock">
-      <div {...stylex.props(fossStyles.rowWrap)}>
-        <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Username" aria-label="Username" {...stylex.props(fossStyles.input)} data-testid="sherlock.username" />
-        <button type="button" disabled={busy || !username.trim()} {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} data-testid="sherlock.search_btn" onClick={() => setConfirmOpen(true)}>
-          {busy ? 'Checking...' : 'Check Public Availability'}
-        </button>
-        {rows.length > 0 ? (
-          <button type="button" data-testid="sherlock.export_btn" {...stylex.props(fossStyles.btn)} onClick={() => downloadText(JSON.stringify(rows, null, 2), `sherlock_${username}.json`, 'application/json')}>
-            Export JSON
+    <ToolPageTemplate toolId="sherlock">
+      <div className="editor-pane-header toolbar-bar">
+        <div className="topbar-left">
+          <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Username" aria-label="Username" className="input input-sm" data-testid="sherlock.username" />
+          <button type="button" disabled={busy || !username.trim()} className="btn btn-primary btn-sm" data-testid="sherlock.search_btn" onClick={() => setConfirmOpen(true)}>
+            {busy ? 'Checking...' : 'Check Public Availability'}
           </button>
-        ) : null}
+          {rows.length > 0 ? (
+            <>
+              <button type="button" data-testid="sherlock.export_btn" className="btn btn-sm" onClick={() => downloadText(JSON.stringify(visibleRows, null, 2), `sherlock_${username}.json`, 'application/json')}>
+                Export JSON
+              </button>
+              <button type="button" data-testid="sherlock.export_csv_btn" className="btn btn-sm" onClick={exportCsv}>
+                Export CSV
+              </button>
+            </>
+          ) : null}
+        </div>
+        <span className="tile-desc">{status}</span>
       </div>
 
-      <span {...stylex.props(fossStyles.muted)}>{status}</span>
-
       {rows.length > 0 ? (
-        <div {...stylex.props(fossStyles.surfaceCard)} data-testid="sherlock.results">
-          {rows.map((r) => (
-            <div key={r.site} {...stylex.props(fossStyles.rowBetween)}>
-              <span><strong>{r.site}</strong>: <a data-testid={`sherlock.link_${r.site.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`} href={r.url} target="_blank" rel="noopener noreferrer">{r.url}</a></span>
-              <span {...stylex.props(fossStyles.badge, r.status === 'available' ? fossStyles.badgeAccent : r.status === 'taken' ? fossStyles.badgeWarn : undefined)}>
-                {r.status === 'available' ? 'Available' : r.status === 'taken' ? 'Exists / Taken' : 'Open Profile Link'}
-              </span>
-            </div>
-          ))}
+        <div className="workbench-body">
+          <div className="home-filters-row">
+            {([
+              ['all', `All (${rows.length})`],
+              ['taken', `Found (${rows.filter((r) => r.status === 'taken').length})`],
+              ['available', `Available (${rows.filter((r) => r.status === 'available').length})`],
+              ['open_tab', 'Links'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                data-testid={`sherlock.filter_${key}`}
+                className={`chip${filterMode === key ? ' active' : ''}`}
+                onClick={() => setFilterMode(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="editor-pane" data-testid="sherlock.results">
+            {visibleRows.map((r) => (
+              <div key={r.site} className="editor-pane-header">
+                <span><strong>{r.site}</strong>: <a data-testid={`sherlock.link_${r.site.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`} href={r.url} target="_blank" rel="noopener noreferrer">{r.url}</a></span>
+                <span className={`badge ${r.status === 'taken' ? 'badge-warn' : ''}`}>
+                  {r.status === 'available' ? 'Available' : r.status === 'taken' ? 'Exists / Taken' : 'Open Profile Link'}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       ) : null}
 
@@ -120,6 +152,6 @@ export default function SherlockStudio(): React.ReactElement {
           onCancel={() => setConfirmOpen(false)}
         />
       ) : null}
-    </ToolWorkspace>
+    </ToolPageTemplate>
   );
 }

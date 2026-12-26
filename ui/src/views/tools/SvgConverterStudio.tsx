@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
-import { NumericField, StyledDropzone } from '@dontkwo/astryx-ui';
-import { ToolWorkspace } from '../../components/ToolWorkspace';
+import { NumericField } from '@dontkwo/astryx-ui';
+import { FossIcon } from '../../components/FossIcon';
+import { FileDropTemplate, SplitEditorTemplate, ToolPageTemplate } from '../../templates';
 import { loadImageElement, vectorizeImageToSvg } from '../../lib/browser/mediaPlaylistPdfSvg';
 import { downloadText } from '../../lib/fossBridge';
-import { fossStyles } from '../../styles';
 
 export default function SvgConverterStudio(): React.ReactElement {
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
@@ -17,7 +16,7 @@ export default function SvgConverterStudio(): React.ReactElement {
   const [ignoreBg, setIgnoreBg] = useState<boolean>(false);
   const [svgOut, setSvgOut] = useState<string>('');
   const [paletteHex, setPaletteHex] = useState<string[]>([]);
-  const [resolvedSummary, setResolvedSummary] = useState<string>('Auto-tune chooses optimal palette & edge cleanup automatically.');
+  const [resolvedSummary, setResolvedSummary] = useState<string>('Auto-tune picks optimal colors & trace fidelity automatically.');
 
   useEffect(() => {
     if (!imgEl) return;
@@ -36,66 +35,76 @@ export default function SvgConverterStudio(): React.ReactElement {
     );
   }, [imgEl, autoTune, mode, numColors, minRegionPx, ignoreBg]);
 
-  return (
-    <ToolWorkspace toolId="svg_converter">
-      <StyledDropzone
-        accept="image/png,image/jpeg,image/webp,image/gif"
-        label="Drop raster logo, icon, or illustration to auto-vectorize into crisp pure-path SVG"
-        onSelectFile={async (file) => {
-          const el = await loadImageElement(file);
-          const previewCanvas = document.createElement('canvas');
-          previewCanvas.width = el.naturalWidth;
-          previewCanvas.height = el.naturalHeight;
-          previewCanvas.getContext('2d')?.drawImage(el, 0, 0);
-          setOrigPreviewUrl(previewCanvas.toDataURL('image/png'));
-          setFileName(file.name.replace(/\.[^.]+$/, ''));
-          setImgEl(el);
-        }}
-      />
+  const handleFiles = async (files: FileList): Promise<void> => {
+    const file = files[0];
+    if (!file) return;
+    const el = await loadImageElement(file);
+    const previewCanvas = document.createElement('canvas');
+    previewCanvas.width = el.naturalWidth;
+    previewCanvas.height = el.naturalHeight;
+    previewCanvas.getContext('2d')?.drawImage(el, 0, 0);
+    setOrigPreviewUrl(previewCanvas.toDataURL('image/png'));
+    setFileName(file.name.replace(/\.[^.]+$/, ''));
+    setImgEl(el);
+  };
 
-      <div {...stylex.props(fossStyles.rowBetween)}>
-        <div {...stylex.props(fossStyles.rowWrap)}>
-          <label>
-            <input type="checkbox" checked={autoTune} onChange={(e) => setAutoTune(e.target.checked)} data-testid="svg.autotune" /> Auto Settings (Recommended)
+  return (
+    <ToolPageTemplate toolId="svg_converter">
+      <div className="editor-pane-header toolbar-bar">
+        <div className="topbar-left" style={{ flexWrap: 'wrap' }}>
+          <label className="topbar-left" style={{ fontSize: '0.78rem' }}>
+            <input type="checkbox" checked={autoTune} onChange={(e) => setAutoTune(e.target.checked)} data-testid="svg.autotune" />
+            <span>Auto Settings</span>
           </label>
-          <select data-testid="svg.mode_select" value={mode} onChange={(e) => setMode(e.target.value as 'color' | 'monochrome')} aria-label="Vector color mode" {...stylex.props(fossStyles.input)}>
+          <select data-testid="svg.mode_select" value={mode} onChange={(e) => setMode(e.target.value as 'color' | 'monochrome')} aria-label="Vector color mode" className="select select-sm">
             <option value="color">Multi-Color Palette</option>
             <option value="monochrome">Monochrome Silhouette</option>
           </select>
-          <label>
-            <input type="checkbox" data-testid="svg.ignore_bg_chk" checked={ignoreBg} onChange={(e) => setIgnoreBg(e.target.checked)} /> Remove Backdrop
+          <label className="topbar-left" style={{ fontSize: '0.78rem' }}>
+            <input type="checkbox" data-testid="svg.ignore_bg_chk" checked={ignoreBg} onChange={(e) => setIgnoreBg(e.target.checked)} />
+            <span>Remove Backdrop</span>
           </label>
         </div>
-        <button type="button" disabled={!svgOut} {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} data-testid="svg.download_btn" onClick={() => downloadText(svgOut, `${fileName}.svg`, 'image/svg+xml')}>
-          Download Clean .svg
-        </button>
+
+        <div className="topbar-right">
+          <span className="tile-desc" data-testid="svg.status">{resolvedSummary}</span>
+          <button type="button" disabled={!svgOut} className="btn btn-primary btn-sm" data-testid="svg.download_btn" onClick={() => downloadText(svgOut, `${fileName}.svg`, 'image/svg+xml')}>
+            <FossIcon name="download" size={14} />
+            <span>Download .svg</span>
+          </button>
+        </div>
       </div>
 
+      <FileDropTemplate
+        title={imgEl ? `${fileName} (${imgEl.naturalWidth}x${imgEl.naturalHeight})` : 'Drop PNG, JPEG, WebP, or GIF to auto-vectorize into crisp pure-path SVG'}
+        compact={Boolean(imgEl)}
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        buttonLabel="Open Image..."
+        testId="svg.dropzone"
+        onFiles={(fl) => void handleFiles(fl)}
+      />
+
       <details className="svg-details-box">
-        <summary className="svg-details-summary">Fine-tune Vector Settings</summary>
-        <div {...stylex.props(fossStyles.rowWrap)} className="mt-10">
+        <summary className="svg-details-summary">Advanced Vector Tuning</summary>
+        <div className="home-filters-row mt-10">
           <NumericField id="svg.colors" ariaLabel="Color Count" value={numColors} min={2} max={24} onChange={(v) => { setAutoTune(false); setNumColors(v); }} />
           <NumericField id="svg.min_region" ariaLabel="Min Feature Px" value={minRegionPx} min={1} max={40} onChange={(v) => { setAutoTune(false); setMinRegionPx(v); }} />
+          <div className="topbar-left">
+            {paletteHex.map((hex) => (
+              <span key={hex} className="vector-swatch-chip" style={{ background: hex }} title={hex} />
+            ))}
+          </div>
         </div>
       </details>
 
-      <div {...stylex.props(fossStyles.rowBetween)}>
-        <span {...stylex.props(fossStyles.muted)} data-testid="svg.status">{resolvedSummary}</span>
-        <div {...stylex.props(fossStyles.rowWrap)}>
-          {paletteHex.map((hex) => (
-            <span key={hex} className="vector-swatch-chip" style={{ background: hex }} title={hex} />
-          ))}
-        </div>
-      </div>
-
       {svgOut ? (
-        <div {...stylex.props(fossStyles.twoColGrid)}>
-          <div {...stylex.props(fossStyles.surfaceCard)}>
-            <strong>Original Raster ({imgEl?.naturalWidth}x{imgEl?.naturalHeight})</strong>
-            {origPreviewUrl ? <img src={origPreviewUrl} alt="Original raster" className="preview-media-box" /> : null}
-          </div>
-          <div {...stylex.props(fossStyles.surfaceCard)}>
-            <strong>Vectorized SVG Output</strong>
+        <SplitEditorTemplate
+          leftLabel={`Original Raster (${imgEl?.naturalWidth}x${imgEl?.naturalHeight})`}
+          rightLabel="Vectorized SVG Output"
+          leftTestIdPrefix="svg.src"
+          rightTestIdPrefix="svg.out"
+          leftContent={origPreviewUrl ? <img src={origPreviewUrl} alt="Original raster" className="preview-media-box" /> : <span />}
+          rightContent={
             <div className="white-paper-card text-center" data-testid="svg.preview">
               <img
                 src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgOut)}`}
@@ -103,9 +112,9 @@ export default function SvgConverterStudio(): React.ReactElement {
                 className="preview-media-box"
               />
             </div>
-          </div>
-        </div>
+          }
+        />
       ) : null}
-    </ToolWorkspace>
+    </ToolPageTemplate>
   );
 }

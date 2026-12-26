@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
-import { ConfirmDialog, NumericField, StyledDropzone } from '@dontkwo/astryx-ui';
-import { ToolWorkspace, type WorkspaceTab } from '../../components/ToolWorkspace';
+import { ConfirmDialog, NumericField } from '@dontkwo/astryx-ui';
+import { FileDropTemplate, ToolPageTemplate, type TemplateTab } from '../../templates';
 import { createZipFromFiles, inspectZipBytes } from '../../lib/browser/dataQrRenamerArchiveMeta';
 import { downloadBytes, formatBytes } from '../../lib/fossBridge';
-import { fossStyles } from '../../styles';
 
-const TABS: readonly WorkspaceTab[] = [
+const TABS: readonly TemplateTab[] = [
   { id: 'inspect', label: 'Inspect & Extract ZIP' },
   { id: 'create', label: 'Create ZIP Bundle' },
 ];
@@ -20,9 +18,11 @@ export default function ArchiveStudio(): React.ReactElement {
   const [undoFiles, setUndoFiles] = useState<{ name: string; bytes: Uint8Array }[] | null>(null);
   const [confirmClear, setConfirmClear] = useState<boolean>(false);
   const [level, setLevel] = useState<number>(6);
-  const [status, setStatus] = useState<string>('Drop a ZIP archive to inspect & extract files, or pack files into a ZIP bundle locally.');
+  const [status, setStatus] = useState<string>('Ready');
 
-  const inspectFile = async (file: File): Promise<void> => {
+  const inspectFiles = async (files: FileList): Promise<void> => {
+    const file = files[0];
+    if (!file) return;
     const bytes = new Uint8Array(await file.arrayBuffer());
     const res = await inspectZipBytes(bytes);
     if (res.ok && Array.isArray(res.entries)) {
@@ -35,10 +35,13 @@ export default function ArchiveStudio(): React.ReactElement {
     }
   };
 
-  const queuePackFile = async (file: File): Promise<void> => {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    setPackFiles((p) => [...p, { name: file.name, bytes }]);
-    setStatus(`Queued ${file.name} (${formatBytes(bytes.byteLength)}).`);
+  const queuePackFiles = async (files: FileList): Promise<void> => {
+    const nextItems: { name: string; bytes: Uint8Array }[] = [];
+    for (const file of Array.from(files)) {
+      nextItems.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+    }
+    setPackFiles((p) => [...p, ...nextItems]);
+    setStatus(`Queued ${nextItems.length} file(s).`);
   };
 
   const buildZip = async (): Promise<void> => {
@@ -46,24 +49,32 @@ export default function ArchiveStudio(): React.ReactElement {
     const { bytes, sha256: digest } = await createZipFromFiles(packFiles, level);
     setSha256(digest);
     downloadBytes(bytes, 'fosseverything_bundle.zip', 'application/zip');
-    setStatus(`Created ZIP bundle (${formatBytes(bytes.byteLength)}) with Deflate level ${level}.`);
+    setStatus(`Created ZIP bundle (${formatBytes(bytes.byteLength)}) at Deflate level ${level}.`);
   };
 
   return (
-    <ToolWorkspace toolId="archive" tabs={TABS} activeTab={tab} onTabChange={setTab}>
-      <span {...stylex.props(fossStyles.muted)} data-testid="archive.status">{status}</span>
-      {sha256 ? <span {...stylex.props(fossStyles.badge, fossStyles.mono)} data-testid="archive.sha256">SHA-256: {sha256}</span> : null}
+    <ToolPageTemplate toolId="archive" tabs={TABS} activeTab={tab} onTabChange={setTab}>
+      <div className="editor-pane-header toolbar-bar">
+        <span className="tile-desc" data-testid="archive.status">{status}</span>
+        {sha256 ? <span className="badge font-mono" data-testid="archive.sha256">SHA-256: {sha256}</span> : null}
+      </div>
 
       {tab === 'inspect' ? (
-        <div {...stylex.props(fossStyles.sectionStack)}>
-          <StyledDropzone accept=".zip" label="Drop a ZIP archive to list entries, verify SHA-256 & extract files" onSelectFile={(f) => void inspectFile(f)} />
+        <div className="workbench-body">
+          <FileDropTemplate
+            accept=".zip"
+            title="Drop a ZIP archive to list entries, verify SHA-256 & extract files"
+            compact={entries.length > 0}
+            testId="archive.inspect_dropzone"
+            onFiles={(fl) => void inspectFiles(fl)}
+          />
           {entries.length > 0 ? (
-            <div {...stylex.props(fossStyles.surfaceCard)} data-testid="archive.entries">
+            <div className="card" data-testid="archive.entries">
               {entries.map((entry, entryIdx) => (
-                <div key={entry.name} {...stylex.props(fossStyles.rowBetween)}>
-                  <span>{entry.name} <span {...stylex.props(fossStyles.muted)}>({formatBytes(entry.size)})</span></span>
+                <div key={entry.name} className="editor-pane-header">
+                  <span>{entry.name} <span className="tile-desc">({formatBytes(entry.size)})</span></span>
                   {!entry.name.endsWith('/') && rawMap[entry.name] ? (
-                    <button type="button" data-testid={`archive.extract_${entryIdx}`} {...stylex.props(fossStyles.btn)} onClick={() => downloadBytes(rawMap[entry.name], entry.name.split('/').pop() || 'file.bin')}>
+                    <button type="button" data-testid={`archive.extract_${entryIdx}`} className="btn btn-sm" onClick={() => downloadBytes(rawMap[entry.name], entry.name.split('/').pop() || 'file.bin')}>
                       Extract
                     </button>
                   ) : null}
@@ -73,29 +84,37 @@ export default function ArchiveStudio(): React.ReactElement {
           ) : null}
         </div>
       ) : (
-        <div {...stylex.props(fossStyles.sectionStack)}>
-          <StyledDropzone label="Drop files here to add them to your ZIP archive queue" onSelectFile={(f) => void queuePackFile(f)} />
-          <div {...stylex.props(fossStyles.rowWrap)}>
+        <div className="workbench-body">
+          <div className="editor-pane-header toolbar-bar">
             <NumericField id="archive.level" ariaLabel="Compression Level (0-9)" value={level} min={0} max={9} onChange={setLevel} />
-            <button type="button" disabled={packFiles.length === 0} {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} data-testid="archive.create_btn" onClick={() => void buildZip()}>
-              Pack {packFiles.length} File(s) into ZIP
-            </button>
-            {packFiles.length > 0 ? (
-              <button type="button" data-testid="archive.clear_btn" {...stylex.props(fossStyles.btn)} onClick={() => setConfirmClear(true)}>Clear Queue</button>
-            ) : null}
-            {undoFiles ? (
-              <button type="button" data-testid="archive.undo_btn" {...stylex.props(fossStyles.btn)} onClick={() => { setPackFiles(undoFiles); setUndoFiles(null); }}>Undo Restore</button>
-            ) : null}
+            <div className="topbar-right">
+              <button type="button" disabled={packFiles.length === 0} className="btn btn-primary btn-sm" data-testid="archive.create_btn" onClick={() => void buildZip()}>
+                Pack {packFiles.length} File(s) into ZIP
+              </button>
+              {packFiles.length > 0 ? (
+                <button type="button" data-testid="archive.clear_btn" className="btn btn-sm" onClick={() => setConfirmClear(true)}>Clear Queue</button>
+              ) : null}
+              {undoFiles ? (
+                <button type="button" data-testid="archive.undo_btn" className="btn btn-sm" onClick={() => { setPackFiles(undoFiles); setUndoFiles(null); }}>Undo Restore</button>
+              ) : null}
+            </div>
           </div>
+          <FileDropTemplate
+            title="Drop files here to add them to your ZIP archive queue"
+            multiple={true}
+            compact={packFiles.length > 0}
+            testId="archive.pack_dropzone"
+            onFiles={(fl) => void queuePackFiles(fl)}
+          />
           {packFiles.length > 0 ? (
-            <div {...stylex.props(fossStyles.surfaceCard)}>
+            <div className="card">
               {packFiles.map((f, i) => (
-                <div key={`${f.name}-${i}`} {...stylex.props(fossStyles.rowBetween)}>
+                <div key={`${f.name}-${i}`} className="editor-pane-header">
                   <span>{f.name} ({formatBytes(f.bytes.byteLength)})</span>
                   <button
                     type="button"
                     data-testid={`archive.remove_${i}`}
-                    {...stylex.props(fossStyles.btn)}
+                    className="btn btn-sm"
                     onClick={() => {
                       setUndoFiles(packFiles);
                       setPackFiles((p) => p.filter((_, k) => k !== i));
@@ -121,6 +140,6 @@ export default function ArchiveStudio(): React.ReactElement {
           />
         </div>
       )}
-    </ToolWorkspace>
+    </ToolPageTemplate>
   );
 }

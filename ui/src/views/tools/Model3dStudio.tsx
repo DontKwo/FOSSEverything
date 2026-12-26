@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
 import * as THREE from 'three';
-import { MoreOptionsMenu, NumericField, StyledDropzone } from '@dontkwo/astryx-ui';
-import { ToolWorkspace } from '../../components/ToolWorkspace';
+import { MoreOptionsMenu, NumericField } from '@dontkwo/astryx-ui';
+import { FossIcon } from '../../components/FossIcon';
+import { ToolPageTemplate, type TemplateTab } from '../../templates';
 import {
   analyzeMesh,
   createDefaultBoxMesh,
@@ -17,7 +17,6 @@ import {
 } from '../../lib/browser/model3dEngine';
 import { VIEWPORT_COLORS } from '../../lib/catalog';
 import { callApi, downloadBytes, downloadText, isTauriDesktop } from '../../lib/fossBridge';
-import { fossStyles } from '../../styles';
 
 interface CutPlaneRow {
   id: number;
@@ -28,11 +27,22 @@ interface CutPlaneRow {
   d: number;
 }
 
+const TABS: readonly TemplateTab[] = [
+  { id: 'inspector', label: 'Inspector & Tools' },
+  { id: 'cut_plane', label: 'Cut Plane' },
+  { id: 'export', label: 'Export & Convert' },
+];
+
 export default function Model3dStudio(): React.ReactElement {
+  const [tab, setTab] = useState<string>('inspector');
+  const [setupExpanded, setSetupExpanded] = useState<boolean>(true);
   const [baseMesh, setBaseMesh] = useState<TriMesh>(() => createDefaultBoxMesh(20));
   const [meshName, setMeshName] = useState<string>('default_box.stl');
+  const [unit, setUnit] = useState<'mm' | 'in'>('mm');
   const [renderMode, setRenderMode] = useState<'shaded' | 'wireframe'>('shaded');
   const [showGrid, setShowGrid] = useState<boolean>(true);
+  const [showAxes, setShowAxes] = useState<boolean>(true);
+  const [camPreset, setCamPreset] = useState<'iso' | 'top' | 'front' | 'side'>('iso');
   const [scaleUniform, setScaleUniform] = useState<number>(1);
   const [rotDeg, setRotDeg] = useState<[number, number, number]>([0, 0, 0]);
   const [simplifyPct, setSimplifyPct] = useState<number>(100);
@@ -42,8 +52,9 @@ export default function Model3dStudio(): React.ReactElement {
     { id: 1, name: 'Horizontal Mid-Z', nx: 0, ny: 0, nz: 1, d: 0 },
   ]);
   const [editingPlaneId, setEditingPlaneId] = useState<number | null>(null);
-  const [status, setStatus] = useState<string>('Drop STL, OBJ, or PLY mesh to rotate, scale, simplify, repair watertight & measure offline.');
+  const [status, setStatus] = useState<string>('Ready');
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const previewMesh = useMemo(() => {
     const transformed = transformMesh(baseMesh, {
@@ -54,12 +65,13 @@ export default function Model3dStudio(): React.ReactElement {
   }, [baseMesh, scaleUniform, rotDeg, simplifyPct]);
 
   const metrics = useMemo(() => analyzeMesh(previewMesh, meshName.split('.').pop() || 'STL'), [previewMesh, meshName]);
+  const unitMult = unit === 'in' ? 1 / 25.4 : 1;
 
   useEffect(() => {
     const container = hostRef.current;
     if (!container) return undefined;
-    const width = Math.max(300, container.clientWidth || 640);
-    const height = 340;
+    const width = Math.max(320, container.clientWidth || 720);
+    const height = 400;
     let renderer: THREE.WebGLRenderer | null = null;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -106,8 +118,10 @@ export default function Model3dStudio(): React.ReactElement {
       grid.position.set(center.x, box.min.y, center.z);
       scene.add(grid);
     }
+    if (showAxes) {
+      scene.add(new THREE.AxesHelper(radius * 0.8));
+    }
 
-    // Visual 2-point measure pins + dashed/solid line
     for (const pt of pickedPts) {
       const pin = new THREE.Mesh(
         new THREE.SphereGeometry(Math.max(0.25, radius * 0.015), 14, 14),
@@ -124,8 +138,8 @@ export default function Model3dStudio(): React.ReactElement {
       scene.add(new THREE.Line(lineGeom, new THREE.LineBasicMaterial({ color: 0xf59e0b })));
     }
 
-    let theta = Math.PI / 4;
-    let phi = Math.PI / 3;
+    let theta = camPreset === 'side' ? Math.PI / 2 : camPreset === 'front' ? 0 : Math.PI / 4;
+    let phi = camPreset === 'top' ? 0.08 : camPreset === 'iso' ? Math.PI / 3 : Math.PI / 2;
     let dist = radius * 1.65;
     let dragging = false;
     let lastX = 0;
@@ -163,7 +177,7 @@ export default function Model3dStudio(): React.ReactElement {
     const onMove = (ev: PointerEvent): void => {
       if (!dragging) return;
       theta -= (ev.clientX - lastX) * 0.01;
-      phi = Math.max(0.1, Math.min(Math.PI - 0.1, phi - (ev.clientY - lastY) * 0.01));
+      phi = Math.max(0.08, Math.min(Math.PI - 0.08, phi - (ev.clientY - lastY) * 0.01));
       lastX = ev.clientX;
       lastY = ev.clientY;
       updateCam();
@@ -189,7 +203,7 @@ export default function Model3dStudio(): React.ReactElement {
       mat.dispose();
       renderer?.dispose();
     };
-  }, [previewMesh, renderMode, showGrid, measureMode, pickedPts]);
+  }, [previewMesh, renderMode, showGrid, showAxes, camPreset, measureMode, pickedPts]);
 
   const onMeshFile = async (file: File): Promise<void> => {
     const buf = new Uint8Array(await file.arrayBuffer());
@@ -212,102 +226,227 @@ export default function Model3dStudio(): React.ReactElement {
       : null;
 
   return (
-    <ToolWorkspace toolId="model3d">
-      <StyledDropzone accept=".stl,.obj,.ply,.step,.stp,.iges,.igs" label="Drop STL, OBJ, or PLY mesh (or STEP/IGES on Desktop)" onSelectFile={(f) => void onMeshFile(f)} />
+    <ToolPageTemplate
+      toolId="model3d"
+      tabs={TABS}
+      activeTab={tab}
+      onTabChange={setTab}
+      setupExpanded={setupExpanded}
+      onToggleSetup={() => setSetupExpanded((s) => !s)}
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".stl,.obj,.ply,.step,.stp,.iges,.igs"
+        aria-label="Open 3D model file"
+        data-testid="model3d.file_input"
+        hidden
+        onChange={(ev) => {
+          const f = ev.target.files?.[0];
+          if (f) void onMeshFile(f);
+          ev.target.value = '';
+        }}
+      />
 
-      <div {...stylex.props(fossStyles.rowWrap)} data-testid="model3d.inspector_panel">
-        <span {...stylex.props(fossStyles.badge)}>Faces: {metrics.faces.toLocaleString()}</span>
-        <span {...stylex.props(fossStyles.badge)} data-testid="model3d.size_readout">
-          Size: {metrics.size[0].toFixed(2)} x {metrics.size[1].toFixed(2)} x {metrics.size[2].toFixed(2)} mm
-        </span>
-        <span {...stylex.props(fossStyles.badge)}>Area: {metrics.surfaceArea} mm²</span>
-        <span {...stylex.props(fossStyles.badge)}>Volume: {metrics.signedVolume} mm³</span>
-        <span {...stylex.props(fossStyles.badge, metrics.watertight ? fossStyles.badgeAccent : fossStyles.badgeWarn)}>
-          {metrics.watertight ? 'Watertight Solid' : `Open (${metrics.openBoundaryEdges} edges)`}
-        </span>
-      </div>
-
-      <div {...stylex.props(fossStyles.twoColGrid)}>
-        <div {...stylex.props(fossStyles.surfaceCard)}>
-          <div {...stylex.props(fossStyles.rowWrap)}>
-            <NumericField id="model3d.scale" ariaLabel="Uniform Scale" step={0.1} min={0.05} max={100} value={scaleUniform} onChange={setScaleUniform} />
-            <NumericField id="model3d.rotx" ariaLabel="Rotate X deg" step={15} min={-360} max={360} value={rotDeg[0]} onChange={(v) => setRotDeg([v, rotDeg[1], rotDeg[2]])} />
-            <NumericField id="model3d.roty" ariaLabel="Rotate Y deg" step={15} min={-360} max={360} value={rotDeg[1]} onChange={(v) => setRotDeg([rotDeg[0], v, rotDeg[2]])} />
-            <NumericField id="model3d.rotz" ariaLabel="Rotate Z deg" step={15} min={-360} max={360} value={rotDeg[2]} onChange={(v) => setRotDeg([rotDeg[0], rotDeg[1], v])} />
-          </div>
-          <div {...stylex.props(fossStyles.rowWrap)}>
-            <label>
-              Simplify Mesh: <strong>{simplifyPct}%</strong> ({metrics.faces.toLocaleString()} faces)
-              <input type="range" min="10" max="100" step="5" value={simplifyPct} data-testid="model3d.simplify_slider" onChange={(e) => setSimplifyPct(Number(e.target.value))} />
-            </label>
-          </div>
-          <div {...stylex.props(fossStyles.rowWrap)}>
-            <button type="button" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} data-testid="model3d.watertight_btn" onClick={() => {
-              const baked = makeWatertightSolid(previewMesh);
-              setBaseMesh(baked); setScaleUniform(1); setRotDeg([0, 0, 0]); setSimplifyPct(100);
-              setStatus('Repaired vertices and stitched boundary holes (Make Watertight Solid).');
-            }}>
-              Make Watertight Solid
-            </button>
-            <button type="button" data-testid="model3d.center_btn" {...stylex.props(fossStyles.btn)} onClick={() => { setBaseMesh(transformMesh(previewMesh, { center: true, ground: true })); setScaleUniform(1); setRotDeg([0, 0, 0]); setSimplifyPct(100); }}>
-              Center &amp; Ground
-            </button>
-            <button type="button" {...stylex.props(fossStyles.btn, measureMode && fossStyles.btnActive)} data-testid="model3d.measure_btn" onClick={() => setMeasureMode((m) => !m)}>
-              {measureMode ? 'Picking Points...' : 'Measure 2 Pts'}
-            </button>
-            {pickedPts.length > 0 ? (
-              <button type="button" {...stylex.props(fossStyles.btn)} data-testid="model3d.clear_measure_btn" onClick={() => setPickedPts([])}>
-                Clear Points
+      {setupExpanded ? (
+        <div className="workbench-body">
+          <div className="editor-pane-header toolbar-bar">
+            <div className="topbar-left">
+              <button type="button" className="btn btn-primary btn-sm" data-testid="model3d.open_btn" onClick={() => fileInputRef.current?.click()}>
+                <FossIcon name="folder" size={14} />
+                <span>Open 3D Model</span>
               </button>
-            ) : null}
-            <MoreOptionsMenu label="Save / Export...">
-              <button type="button" {...stylex.props(fossStyles.btn)} data-testid="model3d.save_stl" onClick={() => downloadBytes(exportBinaryStl(previewMesh), `${meshName.replace(/\.[^.]+$/, '')}_edited.stl`, 'application/octet-stream')}>Save Binary STL</button>
-              <button type="button" {...stylex.props(fossStyles.btn)} data-testid="model3d.save_obj" onClick={() => downloadText(exportObjText(previewMesh), `${meshName.replace(/\.[^.]+$/, '')}_edited.obj`, 'text/plain')}>Save OBJ</button>
-              {isTauriDesktop() ? (
-                <button type="button" {...stylex.props(fossStyles.btn)} data-testid="model3d.cad_status_btn" onClick={() => void callApi('model3d_cad_status', {})}>Check OpenCASCADE BREP</button>
-              ) : null}
-            </MoreOptionsMenu>
+              <span className="tile-desc">{meshName}</span>
+            </div>
+            <div className="topbar-right">
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="model3d.center_btn"
+                onClick={() => {
+                  setBaseMesh(transformMesh(previewMesh, { center: true, ground: true }));
+                  setScaleUniform(1);
+                  setRotDeg([0, 0, 0]);
+                  setSimplifyPct(100);
+                  setStatus('Centered and grounded model on origin.');
+                }}
+              >
+                Center Origin
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="model3d.watertight_btn"
+                onClick={() => {
+                  const baked = makeWatertightSolid(previewMesh);
+                  setBaseMesh(baked);
+                  setScaleUniform(1);
+                  setRotDeg([0, 0, 0]);
+                  setSimplifyPct(100);
+                  setStatus('Repaired vertices and stitched boundary holes (Watertight Solid).');
+                }}
+              >
+                Watertight Solid
+              </button>
+              <MoreOptionsMenu label="Save Model...">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="model3d.save_stl"
+                  onClick={() => downloadBytes(exportBinaryStl(previewMesh), `${meshName.replace(/\.[^.]+$/, '')}_edited.stl`, 'application/octet-stream')}
+                >
+                  Save Binary STL
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="model3d.save_obj"
+                  onClick={() => downloadText(exportObjText(previewMesh), `${meshName.replace(/\.[^.]+$/, '')}_edited.obj`, 'text/plain')}
+                >
+                  Save OBJ
+                </button>
+                {isTauriDesktop() ? (
+                  <button type="button" className="btn btn-sm" data-testid="model3d.cad_status_btn" onClick={() => void callApi('model3d_cad_status', {})}>
+                    Check OpenCASCADE BREP
+                  </button>
+                ) : null}
+              </MoreOptionsMenu>
+            </div>
           </div>
-          {measureDist !== null ? <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)}>Measured Distance: {measureDist.toFixed(3)} mm</span> : null}
 
-          <div {...stylex.props(fossStyles.sectionStack)}>
-            <strong>Cut Planes</strong>
-            {cutPlanes.map((cp) => (
-              <div key={cp.id} {...stylex.props(fossStyles.surfaceCard)}>
-                <div {...stylex.props(fossStyles.rowBetween)}>
-                  <span>{cp.name} (n=[{cp.nx},{cp.ny},{cp.nz}], d={cp.d})</span>
-                  <div {...stylex.props(fossStyles.rowWrap)}>
-                    <button type="button" data-testid={`model3d.plane_edit_${cp.id}`} {...stylex.props(fossStyles.btn)} onClick={() => setEditingPlaneId(editingPlaneId === cp.id ? null : cp.id)}>
-                      {editingPlaneId === cp.id ? 'Done' : 'Edit'}
+          {tab === 'inspector' ? (
+            <div className="model3d-topbar" data-testid="model3d.inspector_panel">
+              <div className="model3d-panel">
+                <div className="editor-pane-header">
+                  <strong>Geometry</strong>
+                  <select value={unit} onChange={(e) => setUnit(e.target.value as 'mm' | 'in')} aria-label="Geometry unit" className="select select-sm" data-testid="model3d.unit_select">
+                    <option value="mm">mm</option>
+                    <option value="in">in</option>
+                  </select>
+                </div>
+                <span className="tile-desc">Faces: {metrics.faces.toLocaleString()} | WT: {metrics.watertight ? 'Yes' : `Open (${metrics.openBoundaryEdges})`}</span>
+                <span className="tile-desc">Area: {metrics.surfaceArea} | Vol: {metrics.signedVolume}</span>
+                <span className="tile-desc" data-testid="model3d.size_readout">
+                  Size: {(metrics.size[0] * unitMult).toFixed(2)} x {(metrics.size[1] * unitMult).toFixed(2)} x {(metrics.size[2] * unitMult).toFixed(2)} {unit}
+                </span>
+              </div>
+
+              <div className="model3d-panel">
+                <strong>Scale (Live Auto-Apply)</strong>
+                <NumericField id="model3d.scale" ariaLabel="Uniform Scale" step={0.1} min={0.05} max={100} value={scaleUniform} onChange={setScaleUniform} />
+                <div className="home-filters-row">
+                  <button type="button" className="btn btn-ghost btn-sm" data-testid="model3d.scale_in_mm" onClick={() => setScaleUniform((s) => Number((s * 25.4).toFixed(3)))}>In to Mm (x25.4)</button>
+                  <button type="button" className="btn btn-ghost btn-sm" data-testid="model3d.scale_mm_in" onClick={() => setScaleUniform((s) => Number((s / 25.4).toFixed(4)))}>Mm to In (/25.4)</button>
+                </div>
+              </div>
+
+              <div className="model3d-panel">
+                <strong>Rotate Model (deg)</strong>
+                <div className="home-filters-row">
+                  <NumericField id="model3d.rotx" ariaLabel="Rotate X deg" step={15} min={-360} max={360} value={rotDeg[0]} onChange={(v) => setRotDeg([v, rotDeg[1], rotDeg[2]])} />
+                  <NumericField id="model3d.roty" ariaLabel="Rotate Y deg" step={15} min={-360} max={360} value={rotDeg[1]} onChange={(v) => setRotDeg([rotDeg[0], v, rotDeg[2]])} />
+                  <NumericField id="model3d.rotz" ariaLabel="Rotate Z deg" step={15} min={-360} max={360} value={rotDeg[2]} onChange={(v) => setRotDeg([rotDeg[0], rotDeg[1], v])} />
+                </div>
+              </div>
+
+              <div className="model3d-panel">
+                <strong>Simplify Mesh ({simplifyPct}%)</strong>
+                <input type="range" min="10" max="100" step="5" value={simplifyPct} aria-label="Simplify mesh percentage" data-testid="model3d.simplify_slider" onChange={(e) => setSimplifyPct(Number(e.target.value))} />
+                <span className="tile-desc">Live target: {metrics.faces.toLocaleString()} faces</span>
+              </div>
+
+              <div className="model3d-panel">
+                <div className="editor-pane-header">
+                  <strong>Measure</strong>
+                  <span className="badge">{measureDist !== null ? `${measureDist.toFixed(2)} mm` : `${pickedPts.length}/2 pts`}</span>
+                </div>
+                <div className="home-filters-row">
+                  <button type="button" className={`btn btn-sm${measureMode ? ' btn-primary' : ''}`} data-testid="model3d.measure_btn" onClick={() => setMeasureMode((m) => !m)}>
+                    {measureMode ? 'Picking Points...' : 'Measure 2 Pts'}
+                  </button>
+                  {pickedPts.length > 0 ? (
+                    <button type="button" className="btn btn-sm" data-testid="model3d.clear_measure_btn" onClick={() => setPickedPts([])}>
+                      Clear Points
                     </button>
-                    <button type="button" data-testid={`model3d.plane_slice_${cp.id}`} {...stylex.props(fossStyles.btn)} onClick={() => { setBaseMesh(sliceMeshByPlane(previewMesh, cp)); setScaleUniform(1); setRotDeg([0, 0, 0]); setSimplifyPct(100); setStatus(`Sliced mesh by ${cp.name}.`); }}>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {tab === 'cut_plane' ? (
+            <div className="editor-pane">
+              <div className="editor-pane-header">
+                <strong>Section Cut Planes</strong>
+                <span className="tile-desc">{status}</span>
+              </div>
+              {cutPlanes.map((cp) => (
+                <div key={cp.id} className="toolbar-bar" style={{ justifyContent: 'space-between' }}>
+                  <span><strong>{cp.name}</strong>: Normal [{cp.nx}, {cp.ny}, {cp.nz}], Offset d={cp.d}</span>
+                  <div className="topbar-left">
+                    <button type="button" data-testid={`model3d.plane_edit_${cp.id}`} className="btn btn-sm" onClick={() => setEditingPlaneId(editingPlaneId === cp.id ? null : cp.id)}>
+                      <FossIcon name="edit" size={13} />
+                      <span>{editingPlaneId === cp.id ? 'Done' : 'Edit Plane'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`model3d.plane_slice_${cp.id}`}
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        setBaseMesh(sliceMeshByPlane(previewMesh, cp));
+                        setScaleUniform(1);
+                        setRotDeg([0, 0, 0]);
+                        setSimplifyPct(100);
+                        setStatus(`Sliced mesh by ${cp.name}.`);
+                      }}
+                    >
                       Slice
                     </button>
                   </div>
+                  {editingPlaneId === cp.id ? (
+                    <div className="home-filters-row" style={{ width: '100%' }}>
+                      <NumericField id={`cp.nx.${cp.id}`} ariaLabel="Normal X" value={cp.nx} step={0.5} onChange={(v) => setCutPlanes((p) => p.map((r) => (r.id === cp.id ? { ...r, nx: v } : r)))} />
+                      <NumericField id={`cp.ny.${cp.id}`} ariaLabel="Normal Y" value={cp.ny} step={0.5} onChange={(v) => setCutPlanes((p) => p.map((r) => (r.id === cp.id ? { ...r, ny: v } : r)))} />
+                      <NumericField id={`cp.nz.${cp.id}`} ariaLabel="Normal Z" value={cp.nz} step={0.5} onChange={(v) => setCutPlanes((p) => p.map((r) => (r.id === cp.id ? { ...r, nz: v } : r)))} />
+                      <NumericField id={`cp.d.${cp.id}`} ariaLabel="Offset d" value={cp.d} step={1} onChange={(v) => setCutPlanes((p) => p.map((r) => (r.id === cp.id ? { ...r, d: v } : r)))} />
+                    </div>
+                  ) : null}
                 </div>
-                {editingPlaneId === cp.id ? (
-                  <div {...stylex.props(fossStyles.rowWrap)}>
-                    <NumericField id={`cp.nx.${cp.id}`} ariaLabel="nx" value={cp.nx} step={0.5} onChange={(v) => setCutPlanes((p) => p.map((r) => (r.id === cp.id ? { ...r, nx: v } : r)))} />
-                    <NumericField id={`cp.ny.${cp.id}`} ariaLabel="ny" value={cp.ny} step={0.5} onChange={(v) => setCutPlanes((p) => p.map((r) => (r.id === cp.id ? { ...r, ny: v } : r)))} />
-                    <NumericField id={`cp.nz.${cp.id}`} ariaLabel="nz" value={cp.nz} step={0.5} onChange={(v) => setCutPlanes((p) => p.map((r) => (r.id === cp.id ? { ...r, nz: v } : r)))} />
-                    <NumericField id={`cp.d.${cp.id}`} ariaLabel="offset d" value={cp.d} step={1} onChange={(v) => setCutPlanes((p) => p.map((r) => (r.id === cp.id ? { ...r, d: v } : r)))} />
-                  </div>
-                ) : null}
-              </div>
-            ))}
-          </div>
-          <span {...stylex.props(fossStyles.muted)}>{status}</span>
-        </div>
+              ))}
+            </div>
+          ) : null}
 
-        <div {...stylex.props(fossStyles.surfaceCard)}>
-          <div {...stylex.props(fossStyles.rowWrap)}>
-            <button type="button" data-testid="model3d.shaded_btn" {...stylex.props(fossStyles.btn, renderMode === 'shaded' && fossStyles.btnActive)} onClick={() => setRenderMode('shaded')}>Shaded</button>
-            <button type="button" data-testid="model3d.wireframe_btn" {...stylex.props(fossStyles.btn, renderMode === 'wireframe' && fossStyles.btnActive)} onClick={() => setRenderMode('wireframe')}>Wireframe</button>
-            <button type="button" data-testid="model3d.grid_btn" {...stylex.props(fossStyles.btn, showGrid && fossStyles.btnActive)} onClick={() => setShowGrid((g) => !g)}>Grid</button>
-          </div>
-          <div ref={hostRef} {...stylex.props(fossStyles.webglHost)} data-testid="model3d.viewport" />
+          {tab === 'export' ? (
+            <div className="editor-pane">
+              <strong>Export &amp; CAD Conversion</strong>
+              <p className="tile-desc">Export processed mesh to binary STL/OBJ in-browser, or use Desktop OpenCASCADE for STEP/IGES solids.</p>
+              <div className="home-filters-row">
+                <button type="button" className="btn btn-primary btn-sm" data-testid="model3d.export_stl_btn" onClick={() => downloadBytes(exportBinaryStl(previewMesh), `${meshName.replace(/\.[^.]+$/, '')}_edited.stl`, 'application/octet-stream')}>Download Binary STL</button>
+                <button type="button" className="btn btn-sm" data-testid="model3d.export_obj_btn" onClick={() => downloadText(exportObjText(previewMesh), `${meshName.replace(/\.[^.]+$/, '')}_edited.obj`, 'text/plain')}>Download OBJ</button>
+              </div>
+            </div>
+          ) : null}
         </div>
+      ) : null}
+
+      <div className="model3d-viewport-wrapper">
+        <div className="model3d-viewport-bar">
+          <button type="button" className="btn btn-ghost btn-sm" data-testid="model3d.cam_reset" onClick={() => setCamPreset('iso')}>Iso View</button>
+          <button type="button" className="btn btn-ghost btn-sm" data-testid="model3d.cam_top" onClick={() => setCamPreset('top')}>Top</button>
+          <button type="button" className="btn btn-ghost btn-sm" data-testid="model3d.cam_front" onClick={() => setCamPreset('front')}>Front</button>
+          <button type="button" className="btn btn-ghost btn-sm" data-testid="model3d.cam_side" onClick={() => setCamPreset('side')}>Side</button>
+          <button type="button" data-testid="model3d.shaded_btn" className={`btn btn-sm${renderMode === 'shaded' ? ' btn-primary' : ''}`} onClick={() => setRenderMode('shaded')}>Shaded</button>
+          <button type="button" data-testid="model3d.wireframe_btn" className={`btn btn-sm${renderMode === 'wireframe' ? ' btn-primary' : ''}`} onClick={() => setRenderMode('wireframe')}>Wireframe</button>
+          <label className="topbar-left" style={{ fontSize: '0.78rem' }}>
+            <input type="checkbox" data-testid="model3d.axes_chk" checked={showAxes} onChange={(e) => setShowAxes(e.target.checked)} /> Axes
+          </label>
+          <label className="topbar-left" style={{ fontSize: '0.78rem' }}>
+            <input type="checkbox" data-testid="model3d.grid_btn" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} /> Grid
+          </label>
+          <span className="tile-desc" style={{ marginLeft: 'auto' }}>{status}</span>
+        </div>
+        <div ref={hostRef} className="model3d-canvas-host" data-testid="model3d.viewport" />
       </div>
-    </ToolWorkspace>
+    </ToolPageTemplate>
   );
 }

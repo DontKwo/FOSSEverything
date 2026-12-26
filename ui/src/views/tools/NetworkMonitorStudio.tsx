@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
 import { ConfirmDialog } from '@dontkwo/astryx-ui';
-import { ToolWorkspace, type WorkspaceTab } from '../../components/ToolWorkspace';
+import { ToolPageTemplate, type TemplateTab } from '../../templates';
 import { callApi, formatBytes, isTauriDesktop } from '../../lib/fossBridge';
-import { fossStyles } from '../../styles';
 
-const TABS: readonly WorkspaceTab[] = [
-  { id: 'live', label: 'Browser Telemetry & Timing' },
+const TABS: readonly TemplateTab[] = [
+  { id: 'live', label: 'Telemetry & Sockets' },
   { id: 'probe', label: 'HTTP Latency & DoH DNS' },
 ];
 
@@ -65,47 +63,56 @@ export default function NetworkMonitorStudio(): React.ReactElement {
   };
 
   return (
-    <ToolWorkspace toolId="network_monitor" tabs={TABS} activeTab={tab} onTabChange={setTab}>
-      <div {...stylex.props(fossStyles.rowWrap)}>
-        <span {...stylex.props(fossStyles.badge, fossStyles.badgeAccent)}>Status: {typeof navigator !== 'undefined' && navigator.onLine ? 'Online' : 'Offline'}</span>
-        {navConn?.effectiveType ? <span {...stylex.props(fossStyles.badge)}>Link: {navConn.effectiveType} (~{navConn.downlink ?? '?'} Mbps, RTT {navConn.rtt ?? '?'} ms)</span> : null}
-        <button type="button" data-testid="network.refresh_btn" {...stylex.props(fossStyles.btn)} onClick={refreshTimings}>Refresh Timings</button>
-        {isTauriDesktop() ? (
-          <button type="button" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} data-testid="desktop.probe_btn" onClick={async () => {
-            const r = await callApi('network_stats', {});
-            setDesktopConns(JSON.stringify(r, null, 2));
-          }}>
-            Poll Desktop OS Sockets
-          </button>
-        ) : null}
+    <ToolPageTemplate toolId="network_monitor" tabs={TABS} activeTab={tab} onTabChange={setTab}>
+      <div className="editor-pane-header toolbar-bar">
+        <div className="topbar-left">
+          <span className="badge">Status: {typeof navigator !== 'undefined' && navigator.onLine ? 'Online' : 'Offline'}</span>
+          {navConn?.effectiveType ? <span className="badge">Link: {navConn.effectiveType} (~{navConn.downlink ?? '?'} Mbps, RTT {navConn.rtt ?? '?'} ms)</span> : null}
+        </div>
+        <div className="topbar-right">
+          <button type="button" data-testid="network.refresh_btn" className="btn btn-sm" onClick={refreshTimings}>Refresh Timings</button>
+          {isTauriDesktop() ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              data-testid="desktop.probe_btn"
+              onClick={async () => {
+                const r = await callApi('network_stats', {});
+                setDesktopConns(JSON.stringify(r, null, 2));
+              }}
+            >
+              Poll Desktop OS Sockets
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {tab === 'live' ? (
-        <div {...stylex.props(fossStyles.surfaceCard)}>
+        <div className="card">
           <strong>Browser Resource Timing Waterfall ({resources.length} entries)</strong>
           {resources.length === 0 ? (
-            <span {...stylex.props(fossStyles.muted)}>No external resource requests recorded on this single-file page.</span>
+            <span className="tile-desc">No external resource requests recorded on this offline workspace.</span>
           ) : (
             resources.map((r, i) => (
-              <div key={`${r.name}-${i}`} {...stylex.props(fossStyles.rowBetween)}>
+              <div key={`${r.name}-${i}`} className="editor-pane-header">
                 <span>[{r.type}] {r.name}</span>
-                <span {...stylex.props(fossStyles.mono)}>{r.durationMs} ms ({formatBytes(r.size)})</span>
+                <span className="font-mono">{r.durationMs} ms ({formatBytes(r.size)})</span>
               </div>
             ))
           )}
-          {desktopConns ? <textarea readOnly data-testid="network.desktop_sockets" value={desktopConns} {...stylex.props(fossStyles.codeArea)} aria-label="Desktop socket table" /> : null}
+          {desktopConns ? <textarea readOnly data-testid="network.desktop_sockets" value={desktopConns} className="foss-textarea" aria-label="Desktop socket table" /> : null}
         </div>
       ) : (
-        <div {...stylex.props(fossStyles.surfaceCard)}>
-          <div {...stylex.props(fossStyles.rowWrap)}>
-            <input type="text" data-testid="network.ping_input" value={pingUrl} onChange={(e) => setPingUrl(e.target.value)} aria-label="Endpoint URL" {...stylex.props(fossStyles.input, fossStyles.inputGrow)} />
-            <button type="button" disabled={loading} data-testid="network.ping_btn" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} onClick={() => setConfirmKind('ping')}>{loading ? 'Running...' : 'Test HTTPS Latency (Uses Network)'}</button>
+        <div className="card">
+          <div className="topbar-left" style={{ width: '100%' }}>
+            <input type="text" data-testid="network.ping_input" value={pingUrl} onChange={(e) => setPingUrl(e.target.value)} aria-label="Endpoint URL" className="input input-sm" style={{ flex: 1 }} />
+            <button type="button" disabled={loading} data-testid="network.ping_btn" className="btn btn-primary btn-sm" onClick={() => setConfirmKind('ping')}>{loading ? 'Running...' : 'Test HTTPS Latency (Uses Network)'}</button>
           </div>
-          <div {...stylex.props(fossStyles.rowWrap)}>
-            <input type="text" data-testid="network.dns_input" value={dnsDomain} onChange={(e) => setDnsDomain(e.target.value)} aria-label="Domain for DNS query" {...stylex.props(fossStyles.input, fossStyles.inputGrow)} />
-            <button type="button" disabled={loading} data-testid="network.dns_btn" {...stylex.props(fossStyles.btn)} onClick={() => setConfirmKind('dns')}>{loading ? 'Running...' : 'DoH DNS Lookup (Uses Network)'}</button>
+          <div className="topbar-left" style={{ width: '100%' }}>
+            <input type="text" data-testid="network.dns_input" value={dnsDomain} onChange={(e) => setDnsDomain(e.target.value)} aria-label="Domain for DNS query" className="input input-sm" style={{ flex: 1 }} />
+            <button type="button" disabled={loading} data-testid="network.dns_btn" className="btn btn-sm" onClick={() => setConfirmKind('dns')}>{loading ? 'Running...' : 'DoH DNS Lookup (Uses Network)'}</button>
           </div>
-          {probeOutput ? <textarea readOnly data-testid="network.probe_output" value={probeOutput} {...stylex.props(fossStyles.codeArea)} aria-label="Network probe output" /> : null}
+          {probeOutput ? <textarea readOnly data-testid="network.probe_output" value={probeOutput} className="foss-textarea" aria-label="Network probe output" /> : null}
         </div>
       )}
 
@@ -119,6 +126,6 @@ export default function NetworkMonitorStudio(): React.ReactElement {
           onCancel={() => setConfirmKind(null)}
         />
       ) : null}
-    </ToolWorkspace>
+    </ToolPageTemplate>
   );
 }

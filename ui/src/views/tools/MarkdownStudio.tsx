@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import * as stylex from '@stylexjs/stylex';
-import { ToolWorkspace } from '../../components/ToolWorkspace';
+import { FossIcon } from '../../components/FossIcon';
+import { SplitEditorTemplate, ToolPageTemplate } from '../../templates';
 import { callApi, downloadText } from '../../lib/fossBridge';
-import { fossStyles } from '../../styles';
 
 function renderSafeMarkdownNodes(markdown: string): React.ReactNode[] {
   const lines = markdown.split(/\r?\n/);
@@ -41,6 +40,49 @@ function renderSafeMarkdownNodes(markdown: string): React.ReactNode[] {
       nodes.push(<blockquote key={`q-${idx}`}>{trimmed.slice(2)}</blockquote>);
       continue;
     }
+    const taskMatch = /^[-*+]\s+\[([ xX])\]\s*(.*)$/.exec(trimmed);
+    if (taskMatch) {
+      const checked = taskMatch[1].toLowerCase() === 'x';
+      nodes.push(
+        <div key={`task-${idx}`} className="topbar-left">
+          <span className={`badge${checked ? ' badge-ok' : ''}`} aria-label={taskMatch[2]}>{checked ? '[x]' : '[ ]'}</span>
+          <span>{taskMatch[2]}</span>
+        </div>,
+      );
+      continue;
+    }
+    if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+      const tableRows: string[][] = [];
+      let cursor = idx;
+      while (cursor < lines.length && lines[cursor].trim().startsWith('|') && lines[cursor].trim().endsWith('|')) {
+        const rawRow = lines[cursor].trim();
+        const isSep = /^\|[\s:|-]+\|$/.test(rawRow);
+        if (!isSep) {
+          tableRows.push(rawRow.slice(1, -1).split('|').map((c) => c.trim()));
+        }
+        cursor += 1;
+      }
+      idx = cursor - 1;
+      if (tableRows.length > 0) {
+        nodes.push(
+          <table key={`tbl-${idx}`} className="table-full-width">
+            <thead>
+              <tr>
+                {tableRows[0].map((cell, ci) => <th key={ci} className="data-table-cell-hdr">{cell}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {tableRows.slice(1).map((row, ri) => (
+                <tr key={ri}>
+                  {row.map((cell, ci) => <td key={ci} className="data-table-cell-body">{cell}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>,
+        );
+      }
+      continue;
+    }
     if (/^[-*+]\s+/.test(trimmed)) {
       nodes.push(<div key={`li-${idx}`}>- {trimmed.replace(/^[-*+]\s+/, '')}</div>);
       continue;
@@ -68,43 +110,63 @@ export default function MarkdownStudio(): React.ReactElement {
   }, [md, flavor]);
 
   const insertSnippet = (snippet: string): void => setMd((prev) => `${prev}\n${snippet}`);
+  const wordCount = md.trim() ? md.trim().split(/\s+/).length : 0;
+  const lineCount = md ? md.split(/\r?\n/).length : 0;
 
   return (
-    <ToolWorkspace toolId="markdown">
-      <div {...stylex.props(fossStyles.rowBetween)}>
-        <div {...stylex.props(fossStyles.rowWrap)}>
-          <select value={flavor} onChange={(e) => setFlavor(e.target.value)} aria-label="Markdown flavor" {...stylex.props(fossStyles.input)} data-testid="markdown.flavor">
+    <ToolPageTemplate toolId="markdown">
+      <div className="editor-pane-header toolbar-bar">
+        <div className="topbar-left" style={{ flexWrap: 'wrap' }}>
+          <select value={flavor} onChange={(e) => setFlavor(e.target.value)} aria-label="Markdown flavor" className="select select-sm" data-testid="markdown.flavor">
             <option value="gfm">GitHub GFM</option>
             <option value="commonmark">CommonMark</option>
           </select>
-          <button type="button" {...stylex.props(fossStyles.btn)} data-testid="markdown.snip_heading" onClick={() => insertSnippet('## Section Heading')}>+ Heading</button>
-          <button type="button" {...stylex.props(fossStyles.btn)} data-testid="markdown.snip_table" onClick={() => insertSnippet('\n| Column A | Column B |\n| --- | --- |\n| Value 1 | Value 2 |')}>+ Table</button>
-          <button type="button" {...stylex.props(fossStyles.btn)} data-testid="markdown.snip_code" onClick={() => insertSnippet('```ts\nconsole.log("hello");\n```')}>+ Code</button>
+          <button type="button" className="btn btn-sm" data-testid="markdown.snip_heading" onClick={() => insertSnippet('## Section Heading')}>+ Heading</button>
+          <button type="button" className="btn btn-sm" data-testid="markdown.snip_table" onClick={() => insertSnippet('\n| Column A | Column B |\n| --- | --- |\n| Value 1 | Value 2 |')}>+ Table</button>
+          <button type="button" className="btn btn-sm" data-testid="markdown.snip_code" onClick={() => insertSnippet('```ts\nconsole.log("hello");\n```')}>+ Code</button>
+          <span className="badge">{wordCount} words / {lineCount} lines</span>
         </div>
-        <div {...stylex.props(fossStyles.rowWrap)}>
-          <button type="button" {...stylex.props(fossStyles.btn)} data-testid="markdown.copy_html" onClick={() => void callApi('copy_to_clipboard', { text: html })}>Copy HTML</button>
-          <button type="button" {...stylex.props(fossStyles.btn)} data-testid="markdown.dl_md" onClick={() => downloadText(md, 'document.md', 'text/markdown;charset=utf-8')}>Download .md</button>
-          <button type="button" {...stylex.props(fossStyles.btn, fossStyles.btnPrimary)} data-testid="markdown.export_html" onClick={() => downloadText(`<!DOCTYPE html><html><body>${html}</body></html>`, 'document.html', 'text/html;charset=utf-8')}>
+
+        <div className="topbar-right">
+          <button type="button" className="btn btn-sm" data-testid="markdown.copy_html" onClick={() => void callApi('copy_to_clipboard', { text: html })}>
+            <FossIcon name="copy" size={13} />
+            <span>Copy HTML</span>
+          </button>
+          <button type="button" className="btn btn-sm" data-testid="markdown.dl_md" onClick={() => downloadText(md, 'document.md', 'text/markdown;charset=utf-8')}>
+            Download .md
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" data-testid="markdown.export_html" onClick={() => downloadText(`<!DOCTYPE html><html><body>${html}</body></html>`, 'document.html', 'text/html;charset=utf-8')}>
             Export .html
           </button>
         </div>
       </div>
 
       {toc.length > 0 ? (
-        <div {...stylex.props(fossStyles.rowWrap)}>
-          <span {...stylex.props(fossStyles.muted)}>Outline:</span>
+        <div className="home-filters-row">
+          <span className="tile-desc">Outline:</span>
           {toc.map((h, i) => (
-            <span key={`${h.text}-${i}`} {...stylex.props(fossStyles.badge)}>H{h.level}: {h.text}</span>
+            <span key={`${h.text}-${i}`} className="badge">H{h.level}: {h.text}</span>
           ))}
         </div>
       ) : null}
 
-      <div {...stylex.props(fossStyles.twoColGrid)}>
-        <textarea value={md} onChange={(e) => setMd(e.target.value)} {...stylex.props(fossStyles.codeArea)} aria-label="Markdown source" data-testid="markdown.input" />
-        <div {...stylex.props(fossStyles.surfaceCard, fossStyles.previewPanel)} data-testid="markdown.preview">
-          {renderSafeMarkdownNodes(md)}
-        </div>
-      </div>
-    </ToolWorkspace>
+      <SplitEditorTemplate
+        leftLabel="Markdown Source"
+        rightLabel="Live Rendered Preview"
+        onCopyLeft={() => void callApi('copy_to_clipboard', { text: md })}
+        onClearLeft={() => setMd('')}
+        onCopyRight={() => void callApi('copy_to_clipboard', { text: html })}
+        leftTestIdPrefix="markdown.src"
+        rightTestIdPrefix="markdown.out"
+        leftContent={
+          <textarea value={md} onChange={(e) => setMd(e.target.value)} className="foss-textarea" aria-label="Markdown source" data-testid="markdown.input" />
+        }
+        rightContent={
+          <div className="card" style={{ minHeight: '18rem' }} data-testid="markdown.preview">
+            {renderSafeMarkdownNodes(md)}
+          </div>
+        }
+      />
+    </ToolPageTemplate>
   );
 }
