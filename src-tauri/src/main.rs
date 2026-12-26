@@ -1,14 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::env;
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Mutex;
 use std::time::Instant;
 
-use adt_tauri_host::{acquire_single_instance, attach_parent_console_if_needed, HostCliOptions};
-use foss_core::{dispatch_core_method, CoreError};
+use adt_tauri_host::{attach_parent_console_if_needed, HostCliOptions};
+use foss_core::dispatch_core_method;
 use serde_json::{json, Value};
 
 #[cfg(windows)]
@@ -16,6 +17,79 @@ use std::os::windows::process::CommandExt;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+struct OsInstanceGuard {
+    path: PathBuf,
+    file: File,
+}
+
+impl Drop for OsInstanceGuard {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+enum InstanceLockError {
+    AlreadyRunning,
+    Io(std::io::Error),
+}
+
+fn acquire_os_single_instance(app_id: &str) -> Result<OsInstanceGuard, InstanceLockError> {
+    let sanitized: String = app_id
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    let lock_path = env::temp_dir().join(format!("{sanitized}.instance.lock"));
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .open(&lock_path)
+        .map_err(InstanceLockError::Io)?;
+    match file.try_lock() {
+        Ok(()) => {
+            let _ = file.set_len(0);
+            let _ = writeln!(file, "{}", std::process::id());
+            Ok(OsInstanceGuard {
+                path: lock_path,
+                file,
+            })
+        }
+        Err(TryLockError::WouldBlock) => Err(InstanceLockError::AlreadyRunning),
+        Err(TryLockError::Error(err)) => Err(InstanceLockError::Io(err)),
+    }
+}
+
+#[cfg(windows)]
+fn focus_existing_window(title: &str) -> bool {
+    const SW_RESTORE: i32 = 9;
+    #[link(name = "user32")]
+    extern "system" {
+        fn FindWindowW(class_name: *const u16, window_name: *const u16) -> *mut core::ffi::c_void;
+        fn IsIconic(hwnd: *mut core::ffi::c_void) -> i32;
+        fn ShowWindow(hwnd: *mut core::ffi::c_void, cmd_show: i32) -> i32;
+        fn SetForegroundWindow(hwnd: *mut core::ffi::c_void) -> i32;
+    }
+    let wide_title: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+    // Safety: null class pointer + NUL-terminated UTF-16 title queries an optional top-level HWND.
+    unsafe {
+        let hwnd = FindWindowW(std::ptr::null(), wide_title.as_ptr());
+        if hwnd.is_null() {
+            return false;
+        }
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        SetForegroundWindow(hwnd);
+        true
+    }
+}
+
+#[cfg(not(windows))]
+fn focus_existing_window(_title: &str) -> bool {
+    false
+}
 
 struct WorkerHandle {
     child: Child,
@@ -257,10 +331,17 @@ fn main() {
         std::process::exit(run_self_test());
     }
 
-    let _instance = match acquire_single_instance("fosseverything-desktop") {
+    let _instance = match acquire_os_single_instance("fosseverything-desktop") {
         Ok(guard) => guard,
-        Err(err) => {
-            eprintln!("{err}");
+        Err(InstanceLockError::AlreadyRunning) => {
+            if focus_existing_window("FOSSEverything") {
+                std::process::exit(0);
+            }
+            eprintln!("Another instance of fosseverything-desktop is already running");
+            std::process::exit(1);
+        }
+        Err(InstanceLockError::Io(err)) => {
+            eprintln!("Failed to initialize single-instance lock: {err}");
             std::process::exit(1);
         }
     };
@@ -295,4 +376,32 @@ fn main() {
             eprintln!("Tauri desktop runtime failed: {e}");
             std::process::exit(1);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn os_single_instance_blocks_live_holder_and_recovers_from_stale_file() {
+        let app_id = format!("foss_test_lock_{}", std::process::id());
+        let stale_path = env::temp_dir().join(format!("{app_id}.instance.lock"));
+        fs::write(&stale_path, "999999\n").expect("create simulated leftover lock file");
+
+        let guard = match acquire_os_single_instance(&app_id) {
+            Ok(g) => g,
+            Err(_) => panic!("stale unlocked lock file must not block launch"),
+        };
+        assert!(matches!(
+            acquire_os_single_instance(&app_id),
+            Err(InstanceLockError::AlreadyRunning)
+        ));
+        drop(guard);
+
+        let reacquired = match acquire_os_single_instance(&app_id) {
+            Ok(g) => g,
+            Err(_) => panic!("dropped lock should reacquire cleanly"),
+        };
+        drop(reacquired);
+    }
 }
