@@ -121,11 +121,16 @@ def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: No
         check_sign_in(profile)
     delay = max(0.0, float(delay_seconds if delay_seconds is not None else 2.0))
     context = ssl.create_default_context()  # 465 is encrypted from the first byte (SMTPS); 587 upgrades with STARTTLS
-    with (smtplib.SMTP_SSL(host, port, local_hostname='localhost', timeout=60, context=context) if implicit
-          else smtplib.SMTP(host, port, local_hostname='localhost', timeout=60)) as server:  # your computer's name is never given; outlook.com also refuses some names
+    def _connect():
+        srv = (smtplib.SMTP_SSL(host, port, local_hostname='localhost', timeout=60, context=context) if implicit
+               else smtplib.SMTP(host, port, local_hostname='localhost', timeout=60))  # your computer's name is never given; outlook.com also refuses some names
         if not implicit:
-            server.starttls(context=context)
-        server.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
+            srv.starttls(context=context)
+        srv.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
+        return srv
+
+    server = _connect()
+    try:
         for number, item in enumerate(items):
             if _wait_step(delay if number else 0.0, should_pause=should_pause, should_cancel=should_cancel):
                 break
@@ -135,11 +140,28 @@ def smtp_send(profile, items, password=None, sent=lambda item, bounced=False: No
             # A mail app adds these to a draft; sent from here they are ours to add. Without them mail is spam or refused.
             # The Message-ID uses the sender's own domain, so the computer's name is never given.
             message['Date'], message['Message-ID'] = email.utils.formatdate(), email.utils.make_msgid(domain=profile['email'].rsplit('@', 1)[-1])
-            try:
-                server.send_message(message)
-                sent(dict(item, message_id=message['Message-ID']))  # a true bounce carries this ID back; see inbound.believed_bounce
-            except smtplib.SMTPRecipientsRefused:
-                sent(item, bounced=True)
+            for attempt in range(2):
+                try:
+                    server.send_message(message)
+                    sent(dict(item, message_id=message['Message-ID']))  # a true bounce carries this ID back; see inbound.believed_bounce
+                    break
+                except smtplib.SMTPRecipientsRefused:
+                    sent(item, bounced=True)
+                    break
+                except smtplib.SMTPServerDisconnected:
+                    if attempt == 0:
+                        try:
+                            server.quit()
+                        except Exception:
+                            pass
+                        server = _connect()
+                        continue
+                    raise
+    finally:
+        try:
+            server.quit()
+        except Exception:
+            pass
 
 
 def explain(problem):

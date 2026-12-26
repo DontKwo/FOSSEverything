@@ -708,7 +708,7 @@ def preview_disclosure(profile_data: dict[str, Any]) -> dict[str, Any]:
     text_parts = ["Details, provided only so that you can locate my records:\n" + "\n".join(lines)]
     if note:
         text_parts.append(note)
-    search_count = len(fdb_person.included_names(norm)) + len(fdb_person.lookup_emails(norm)) + len(fdb_person.included_phones(norm)) + len(fdb_person.included_locations(norm)) + (1 if norm.get("include_street_address") else 0)
+    search_count = len(fdb_person.included_names(norm)) + len(fdb_person.lookup_emails(norm)) + len(fdb_person.included_phones(norm)) + len(fdb_person.included_locations(norm)) + len(fdb_person.included_street_addresses(norm))
     return {
         "lines": lines,
         "reply_note": note,
@@ -733,6 +733,7 @@ def save_profile(
     phones: list[dict[str, Any]] | None = None,
     street_address: str = "",
     include_street_address: bool = False,
+    street_addresses: list[dict[str, Any]] | None = None,
     date_of_birth: str = "",
     include_date_of_birth: bool = False,
 ) -> dict[str, Any]:
@@ -756,6 +757,7 @@ def save_profile(
             phones=phones,
             street_address=street_address,
             include_street_address=bool(include_street_address),
+            street_addresses=street_addresses,
             date_of_birth=date_of_birth,
             include_date_of_birth=bool(include_date_of_birth),
         )
@@ -1511,8 +1513,11 @@ def get_forms_queue() -> dict[str, Any]:
             copy_fields.append({"label": "State / Region", "value": str(primary_loc["region"])})
         if primary_loc.get("country"):
             copy_fields.append({"label": "Country", "value": str(primary_loc["country"])})
-    if profile.get("include_street_address") and profile.get("street_address"):
-        copy_fields.append({"label": "Street Address", "value": str(profile["street_address"])})
+    streets = fdb_person.included_street_addresses(profile) if profile else []
+    if not streets and profile.get("include_street_address") and profile.get("street_address"):
+        streets = [str(profile["street_address"])]
+    for idx, addr in enumerate(streets):
+        copy_fields.append({"label": f"Street Address #{idx + 1}" if idx else "Street Address", "value": addr})
     if profile.get("include_date_of_birth") and profile.get("date_of_birth"):
         copy_fields.append({"label": "Date of Birth", "value": str(profile["date_of_birth"])})
 

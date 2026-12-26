@@ -33,6 +33,8 @@ window.FOSS = window.FOSS || {};
             }
           } else if (k === "text") {
             element.textContent = v;
+          } else if (k === "value") {
+            element.value = v === null || v === undefined ? "" : String(v);
           } else if (k === "html") {
             element.replaceChildren();
             if (v) {

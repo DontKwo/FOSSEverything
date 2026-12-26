@@ -6,6 +6,170 @@ window.FOSS = window.FOSS || {};
   var selectedRequestRef = "";
   var burnerAcknowledged = false;
 
+  var US_STATE_CODES = {
+    "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA",
+    "colorado": "CO", "connecticut": "CT", "delaware": "DE", "district of columbia": "DC",
+    "florida": "FL", "georgia": "GA", "hawaii": "HI", "idaho": "ID", "illinois": "IL",
+    "indiana": "IN", "iowa": "IA", "kansas": "KS", "kentucky": "KY", "louisiana": "LA",
+    "maine": "ME", "maryland": "MD", "massachusetts": "MA", "michigan": "MI", "minnesota": "MN",
+    "mississippi": "MS", "missouri": "MO", "montana": "MT", "nebraska": "NE", "nevada": "NV",
+    "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY",
+    "north carolina": "NC", "north dakota": "ND", "ohio": "OH", "oklahoma": "OK",
+    "oregon": "OR", "pennsylvania": "PA", "rhode island": "RI", "south carolina": "SC",
+    "south dakota": "SD", "tennessee": "TN", "texas": "TX", "utah": "UT", "vermont": "VT",
+    "virginia": "VA", "washington": "WA", "west virginia": "WV", "wisconsin": "WI", "wyoming": "WY"
+  };
+  var CA_PROV_CODES = {
+    "alberta": "AB", "british columbia": "BC", "manitoba": "MB", "new brunswick": "NB",
+    "newfoundland and labrador": "NL", "nova scotia": "NS", "northwest territories": "NT",
+    "nunavut": "NU", "ontario": "ON", "prince edward island": "PE", "quebec": "QC",
+    "saskatchewan": "SK", "yukon": "YT"
+  };
+  var STATE_TO_PLACE = {
+    "CA": "california", "CO": "colorado", "CT": "connecticut", "DE": "delaware", "FL": "florida",
+    "IN": "indiana", "IA": "iowa", "KY": "kentucky", "MD": "maryland", "MN": "minnesota",
+    "MT": "montana", "NE": "nebraska", "NH": "new_hampshire", "NJ": "new_jersey", "OR": "oregon",
+    "RI": "rhode_island", "TN": "tennessee", "TX": "texas", "UT": "utah", "VA": "virginia"
+  };
+  var COUNTRY_ALIASES = {
+    "united states": "US", "united states of america": "US", "usa": "US", "u.s.": "US", "u.s.a.": "US",
+    "canada": "CA", "united kingdom": "GB", "uk": "GB", "great britain": "GB",
+    "australia": "AU", "germany": "DE", "france": "FR", "switzerland": "CH",
+    "brazil": "BR", "mexico": "MX", "japan": "JP", "india": "IN", "south africa": "ZA"
+  };
+
+  function normalizeCountryCode(raw) {
+    var clean = String(raw || "").trim();
+    if (!clean) return "";
+    var low = clean.toLowerCase();
+    if (COUNTRY_ALIASES[low]) return COUNTRY_ALIASES[low];
+    return clean.length <= 3 ? clean.toUpperCase() : clean;
+  }
+
+  function normalizeRegionCode(raw, countryCode) {
+    var clean = String(raw || "").trim();
+    if (!clean) return "";
+    var low = clean.toLowerCase();
+    if (CA_PROV_CODES[low]) return CA_PROV_CODES[low];
+    if (US_STATE_CODES[low]) return US_STATE_CODES[low];
+    var cc = normalizeCountryCode(countryCode || "US");
+    if ((cc === "US" || cc === "CA" || !cc) && clean.length === 2 && /^[a-z]{2}$/i.test(clean)) {
+      return clean.toUpperCase();
+    }
+    return clean;
+  }
+
+  function formatSinglePhone(raw) {
+    var clean = String(raw || "").trim();
+    if (!clean) return { ok: true, value: "" };
+    if (/[a-zA-Z]/.test(clean)) {
+      return { ok: false, error: "Phone numbers cannot contain letters (" + clean + "). Use digits with country code and hyphens (10-digit US/CA or +country code)." };
+    }
+    var digits = clean.replace(/\D/g, "");
+    if (clean.charAt(0) === "+") {
+      if (digits.length === 11 && digits.charAt(0) === "1") {
+        return { ok: true, value: "+1-" + digits.slice(1, 4) + "-" + digits.slice(4, 7) + "-" + digits.slice(7) };
+      }
+      if (digits.length >= 7 && digits.length <= 15) {
+        return { ok: true, value: "+" + digits };
+      }
+      return { ok: false, error: "Phone '" + clean + "' must have 7-15 digits with country code and hyphens." };
+    }
+    if (digits.length === 10) {
+      return { ok: true, value: "+1-" + digits.slice(0, 3) + "-" + digits.slice(3, 6) + "-" + digits.slice(6) };
+    }
+    if (digits.length === 11 && digits.charAt(0) === "1") {
+      return { ok: true, value: "+1-" + digits.slice(1, 4) + "-" + digits.slice(4, 7) + "-" + digits.slice(7) };
+    }
+    return { ok: false, error: "Phone '" + clean + "' needs 10 digits or a +country code with hyphens." };
+  }
+
+  function formatPhoneList(raw) {
+    var parts = String(raw || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var parsed = formatSinglePhone(parts[i]);
+      if (!parsed.ok) return parsed;
+      out.push(parsed.value);
+    }
+    return { ok: true, values: out, text: out.join(", ") };
+  }
+
+  function formatDobIso(raw) {
+    var clean = String(raw || "").trim();
+    if (!clean) return { ok: true, value: "" };
+    if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return { ok: true, value: clean };
+    var mSlash = clean.match(/^(\d{4})[\/.](\d{1,2})[\/.](\d{1,2})$/);
+    if (mSlash) {
+      return { ok: true, value: mSlash[1] + "-" + ("0" + mSlash[2]).slice(-2) + "-" + ("0" + mSlash[3]).slice(-2) };
+    }
+    var mUs = clean.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (mUs && parseInt(mUs[1], 10) <= 12 && parseInt(mUs[2], 10) <= 31) {
+      return { ok: true, value: mUs[3] + "-" + ("0" + mUs[1]).slice(-2) + "-" + ("0" + mUs[2]).slice(-2) };
+    }
+    return { ok: false, error: "Date of birth must use YYYY-MM-DD (e.g. 1990-05-14)." };
+  }
+
+  function validateAliasesList(raw) {
+    var parts = String(raw || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].split(/\s+/).length < 2) {
+        return { ok: false, error: "Former name/alias '" + parts[i] + "' must be a full name (First + Last), not a single nickname." };
+      }
+    }
+    return { ok: true, values: parts };
+  }
+
+  function syncTooltip(el) {
+    if (!el || !el._dbTooltipDesc) return;
+    var currentText = el.tagName === "SELECT"
+      ? (el.options[el.selectedIndex] ? el.options[el.selectedIndex].text : el.value)
+      : (el.value || "");
+    var pieces = [];
+    if (String(currentText).trim()) {
+      pieces.push("Current value: " + String(currentText).trim());
+    }
+    pieces.push(el._dbTooltipDesc);
+    if (el._dbTooltipFmt) {
+      pieces.push("Format: " + el._dbTooltipFmt);
+    }
+    el.setAttribute("title", pieces.join(" | "));
+  }
+
+  function attachLiveTooltip(el, desc, formatSpec) {
+    if (!el) return el;
+    el._dbTooltipDesc = desc || "";
+    el._dbTooltipFmt = formatSpec || "";
+    syncTooltip(el);
+    if (!el._dbTooltipBound) {
+      el._dbTooltipBound = true;
+      el.addEventListener("input", function () { syncTooltip(el); });
+      el.addEventListener("change", function () { syncTooltip(el); });
+      el.addEventListener("blur", function () { syncTooltip(el); });
+    }
+    return el;
+  }
+
+  function buildLiveDisclosurePreviewText(payload) {
+    var p = payload || {};
+    var lines = [];
+    var incNames = (p.names || []).filter(function (x) { return x && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); });
+    if (incNames.length) lines.push("Name(s) searched: " + incNames.join("; "));
+    var incEmails = (p.emails || []).filter(function (x) { return x && x.role !== "reply_only" && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); });
+    if (incEmails.length) lines.push("Email(s) to remove: " + incEmails.join("; "));
+    var incPhones = (p.phones || []).filter(function (x) { return x && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); });
+    if (incPhones.length) lines.push("Phone(s) to erase (DO NOT CALL OR TEXT): " + incPhones.join("; "));
+    var incLocs = (p.locations || []).filter(function (x) { return x && x.include !== false && (x.city || x.region || x.country); }).map(function (x) { return [x.city, x.region, x.country].filter(Boolean).join(", "); });
+    if (incLocs.length) lines.push("Location(s): " + incLocs.join(" | "));
+    var incStreets = (p.street_addresses || []).filter(function (x) { return x && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); });
+    if (incStreets.length) lines.push("Street Address(es): " + incStreets.join(" | "));
+    if (p.include_date_of_birth && p.date_of_birth) lines.push("Date of birth: " + String(p.date_of_birth).trim());
+    if (p.email) {
+      lines.push(p.reply_only ? ("Burner reply-to ONLY (never searched): " + p.email) : ("Reply email: " + p.email));
+    }
+    return lines.length ? lines.join("\n") : "Fill in your Name, Burner Email, and details above to preview exactly what brokers receive.";
+  }
+
   var FALLBACK_JURISDICTIONS = [
     { key: "california", label: "California (CCPA / CPRA & Delete Act)", deadline_days: 45 },
     { key: "colorado", label: "Colorado (CPA)", deadline_days: 45 },
@@ -49,11 +213,13 @@ window.FOSS = window.FOSS || {};
     panel.replaceChildren();
     panel.setAttribute("data-testid", "data_brokers-profile-page");
     var placeDirty = false;
+    var syncingSwitches = false;
+    var previewTextareaEl = null;
 
     var statusBar = window.FOSS.dom.el("div", {
       className: "text-xs text-muted",
       "data-testid": "data_brokers-status",
-      text: "Local-first privacy workflow. Contact stays strictly email-only through your burner inbox. Not legal advice; broker compliance and deletion results are not guaranteed."
+      text: "One-step Incogni-style removal workflow running locally on your computer. Contact stays strictly email-only through your burner inbox. Not legal advice; broker compliance and deletion results are not guaranteed."
     });
 
     var errorBanner = window.FOSS.dom.el("div", {
@@ -74,53 +240,53 @@ window.FOSS = window.FOSS || {};
       errorBanner.classList.add("hidden");
     }
 
-    var nameInput = window.FOSS.dom.el("input", {
+    var nameInput = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Required: your full legal name",
+      placeholder: "Required: First Last (e.g. Morgan Taylor)",
       "data-testid": "data_brokers-name-input",
       "aria-label": "Full legal name"
-    });
-    var emailInput = window.FOSS.dom.el("input", {
+    }), "Your full legal name sent to brokers so they can locate your records.", "First Last (e.g. Morgan Taylor)");
+    var emailInput = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "email",
       className: "input input-sm",
-      placeholder: "Required: your dedicated burner email (e.g. privacy.burner@example.com)",
+      placeholder: "Required: privacy.burner@example.org (replies-only inbox)",
       "data-testid": "data_brokers-email-input",
       "aria-label": "Dedicated burner email address"
-    });
-    var email2Input = window.FOSS.dom.el("input", {
+    }), "Dedicated burner inbox used ONLY to send/receive replies. Hover to read full address.", "valid email address");
+    var email2Input = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "email",
       className: "input input-sm",
-      placeholder: "Your real email you want brokers to delete",
+      placeholder: "Format: real.you@example.com (to be erased)",
       "data-testid": "data_brokers-email2-input",
       "aria-label": "Real email address to remove"
-    });
-    var cityInput = window.FOSS.dom.el("input", {
+    }), "Primary real email address you want data brokers to erase from their databases.", "valid email address");
+    var cityInput = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Recommended: current city (helps match your record)",
+      placeholder: "City name (e.g. Austin)",
       "data-testid": "data_brokers-city-input",
       "aria-label": "City"
-    });
-    var regionInput = window.FOSS.dom.el("input", {
+    }), "Current city helps brokers distinguish you from namesakes.", "City name only");
+    var regionInput = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Recommended: current state/province (e.g. Texas)",
+      placeholder: "2-letter code: TX, CA, ON (auto-converts names)",
       "data-testid": "data_brokers-region-input",
       "aria-label": "Region"
-    });
-    var countryInput = window.FOSS.dom.el("input", {
+    }), "Two-letter US state or Canadian province code.", "2-letter code (e.g. TX)");
+    var countryInput = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Recommended: country (e.g. US)",
+      placeholder: "2-letter ISO code: US, CA, GB, AU",
       "data-testid": "data_brokers-country-input",
       "aria-label": "Country"
-    });
-    var placeSelect = window.FOSS.dom.el("select", {
+    }), "Two-letter ISO country code.", "2-letter code (e.g. US)");
+    var placeSelect = attachLiveTooltip(window.FOSS.dom.el("select", {
       className: "select select-sm",
       "data-testid": "data_brokers-place-select",
       "aria-label": "Your State or Country Privacy Law"
-    });
+    }), "Sets the exact privacy statute, deadline, and regulator cited in letters.", "Choose residence law");
     FALLBACK_JURISDICTIONS.forEach(function (j) {
       placeSelect.appendChild(window.FOSS.dom.el("option", { value: j.key, text: j.label }));
     });
@@ -128,77 +294,245 @@ window.FOSS = window.FOSS || {};
 
     var replyOnlySwitch = window.FOSS.components.switch({
       testid: "data_brokers-reply-only",
-      label: "Keep burner email reply-only (NEVER listed for brokers to search or save)",
-      checked: true
+      label: "Recommended: Keep burner email reply-only (NEVER listed for brokers to search or save)",
+      checked: true,
+      onChange: function () { updateLiveDisclosureBox(); }
     });
+    attachLiveTooltip(replyOnlySwitch.el, "Max privacy default ON: letters instruct brokers to reply to your burner without indexing or storing it.", "Toggle");
 
     var businessSwitch = window.FOSS.components.switch({
       testid: "data_brokers-business-toggle",
-      label: "Also remove me from workplace/B2B databases (e.g. ZoomInfo, Apollo)",
+      label: "Max coverage: Also erase my profile from workplace/B2B databases (ZoomInfo, Apollo, Lusha)",
       checked: false,
       onChange: function (checked) {
+        if (syncingSwitches) return;
         window.FOSS.api("data_brokers_set_business", { enabled: checked }).then(function () {
           refreshView(true);
         });
       }
     });
+    attachLiveTooltip(businessSwitch.el, "Enable for maximum removal across B2B sales directories in addition to consumer people-search sites.", "Toggle");
 
-    var streetInput = window.FOSS.dom.el("input", {
-      type: "text",
-      className: "input input-sm",
-      placeholder: "Optional: street address to find exact home listings",
-      "data-testid": "data_brokers-street-input",
-      "aria-label": "Street Address to Search"
+    var streetRows = [{ value: "", include: false }];
+    var streetListHost = window.FOSS.dom.el("div", {
+      className: "db-street-list",
+      "data-testid": "data_brokers-street-list"
     });
     var includeStreetChk = window.FOSS.components.switch({
       testid: "data_brokers-include-street",
-      label: "Send street address in letters (more removals on home-address sites, but every broker sees it)",
-      checked: false
+      label: "Include checked street addresses in letters (required for home-owner & property-listing removals)",
+      checked: false,
+      onChange: function () { updateLiveDisclosureBox(); }
     });
-    var dobInput = window.FOSS.dom.el("input", {
+    attachLiveTooltip(includeStreetChk.el, "Turn ON if you want home/property brokers to remove your street address; each included row below can also be toggled.", "Toggle");
+
+    function updateLiveDisclosureBox() {
+      if (previewTextareaEl) {
+        previewTextareaEl.value = buildLiveDisclosurePreviewText(buildProfilePayload());
+      }
+    }
+
+    function renderStreetRows() {
+      streetListHost.replaceChildren();
+      if (!streetRows.length) {
+        streetRows.push({ value: "", include: includeStreetChk.isChecked() });
+      }
+      streetRows.forEach(function (row, idx) {
+        var addrIn = attachLiveTooltip(window.FOSS.dom.el("input", {
+          type: "text",
+          className: "input input-sm",
+          value: row.value || "",
+          placeholder: idx === 0
+            ? "Format: 123 Main St, Apt 4B, Austin, TX 78701"
+            : "Past address: 456 Oak Ave, Dallas, TX 75201",
+          "data-testid": idx === 0 ? "data_brokers-street-input" : ("data_brokers-street-input-" + idx),
+          "aria-label": idx === 0 ? "Street Address to Search" : ("Additional Street Address " + (idx + 1))
+        }), "Street address used to purge residential/property broker listings.", "Street, Unit, City, ST ZIP");
+        addrIn.addEventListener("input", function () {
+          row.value = addrIn.value;
+          if (addrIn.value.trim() && !row._userToggled) {
+            row.include = true;
+            rowChk.checked = true;
+            if (!includeStreetChk.isChecked()) includeStreetChk.setChecked(true);
+          }
+          updateLiveDisclosureBox();
+        });
+        var rowChk = attachLiveTooltip(window.FOSS.dom.el("input", {
+          type: "checkbox",
+          checked: Boolean(row.include),
+          "data-testid": "data_brokers-street-include-" + idx,
+          "aria-label": "Include street address " + (idx + 1) + " in letters"
+        }), "Check to include this address inside deletion letters.", "Checkbox");
+        rowChk.addEventListener("change", function () {
+          row._userToggled = true;
+          row.include = rowChk.checked;
+          if (rowChk.checked && !includeStreetChk.isChecked()) {
+            includeStreetChk.setChecked(true);
+          }
+          updateLiveDisclosureBox();
+        });
+        var remBtn = attachLiveTooltip(window.FOSS.dom.el("button", {
+          title: "Confirm and remove or clear this street address row",
+          type: "button",
+          className: "btn btn-ghost btn-sm",
+          text: streetRows.length > 1 ? "Remove" : "Clear",
+          "data-testid": "data_brokers-street-remove-" + idx,
+          onClick: function () {
+            window.FOSS.dialogs.confirm("Remove this street address entry?", "Remove Street Address").then(function (okDel) {
+              if (!okDel) return;
+              if (streetRows.length > 1) {
+                streetRows.splice(idx, 1);
+              } else {
+                streetRows[0] = { value: "", include: false };
+              }
+              renderStreetRows();
+              updateLiveDisclosureBox();
+            });
+          }
+        }), "Confirm and remove this street address row.", "Action");
+        streetListHost.appendChild(window.FOSS.dom.el("div", { className: "db-street-row" }, [
+          addrIn,
+          window.FOSS.dom.el("label", { className: "row gap-1 text-xs cursor-pointer" }, [
+            rowChk,
+            document.createTextNode("Include")
+          ]),
+          remBtn
+        ]));
+      });
+    }
+
+    var addStreetBtn = attachLiveTooltip(window.FOSS.dom.el("button", {
+      title: "Add another current or former street address to erase",
+      type: "button",
+      className: "btn btn-secondary btn-sm",
+      "data-testid": "data_brokers-add-street-btn",
+      text: "+ Add Street Address",
+      onClick: function () {
+        streetRows.push({ value: "", include: true });
+        if (!includeStreetChk.isChecked()) includeStreetChk.setChecked(true);
+        renderStreetRows();
+      }
+    }), "Add another current or former street address to erase.", "Button");
+
+    var streetContainer = window.FOSS.dom.el("div", { className: "flex-col gap-1" }, [
+      streetListHost,
+      window.FOSS.dom.el("div", { className: "row gap-2" }, [addStreetBtn])
+    ]);
+    renderStreetRows();
+
+    var dobInput = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Optional: YYYY-MM-DD (helps age-filtered people-search sites)",
+      placeholder: "Format: YYYY-MM-DD (e.g. 1990-05-14)",
       "data-testid": "data_brokers-dob-input",
       "aria-label": "Date of birth"
-    });
+    }), "Birth date helps clear age-disambiguated people-search records.", "YYYY-MM-DD (MM/DD/YYYY auto-converts)");
     var includeDobChk = window.FOSS.components.switch({
       testid: "data_brokers-include-dob",
-      label: "Send date of birth in letters (more matches, but shares your birth date)",
-      checked: false
+      label: "Include date of birth in letters (more age-matched removals, shares birth date with brokers)",
+      checked: false,
+      onChange: function () { updateLiveDisclosureBox(); }
     });
-    var aliasesInput = window.FOSS.dom.el("input", {
+    attachLiveTooltip(includeDobChk.el, "Optional: enable if your name is common and people-search sites separate listings by age.", "Toggle");
+    var aliasesInput = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Recommended: maiden names, nicknames, middle names (comma-separated)",
+      placeholder: "Format: full names only, e.g. Morgan Taylor, M. Q. Taylor",
       "data-testid": "data_brokers-aliases-input",
       "aria-label": "Aliases and former names"
-    });
-    var extraSearchEmailsInput = window.FOSS.dom.el("input", {
+    }), "Full aliases/maiden names separated by commas (2+ words each; do NOT enter single nicknames).", "First Last, First Last");
+    var extraSearchEmailsInput = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Any extra old/real emails to delete (comma-separated)",
+      placeholder: "Comma-separated: old1@example.com, old2@example.com",
       "data-testid": "data_brokers-extra-emails-input",
       "aria-label": "Other real emails to remove"
-    });
-    var pastLocationsInput = window.FOSS.dom.el("input", {
+    }), "Additional old or real emails to purge alongside your main real email.", "comma-separated emails");
+    var pastLocationsInput = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Recommended: past cities/states (e.g. Austin, TX; Denver, CO)",
+      placeholder: "Format: City, ST; City, ST (e.g. Austin, TX; Denver, CO)",
       "data-testid": "data_brokers-past-locations-input",
       "aria-label": "Past locations"
-    });
-    var phonesInput = window.FOSS.dom.el("input", {
+    }), "Past cities/states separated by semicolons so old records also match.", "City, ST; City, ST");
+    var phonesInput = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "text",
       className: "input input-sm",
-      placeholder: "Optional: phone numbers you want deleted (comma-separated)",
+      placeholder: "Format: +1-<area>-<prefix>-<line>, comma-separated",
       "data-testid": "data_brokers-phones-input",
       "aria-label": "Phone numbers to erase"
-    });
+    }), "Normalized with country code and hyphens (comma-separated). Letters always forbid phone calls & SMS texts.", "+1-area-prefix-line");
     var includePhoneChk = window.FOSS.components.switch({
       testid: "data_brokers-include-phone",
-      label: "Delete these phone numbers from brokers (letters strictly forbid calls or texts; replies come only to burner email)",
-      checked: false
+      label: "Recommended when entered: Delete phone numbers (strict NO-CALL / NO-TEXT notice; reply only via burner email)",
+      checked: false,
+      onChange: function () { updateLiveDisclosureBox(); }
+    });
+    attachLiveTooltip(includePhoneChk.el, "Auto-enables when phone numbers are entered; letters explicitly forbid phone calls or SMS.", "Toggle");
+
+    // Live format enforcement & helpful normalization on blur
+    countryInput.addEventListener("blur", function () {
+      var normC = normalizeCountryCode(countryInput.value);
+      if (normC !== countryInput.value) {
+        countryInput.value = normC;
+        syncTooltip(countryInput);
+      }
+      updateLiveDisclosureBox();
+    });
+    regionInput.addEventListener("blur", function () {
+      var normR = normalizeRegionCode(regionInput.value, countryInput.value || "US");
+      if (normR !== regionInput.value) {
+        regionInput.value = normR;
+        syncTooltip(regionInput);
+      }
+      var cc = normalizeCountryCode(countryInput.value || "US");
+      if ((!cc || cc === "US") && STATE_TO_PLACE[normR] && !placeDirty) {
+        placeSelect.value = STATE_TO_PLACE[normR];
+        syncTooltip(placeSelect);
+        renderLawDetails(cachedSummary || {}, placeSelect.value);
+      }
+      updateLiveDisclosureBox();
+    });
+    phonesInput.addEventListener("blur", function () {
+      var resP = formatPhoneList(phonesInput.value);
+      if (!resP.ok) {
+        showError(resP.error);
+        return;
+      }
+      clearError();
+      if (resP.text !== phonesInput.value) {
+        phonesInput.value = resP.text;
+        syncTooltip(phonesInput);
+      }
+      if (resP.values.length && !includePhoneChk.isChecked()) {
+        includePhoneChk.setChecked(true);
+      }
+      updateLiveDisclosureBox();
+    });
+    dobInput.addEventListener("blur", function () {
+      var resD = formatDobIso(dobInput.value);
+      if (!resD.ok) {
+        showError(resD.error);
+        return;
+      }
+      clearError();
+      if (resD.value !== dobInput.value) {
+        dobInput.value = resD.value;
+        syncTooltip(dobInput);
+      }
+      updateLiveDisclosureBox();
+    });
+    aliasesInput.addEventListener("blur", function () {
+      var resA = validateAliasesList(aliasesInput.value);
+      if (!resA.ok) {
+        showError(resA.error);
+        return;
+      }
+      clearError();
+      updateLiveDisclosureBox();
+    });
+    [nameInput, emailInput, email2Input, extraSearchEmailsInput, cityInput, pastLocationsInput].forEach(function (inp) {
+      inp.addEventListener("input", updateLiveDisclosureBox);
     });
 
     function ensureBurnerConfirmedOrPrompt(summaryData) {
@@ -251,6 +585,8 @@ window.FOSS = window.FOSS || {};
     }
 
     function buildProfilePayload() {
+      var normCountry = normalizeCountryCode(countryInput.value);
+      var normRegion = normalizeRegionCode(regionInput.value, normCountry);
       var namesList = [{ value: nameInput.value, kind: "legal", include: true }];
       String(aliasesInput.value || "").split(",").forEach(function (a) {
         var clean = a.trim();
@@ -269,39 +605,61 @@ window.FOSS = window.FOSS || {};
         var clean = em.trim();
         if (clean) emailsList.push({ value: clean, role: "search", include: true });
       });
-      var locsList = [{ city: cityInput.value, region: regionInput.value, country: countryInput.value, kind: "current", include: true }];
+      var locsList = [{ city: cityInput.value, region: normRegion, country: normCountry, kind: "current", include: true }];
       String(pastLocationsInput.value || "").split(";").forEach(function (seg) {
         var parts = seg.split(",").map(function (s) { return s.trim(); });
         if (parts.some(Boolean)) {
-          locsList.push({ city: parts[0] || "", region: parts[1] || "", country: parts[2] || "", kind: "past", include: true });
+          var pCountry = normalizeCountryCode(parts[2] || normCountry);
+          locsList.push({ city: parts[0] || "", region: normalizeRegionCode(parts[1] || "", pCountry), country: pCountry, kind: "past", include: true });
         }
       });
-      var phonesList = [];
-      String(phonesInput.value || "").split(",").forEach(function (ph) {
-        var clean = ph.trim();
-        if (clean) phonesList.push({ value: clean, include: includePhoneChk.isChecked() });
+      var parsedPhones = formatPhoneList(phonesInput.value);
+      var phoneVals = parsedPhones.ok ? parsedPhones.values : String(phonesInput.value || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+      var phonesList = phoneVals.map(function (ph) {
+        return { value: ph, include: includePhoneChk.isChecked() };
       });
+      var streetPayload = [];
+      var masterStreetInc = includeStreetChk.isChecked();
+      streetRows.forEach(function (sr) {
+        var sv = String(sr.value || "").trim();
+        if (sv) {
+          streetPayload.push({ value: sv, include: Boolean(sr.include || masterStreetInc) });
+        }
+      });
+      var primaryStreet = streetPayload.length ? streetPayload[0].value : "";
+      var dobRes = formatDobIso(dobInput.value);
       return {
         name: nameInput.value,
         email: emailInput.value,
         email2: email2Input.value,
         city: cityInput.value,
-        region: regionInput.value,
-        country: countryInput.value,
+        region: normRegion,
+        country: normCountry,
         place: placeSelect.value || "us_other",
         reply_only: isBurner,
         names: namesList,
         emails: emailsList,
         locations: locsList,
         phones: phonesList,
-        street_address: streetInput.value,
-        include_street_address: includeStreetChk.isChecked(),
-        date_of_birth: dobInput.value,
+        street_addresses: streetPayload,
+        street_address: primaryStreet,
+        include_street_address: Boolean(masterStreetInc || streetPayload.some(function (x) { return x.include; })),
+        date_of_birth: dobRes.ok ? dobRes.value : dobInput.value,
         include_date_of_birth: includeDobChk.isChecked()
       };
     }
 
-    var saveBtn = window.FOSS.dom.el("button", {
+    function validateInputsBeforeSave() {
+      var aliasCheck = validateAliasesList(aliasesInput.value);
+      if (!aliasCheck.ok) return aliasCheck.error;
+      var phoneCheck = formatPhoneList(phonesInput.value);
+      if (!phoneCheck.ok) return phoneCheck.error;
+      var dobCheck = formatDobIso(dobInput.value);
+      if (!dobCheck.ok) return dobCheck.error;
+      return "";
+    }
+
+    var saveBtn = attachLiveTooltip(window.FOSS.dom.el("button", {
       title: "Save Profile & Apply Law",
       className: "btn btn-primary btn-sm",
       type: "button",
@@ -309,6 +667,11 @@ window.FOSS = window.FOSS || {};
       text: "Save Profile & Apply Law",
       onClick: function () {
         clearError();
+        var fmtErr = validateInputsBeforeSave();
+        if (fmtErr) {
+          showError(fmtErr);
+          return;
+        }
         ensureBurnerConfirmedOrPrompt(cachedSummary || {}).then(function (confirmedBurner) {
           if (!confirmedBurner) return;
           window.FOSS.api("data_brokers_save_profile", buildProfilePayload()).then(function (res) {
@@ -322,9 +685,35 @@ window.FOSS = window.FOSS || {};
           });
         });
       }
-    });
+    }), "Validate formats, lock burner privacy, and apply your jurisdiction statute.", "Button");
 
-    var wizardBtn = window.FOSS.dom.el("button", {
+    var maxDefaultsBtn = attachLiveTooltip(window.FOSS.dom.el("button", {
+      title: "Apply recommended defaults for utmost privacy and maximum removal coverage",
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-max-defaults-btn",
+      text: "Apply Max Privacy & Removal Defaults",
+      onClick: function () {
+        replyOnlySwitch.setChecked(true);
+        if (String(phonesInput.value || "").trim()) includePhoneChk.setChecked(true);
+        if (streetRows.some(function (r) { return String(r.value || "").trim(); })) {
+          streetRows.forEach(function (r) { if (String(r.value || "").trim()) r.include = true; });
+          includeStreetChk.setChecked(true);
+          renderStreetRows();
+        }
+        if (String(dobInput.value || "").trim()) includeDobChk.setChecked(true);
+        businessSwitch.setChecked(true);
+        window.FOSS.api("data_brokers_set_business", { enabled: true }).then(function () {
+          return window.FOSS.api("data_brokers_save_mail_settings", { again_days: 180, delay_seconds: 1 });
+        }).then(function () {
+          updateLiveDisclosureBox();
+          window.FOSS.toast.show("Applied maximum privacy + maximum removal coverage defaults (burner reply-only, B2B enabled, 1s reconnect pacing, 180d re-check)", "success");
+          refreshView(true);
+        });
+      }
+    }), "Turn ON recommended defaults for highest removal rate and strictest privacy: burner stays reply-only, entered phones/addresses purged without allowing calls/texts, B2B covered, 180d re-check.", "One-click preset");
+
+    var wizardBtn = attachLiveTooltip(window.FOSS.dom.el("button", {
       title: "Connect & Test Burner Email (Gmail / Yahoo / iCloud)",
       className: "btn btn-secondary btn-sm",
       type: "button",
@@ -333,7 +722,7 @@ window.FOSS = window.FOSS || {};
       onClick: function () {
         openSetupWizardDialog(cachedSummary || {});
       }
-    });
+    }), "Configure Gmail, Yahoo, or iCloud SMTP/IMAP ports and test login safely without sending.", "Dialog");
 
     function openSetupWizardDialog(summaryData) {
       var ms = (summaryData && summaryData.mail_settings) || {};
@@ -427,7 +816,7 @@ window.FOSS = window.FOSS || {};
     var guideHintBanner = window.FOSS.dom.el("div", {
       className: "banner info text-xs",
       "data-testid": "data_brokers-profile-guide",
-      text: "Required: Legal Name, Dedicated Burner Email (for replies only), Real Email(s) to erase, and State/Country. Recommended for maximum removals: Former Names and Current/Past Cities (helps brokers match your exact record). Optional sensitive fields (Phone, Street Address, DOB): checked = more removals on phone/home sites, but brokers see what you include. Brokers are always forbidden from calling or texting."
+      text: "Required formats: Phone as +country-area-line (10-digit US/CA auto-prefixed with +1-); State/Province as 2 letters (e.g. TX, auto-converted from Texas); Country as US/CA/GB; Aliases as full First Last names (no single nicknames); DOB as YYYY-MM-DD. Hover any box to inspect full text and format rules. Brokers are always forbidden from calling or texting."
     });
 
     var setupCard = window.FOSS.dom.el("div", {
@@ -435,38 +824,39 @@ window.FOSS = window.FOSS || {};
       "data-testid": "data_brokers-setup-panel"
     }, [
       window.FOSS.dom.el("div", { className: "row-between flex-wrap" }, [
-        window.FOSS.dom.el("span", { className: "font-semibold text-sm", text: "1. Your Burner Email & 2. Details to Remove (Stored Only On This PC)" }),
-        window.FOSS.dom.el("span", { className: "badge badge-info text-xs", text: "Email-Only Contact / Local Storage" })
+        window.FOSS.dom.el("span", { className: "font-semibold text-sm", text: "Single Guided Setup: Burner Inbox & Identifiers to Erase" }),
+        window.FOSS.dom.el("span", { className: "badge badge-info text-xs", text: "920+ Brokers / Strict Format Validation" })
       ]),
       guideHintBanner,
       window.FOSS.dom.el("div", { className: "tool-setup-grid" }, [
         window.FOSS.components.field("Burner Email (Replies Only - Required)", emailInput),
-        window.FOSS.components.field("Your Real Email to Remove", email2Input),
-        window.FOSS.components.field("More Old / Real Emails to Remove", extraSearchEmailsInput),
-        window.FOSS.components.field("Full Legal Name (Required)", nameInput),
-        window.FOSS.components.field("Former Names / Aliases (Recommended)", aliasesInput),
-        window.FOSS.components.field("Your State / Country Law (Required)", placeSelect),
-        window.FOSS.components.field("Current City (Recommended)", cityInput),
-        window.FOSS.components.field("Current State / Region (Recommended)", regionInput),
-        window.FOSS.components.field("Country (Recommended)", countryInput),
-        window.FOSS.components.field("Past Cities / States (Recommended)", pastLocationsInput),
-        window.FOSS.components.field("Phone Numbers to Erase (Never Called)", phonesInput),
-        window.FOSS.components.field("Street Address (Sensitive - Home Sites)", streetInput),
-        window.FOSS.components.field("Date of Birth (Sensitive - Age Filters)", dobInput)
+        window.FOSS.components.field("Real Email to Remove", email2Input),
+        window.FOSS.components.field("More Old Emails to Remove (comma-separated)", extraSearchEmailsInput),
+        window.FOSS.components.field("Full Legal Name (First Last - Required)", nameInput),
+        window.FOSS.components.field("Former Names / Aliases (Full names, comma-sep)", aliasesInput),
+        window.FOSS.components.field("State / Country Privacy Law (Required)", placeSelect),
+        window.FOSS.components.field("Current City", cityInput),
+        window.FOSS.components.field("Current State / Province (2-letter code, e.g. TX)", regionInput),
+        window.FOSS.components.field("Country ISO Code (e.g. US, CA)", countryInput),
+        window.FOSS.components.field("Past Cities / States (City, ST; City, ST)", pastLocationsInput),
+        window.FOSS.components.field("Phone Numbers (+country-area-line, comma-sep)", phonesInput),
+        window.FOSS.components.field("Date of Birth (YYYY-MM-DD)", dobInput)
       ]),
+      window.FOSS.components.field("Street Addresses (Add all current & past addresses)", streetContainer),
       window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
         replyOnlySwitch.el,
         includePhoneChk.el,
         includeStreetChk.el,
         includeDobChk.el,
         businessSwitch.el,
+        maxDefaultsBtn,
         wizardBtn,
         saveBtn
       ])
     ]);
 
     var lawHost = window.FOSS.dom.el("div", {
-      className: "card card-compact flex-col gap-3 tool-output-scroll",
+      className: "card card-compact flex-col gap-3",
       "data-testid": "data_brokers-law-summary"
     });
 
@@ -477,10 +867,14 @@ window.FOSS = window.FOSS || {};
     var autopilotStatusEl = window.FOSS.dom.el("div", {
       className: "text-xs text-muted",
       "data-testid": "data_brokers-autopilot-status",
-      text: "Step 1: Enter and connect a dedicated Burner Email. Step 2: Fill in your details & state. Step 3: Click Remove My Data to draft all eligible requests and queue web forms."
+      text: "Step 1: Enter and connect a dedicated Burner Email. Step 2: Fill in your formatted details & state. Step 3: Click Remove My Data to draft 920+ requests, send emails automatically, and queue web forms."
     });
 
     function saveProfileFromInputs() {
+      var fmtErr = validateInputsBeforeSave();
+      if (fmtErr) {
+        return Promise.resolve({ ok: false, error: fmtErr });
+      }
       return ensureBurnerConfirmedOrPrompt(cachedSummary || {}).then(function (confirmedBurner) {
         if (!confirmedBurner) {
           return { ok: false, error: "Please confirm or connect a dedicated Burner Email first." };
@@ -640,6 +1034,12 @@ window.FOSS = window.FOSS || {};
     ]));
 
     function renderLawDetails(summary, overridePlaceKey) {
+      var prevLawAcc = lawHost.querySelector("[data-testid='data_brokers-law-accordion']");
+      var prevDiscAcc = lawHost.querySelector("[data-testid='data_brokers-disclosure-accordion']");
+      var prevCreditAcc = lawHost.querySelector("[data-testid='data_brokers-credit-steps-accordion']");
+      var keepLawOpen = prevLawAcc ? Boolean(prevLawAcc.open) : true;
+      var keepDiscOpen = prevDiscAcc ? Boolean(prevDiscAcc.open) : true;
+      var keepCreditOpen = prevCreditAcc ? Boolean(prevCreditAcc.open) : false;
       lawHost.replaceChildren();
       var selectedKey = overridePlaceKey || placeSelect.value || summary.law_code || "us_other";
       var matchedJur = (summary.jurisdictions || []).find(function (j) { return j.key === selectedKey; });
@@ -685,41 +1085,72 @@ window.FOSS = window.FOSS || {};
 
       var citationPreviewBox = window.FOSS.dom.el("textarea", {
         className: "textarea text-xs font-mono",
-        rows: 4,
+        rows: 5,
         readOnly: true,
         "aria-label": "Exact statute citation text",
         "data-testid": "data_brokers-law-preview",
-        value: effLawText
+        value: effLawText || "(Select your state or country law above to view exact legal statute text.)"
       });
-      var citationDetails = window.FOSS.dom.el("details", { open: true, className: "mt-1" }, [
-        window.FOSS.dom.el("summary", { className: "font-semibold text-xs cursor-pointer", text: "Exact Legal Text Included in Every Request Letter" }),
-        citationPreviewBox
+      var copyCitationBtn = attachLiveTooltip(window.FOSS.dom.el("button", {
+        title: "Copy the exact statute text cited in your deletion letters",
+        type: "button",
+        className: "btn btn-ghost btn-sm",
+        text: "Copy Legal Text",
+        onClick: function () {
+          if (navigator.clipboard && citationPreviewBox.value) {
+            navigator.clipboard.writeText(citationPreviewBox.value).then(function () {
+              window.FOSS.toast.show("Copied exact legal text", "success");
+            });
+          }
+        }
+      }), "Copy the full statute paragraph cited in your letters.", "Action");
+      var citationDetails = window.FOSS.dom.el("details", { open: keepLawOpen, className: "db-accordion mt-1", "data-testid": "data_brokers-law-accordion" }, [
+        window.FOSS.dom.el("summary", { className: "font-semibold text-xs" }, [
+          window.FOSS.dom.el("span", { text: "Exact Legal Text Included in Every Request Letter" })
+        ]),
+        window.FOSS.dom.el("div", { className: "flex-col gap-2 mt-2" }, [
+          citationPreviewBox,
+          window.FOSS.dom.el("div", { className: "row gap-2" }, [copyCitationBtn])
+        ])
       ]);
       lawHost.appendChild(citationDetails);
 
+      var liveText = buildLiveDisclosurePreviewText(buildProfilePayload());
       var disc = summary.disclosure_preview || {};
-      if (disc.text) {
-        lawHost.appendChild(window.FOSS.dom.el("details", { className: "mt-1" }, [
-          window.FOSS.dom.el("summary", { className: "font-semibold text-xs cursor-pointer", text: "Preview Exact Details Shared With Brokers" }),
-          window.FOSS.dom.el("textarea", {
-            className: "textarea text-xs font-mono mt-1",
-            rows: 5,
-            readOnly: true,
-            "aria-label": "Live identifier disclosure preview",
-            value: disc.text
-          })
-        ]));
-      }
+      var effectiveDiscText = (disc.text && !placeDirty) ? (liveText || disc.text) : liveText;
+      previewTextareaEl = window.FOSS.dom.el("textarea", {
+        className: "textarea text-xs font-mono mt-2",
+        rows: 5,
+        readOnly: true,
+        "data-testid": "data_brokers-disclosure-preview",
+        "aria-label": "Live identifier disclosure preview",
+        value: effectiveDiscText
+      });
+      lawHost.appendChild(window.FOSS.dom.el("details", { open: keepDiscOpen, className: "db-accordion mt-1", "data-testid": "data_brokers-disclosure-accordion" }, [
+        window.FOSS.dom.el("summary", { className: "font-semibold text-xs" }, [
+          window.FOSS.dom.el("span", { text: "Preview Exact Details Shared With Brokers (Live)" })
+        ]),
+        previewTextareaEl
+      ]));
 
-      var tips = summary.regional_tips || [];
+      var tips = (matchedJur && matchedJur.tips && matchedJur.tips.length) ? matchedJur.tips : (summary.regional_tips || []);
       if (tips.length) {
-        var tipsGroup = window.FOSS.dom.el("details", { className: "mt-1" }, [
-          window.FOSS.dom.el("summary", { className: "font-semibold text-xs cursor-pointer", text: "Free Official Opt-Out & Credit Freeze Steps (" + tips.length + ")" })
+        var tipsGroup = window.FOSS.dom.el("details", { open: keepCreditOpen, className: "db-accordion mt-1", "data-testid": "data_brokers-credit-steps-accordion" }, [
+          window.FOSS.dom.el("summary", { className: "font-semibold text-xs" }, [
+            window.FOSS.dom.el("span", { text: "Free Official Opt-Out & Credit Freeze Steps (" + tips.length + ") - Click to Expand" })
+          ])
         ]);
         tips.forEach(function (t) {
           tipsGroup.appendChild(window.FOSS.dom.el("div", { className: "banner info text-xs mt-1", text: t }));
         });
         lawHost.appendChild(tipsGroup);
+      } else {
+        lawHost.appendChild(window.FOSS.dom.el("details", { open: keepCreditOpen, className: "db-accordion mt-1", "data-testid": "data_brokers-credit-steps-accordion" }, [
+          window.FOSS.dom.el("summary", { className: "font-semibold text-xs" }, [
+            window.FOSS.dom.el("span", { text: "Free Official Opt-Out & Credit Freeze Steps - Click to Expand" })
+          ]),
+          window.FOSS.dom.el("div", { className: "banner info text-xs mt-1", text: "Always freeze your credit for free directly with Equifax, Experian, and TransUnion, and opt out of pre-screened credit offers at optoutprescreen.com." })
+        ]));
       }
 
       lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted mt-2" }, [
@@ -747,6 +1178,7 @@ window.FOSS = window.FOSS || {};
 
     placeSelect.addEventListener("change", function () {
       placeDirty = true;
+      syncTooltip(placeSelect);
       renderLawDetails(cachedSummary || {}, placeSelect.value);
     });
 
@@ -764,21 +1196,55 @@ window.FOSS = window.FOSS || {};
           }
         }
         var p = summary.profile || {};
-        if (!preservePlace) {
-          if (p.name) nameInput.value = p.name;
-          if (p.email) emailInput.value = p.email;
-          if (p.email2) email2Input.value = p.email2;
-          if (p.city) cityInput.value = p.city;
-          if (p.region) regionInput.value = p.region;
-          if (p.country) countryInput.value = p.country;
-          if (!placeDirty) {
-            placeSelect.value = p.place || "us_other";
+        syncingSwitches = true;
+        try {
+          if (!preservePlace) {
+            if (p.name) nameInput.value = p.name;
+            if (p.email) emailInput.value = p.email;
+            if (p.email2) email2Input.value = p.email2;
+            if (p.city) cityInput.value = p.city;
+            if (p.region) regionInput.value = p.region;
+            if (p.country) countryInput.value = p.country;
+            if (Array.isArray(p.names)) {
+              var extraNames = p.names.filter(function (n, i) { return n && (i > 0 || n.kind !== "legal") && n.value; }).map(function (n) { return n.value; });
+              if (extraNames.length) aliasesInput.value = extraNames.join(", ");
+            }
+            if (Array.isArray(p.emails)) {
+              var srch = p.emails.filter(function (e) { return e && e.role !== "reply_only" && e.value && e.value !== p.email2; }).map(function (e) { return e.value; });
+              if (srch.length) extraSearchEmailsInput.value = srch.join(", ");
+            }
+            if (Array.isArray(p.locations) && p.locations.length > 1) {
+              pastLocationsInput.value = p.locations.slice(1).map(function (l) { return [l.city, l.region, l.country].filter(Boolean).join(", "); }).filter(Boolean).join("; ");
+            }
+            if (Array.isArray(p.phones) && p.phones.length) {
+              phonesInput.value = p.phones.map(function (ph) { return ph.value || ""; }).filter(Boolean).join(", ");
+              includePhoneChk.setChecked(p.phones.some(function (ph) { return ph && ph.include !== false; }));
+            }
+            if (Array.isArray(p.street_addresses) && p.street_addresses.length) {
+              streetRows = p.street_addresses.map(function (sa) {
+                return { value: String(sa.value || ""), include: sa.include !== false, _userToggled: true };
+              });
+              includeStreetChk.setChecked(streetRows.some(function (sa) { return sa.include; }));
+              renderStreetRows();
+            } else if (p.street_address) {
+              streetRows = [{ value: String(p.street_address), include: Boolean(p.include_street_address), _userToggled: true }];
+              includeStreetChk.setChecked(Boolean(p.include_street_address));
+              renderStreetRows();
+            }
+            if (p.date_of_birth) dobInput.value = p.date_of_birth;
+            includeDobChk.setChecked(Boolean(p.include_date_of_birth));
+            if (!placeDirty) {
+              placeSelect.value = p.place || "us_other";
+            }
+            if (typeof p.reply_only === "boolean") {
+              replyOnlySwitch.setChecked(Boolean(p.reply_only));
+            }
+            [nameInput, emailInput, email2Input, extraSearchEmailsInput, aliasesInput, placeSelect, cityInput, regionInput, countryInput, pastLocationsInput, phonesInput, dobInput].forEach(syncTooltip);
           }
-          if (typeof p.reply_only === "boolean") {
-            replyOnlySwitch.setChecked(Boolean(p.reply_only));
-          }
+          businessSwitch.setChecked(Boolean(summary.business_enabled));
+        } finally {
+          syncingSwitches = false;
         }
-        businessSwitch.setChecked(Boolean(summary.business_enabled));
         renderLawDetails(summary, (preservePlace || placeDirty) ? placeSelect.value : undefined);
       });
     }
@@ -1500,7 +1966,7 @@ window.FOSS = window.FOSS || {};
           min: "0",
           max: "60",
           className: "input input-sm",
-          value: String(typeof ms.delay_seconds === "number" ? ms.delay_seconds : 2)
+          value: String(typeof ms.delay_seconds === "number" ? ms.delay_seconds : 1)
         });
         var dailyInput = window.FOSS.dom.el("input", {
           type: "number",
@@ -2404,6 +2870,63 @@ window.FOSS = window.FOSS || {};
     panel.appendChild(card);
   }
 
+  function renderBrokersAndFormsTab(panel) {
+    panel.replaceChildren();
+    var formsSectionHost = window.FOSS.dom.el("div");
+    var formsAccordion = window.FOSS.dom.el("details", {
+      open: true,
+      className: "db-accordion mb-3",
+      "data-testid": "data_brokers-forms-accordion"
+    }, [
+      window.FOSS.dom.el("summary", { className: "font-semibold text-sm" }, [
+        window.FOSS.dom.el("span", { text: "Pending Web Forms Action Queue (One-Click Copy & Inspect)" })
+      ]),
+      window.FOSS.dom.el("div", { className: "mt-2" }, [formsSectionHost])
+    ]);
+    var brokersSectionHost = window.FOSS.dom.el("div");
+    panel.appendChild(window.FOSS.dom.el("div", { className: "tool-stack-workbench" }, [
+      formsAccordion,
+      brokersSectionHost
+    ]));
+    renderFormsTab(formsSectionHost);
+    renderBrokersTab(brokersSectionHost);
+  }
+
+  function renderActivityAndHelpTab(panel) {
+    panel.replaceChildren();
+    var lettersHost = window.FOSS.dom.el("div");
+    var trackerHost = window.FOSS.dom.el("div");
+    var helpHost = window.FOSS.dom.el("div");
+    var trackerAccordion = window.FOSS.dom.el("details", {
+      open: true,
+      className: "db-accordion mt-2",
+      "data-testid": "data_brokers-tracker-accordion"
+    }, [
+      window.FOSS.dom.el("summary", { className: "font-semibold text-sm" }, [
+        window.FOSS.dom.el("span", { text: "Request Tracker, Overdue Escalation, Reply Scanner & Data Backup" })
+      ]),
+      window.FOSS.dom.el("div", { className: "mt-2" }, [trackerHost])
+    ]);
+    var helpAccordion = window.FOSS.dom.el("details", {
+      open: false,
+      className: "db-accordion mt-2",
+      "data-testid": "data_brokers-help-accordion"
+    }, [
+      window.FOSS.dom.el("summary", { className: "font-semibold text-sm" }, [
+        window.FOSS.dom.el("span", { text: "Help Glossary, Network Transparency Matrix & Legal Notice" })
+      ]),
+      window.FOSS.dom.el("div", { className: "mt-2" }, [helpHost])
+    ]);
+    panel.appendChild(window.FOSS.dom.el("div", { className: "tool-stack-workbench" }, [
+      lettersHost,
+      trackerAccordion,
+      helpAccordion
+    ]));
+    renderLettersTab(lettersHost);
+    renderTrackerTab(trackerHost);
+    renderHelpTab(helpHost);
+  }
+
   window.FOSS.router.register({
     id: "data_brokers",
     title: "Data Broker Remover",
@@ -2412,12 +2935,9 @@ window.FOSS = window.FOSS || {};
     icon: "data_brokers",
     workbench: true,
     tabs: [
-      { id: "profile", label: "Profile & Law", aliases: ["main"], render: renderProfileTab },
-      { id: "brokers", label: "Brokers Directory", render: renderBrokersTab },
-      { id: "letters", label: "Letters & Send", render: renderLettersTab },
-      { id: "forms", label: "Forms Queue", render: renderFormsTab },
-      { id: "tracker", label: "Tracker & Replies", render: renderTrackerTab },
-      { id: "help", label: "Help & Glossary", render: renderHelpTab }
+      { id: "profile", label: "Auto-Removal", aliases: ["main"], render: renderProfileTab },
+      { id: "brokers", label: "Brokers & Forms", aliases: ["forms"], render: renderBrokersAndFormsTab },
+      { id: "letters", label: "Activity, Drafts & Help", aliases: ["tracker", "help"], render: renderActivityAndHelpTab }
     ]
   });
 })();

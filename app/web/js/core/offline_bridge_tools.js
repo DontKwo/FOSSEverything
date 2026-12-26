@@ -821,6 +821,36 @@ window.FOSS = window.FOSS || {};
         var prof = st.profile || {};
         var place = prof.place || "us_other";
         var curJur = jurs.find(function (j) { return j.key === place; }) || jurs[0] || {};
+        function buildDisclosure(p) {
+          var src = p || {};
+          var lines = [];
+          var incNames = Array.isArray(src.names) && src.names.length
+            ? src.names.filter(function (x) { return x && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); })
+            : (src.name ? [String(src.name).trim()] : []);
+          if (incNames.length) lines.push("Name(s): " + incNames.join("; "));
+          var incEmails = Array.isArray(src.emails) && src.emails.length
+            ? src.emails.filter(function (x) { return x && x.role !== "reply_only" && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); })
+            : [];
+          if (!incEmails.length && src.email && src.reply_only === false) incEmails.push(String(src.email).trim());
+          if (!incEmails.length && src.email2) incEmails.push(String(src.email2).trim());
+          if (incEmails.length) lines.push("Email(s) to remove: " + incEmails.join("; "));
+          var incPhones = Array.isArray(src.phones)
+            ? src.phones.filter(function (x) { return x && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); })
+            : [];
+          if (incPhones.length) lines.push("Phone(s) to erase (DO NOT CALL OR TEXT): " + incPhones.join("; "));
+          var incLocs = Array.isArray(src.locations) && src.locations.length
+            ? src.locations.filter(function (x) { return x && x.include !== false && (x.city || x.region || x.country); }).map(function (x) { return [x.city, x.region, x.country].filter(Boolean).join(", "); })
+            : (src.city || src.region || src.country ? [[src.city, src.region, src.country].filter(Boolean).join(", ")] : []);
+          if (incLocs.length) lines.push("Location(s): " + incLocs.join(" | "));
+          var incStreets = Array.isArray(src.street_addresses) && src.street_addresses.length
+            ? src.street_addresses.filter(function (x) { return x && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); })
+            : ((src.include_street_address && src.street_address) ? [String(src.street_address).trim()] : []);
+          if (incStreets.length) lines.push("Street Address(es): " + incStreets.join(" | "));
+          if (src.include_date_of_birth && src.date_of_birth) lines.push("Date of birth: " + String(src.date_of_birth).trim());
+          var replyNote = src.email ? ("Reply-to burner email ONLY (never searched): " + src.email) : "";
+          if (replyNote) lines.push(replyNote);
+          return { text: lines.join("\n"), total_identifiers: lines.length, reply_only_protected: src.reply_only !== false };
+        }
         if (name === "data_brokers_summary") {
           var reqVals = Object.keys(st.requests || {}).map(function (k) { return st.requests[k]; });
           var counts = { draft: 0, form: 0, sent: 0, acknowledged: 0, answered: 0, done: 0, no_record: 0, refused: 0, bounced: 0, overdue: 0 };
@@ -843,6 +873,7 @@ window.FOSS = window.FOSS || {};
             deadline_days: curJur.deadline_days || 30,
             law_metadata: curJur,
             regional_tips: curJur.tips || [],
+            disclosure_preview: buildDisclosure(prof),
             jurisdictions: jurs,
             wizard_completed: Boolean(st.wizard_completed),
             mail_settings: st.mail_settings || {},
@@ -851,10 +882,13 @@ window.FOSS = window.FOSS || {};
             scorecard: { applicable_total: brokers.length, funnel: { in_progress: counts.sent, removed_clean: counts.done }, again_days: (st.mail_settings && st.mail_settings.again_days) || 180, coverage_pct: 0 }
           };
         }
+        if (name === "data_brokers_preview_profile") {
+          return { ok: true, disclosure_preview: buildDisclosure(params) };
+        }
         if (name === "data_brokers_save_profile") {
           st.profile = Object.assign({}, params);
           saveDbState(st);
-          return { ok: true, profile: st.profile, disclosure_preview: { text: "Name: " + (params.name || "") } };
+          return { ok: true, profile: st.profile, disclosure_preview: buildDisclosure(st.profile) };
         }
         if (name === "data_brokers_set_business") {
           st.business = Boolean(params.enabled);
@@ -913,8 +947,42 @@ window.FOSS = window.FOSS || {};
           return { ok: true, requests: reqList, total: reqList.length, counts: { all: Object.keys(st.requests || {}).length } };
         }
         if (name === "data_brokers_forms_queue") {
-          var formsQ = Object.keys(st.requests || {}).map(function (k) { return st.requests[k]; }).filter(function (r) { return r.via === "form" && r.state === "draft"; });
-          return { ok: true, forms: formsQ, total: formsQ.length, profile_fields: prof.name ? [{ label: "Name", value: prof.name }] : [] };
+          var formsQ = Object.keys(st.requests || {}).map(function (k) { return st.requests[k]; }).filter(function (r) { return r.via === "form" && r.state === "draft"; }).map(function (r) {
+            return Object.assign({}, r, { request_text: r.body || "" });
+          });
+          var copyFields = [];
+          if (prof.name) copyFields.push({ label: "Name", value: prof.name });
+          if (prof.email2) copyFields.push({ label: "Search Email", value: prof.email2 });
+          (prof.phones || []).filter(function (ph) { return ph && ph.include !== false && ph.value; }).forEach(function (ph, idx) {
+            copyFields.push({ label: idx ? "Phone #" + (idx + 1) : "Phone", value: ph.value });
+          });
+          if (prof.city) copyFields.push({ label: "City", value: prof.city });
+          if (prof.region) copyFields.push({ label: "State / Region", value: prof.region });
+          if (prof.country) copyFields.push({ label: "Country", value: prof.country });
+          var streetList = Array.isArray(prof.street_addresses) && prof.street_addresses.length
+            ? prof.street_addresses.filter(function (sa) { return sa && sa.include !== false && sa.value; }).map(function (sa) { return sa.value; })
+            : ((prof.include_street_address && prof.street_address) ? [prof.street_address] : []);
+          streetList.forEach(function (sv, idx) {
+            copyFields.push({ label: idx ? "Street Address #" + (idx + 1) : "Street Address", value: sv });
+          });
+          if (prof.include_date_of_birth && prof.date_of_birth) copyFields.push({ label: "Date of Birth", value: prof.date_of_birth });
+          return { ok: true, forms: formsQ, total: formsQ.length, profile_fields: copyFields };
+        }
+        if (name === "data_brokers_scorecard") {
+          var reqListSc = Object.keys(st.requests || {}).map(function (k) { return st.requests[k]; });
+          var sentN = reqListSc.filter(function (r) { return r.state === "sent"; }).length;
+          var doneN = reqListSc.filter(function (r) { return r.state === "done" || r.state === "no_record"; }).length;
+          return { ok: true, applicable_total: brokers.length, funnel: { in_progress: sentN, removed_clean: doneN }, again_days: (st.mail_settings && st.mail_settings.again_days) || 180, coverage_pct: brokers.length ? Math.round((reqListSc.length / brokers.length) * 100) : 0 };
+        }
+        if (name === "data_brokers_add_custom_request") {
+          var cName = String(params.name || "").trim();
+          var cUrl = String(params.url || "").trim();
+          var cEmail = String(params.email || "").trim();
+          var cRef = "FDB-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+          var cVia = cEmail ? "email" : "form";
+          st.requests[cRef] = { ref: cRef, broker: "custom_" + cRef.toLowerCase(), broker_name: cName, to: cEmail, form_url: cUrl, via: cVia, state: "draft", state_label: cVia === "form" ? "Web Form Waiting" : "Draft", subject: (curJur.law_name || "Deletion Request") + " [" + cRef + "]", body: "To " + cName + ",\n\n" + (curJur.law_text || "") + "\n\nPlease delete personal data matching " + (prof.name || "") + ". Communicate ONLY via my burner email.\nRef: " + cRef };
+          saveDbState(st);
+          return { ok: true, ref: cRef, channel: cVia };
         }
         if (name === "data_brokers_mark_state") {
           if (st.requests[params.ref]) { st.requests[params.ref].state = params.state; st.requests[params.ref].state_label = params.state; saveDbState(st); }
@@ -934,7 +1002,7 @@ window.FOSS = window.FOSS || {};
         }
         if (name === "data_brokers_preview_batch") {
           var draftsList = Object.keys(st.requests || {}).map(function (k) { return st.requests[k]; }).filter(function (r) { return r.state === "draft" && r.via === "email"; });
-          return { ok: true, recipient_count: draftsList.length, from_address: prof.email || "", forms_pending_total: Object.keys(st.requests || {}).filter(function (k) { return st.requests[k].via === "form" && st.requests[k].state === "draft"; }).length, disclosed_identifiers: { text: "Name: " + (prof.name || "") } };
+          return { ok: true, recipient_count: draftsList.length, from_address: prof.email || "", forms_pending_total: Object.keys(st.requests || {}).filter(function (k) { return st.requests[k].via === "form" && st.requests[k].state === "draft"; }).length, disclosed_identifiers: buildDisclosure(prof) };
         }
         if (name === "data_brokers_export_backup") {
           triggerDownload("data_brokers_backup.json", JSON.stringify(st, null, 2), "application/json");

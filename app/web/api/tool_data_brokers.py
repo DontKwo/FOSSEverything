@@ -43,6 +43,7 @@ class DataBrokersApiMixin:
             phones=params.get("phones") if isinstance(params.get("phones"), list) else None,
             street_address=str(params.get("street_address", "")),
             include_street_address=bool(params.get("include_street_address", False)),
+            street_addresses=params.get("street_addresses") if isinstance(params.get("street_addresses"), list) else None,
             date_of_birth=str(params.get("date_of_birth", "")),
             include_date_of_birth=bool(params.get("include_date_of_birth", False)),
         )

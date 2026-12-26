@@ -1019,7 +1019,75 @@ details > summary {
   min-height: var(--control-h-sm);
   display: flex;
   align-items: center;
+  gap: var(--space-2);
   cursor: pointer;
+  list-style: none;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+details > summary::before {
+  content: "";
+  width: var(--space-2);
+  height: var(--space-2);
+  border-right: var(--border-w-2) solid var(--text-muted);
+  border-bottom: var(--border-w-2) solid var(--text-muted);
+  transform: rotate(-45deg);
+  transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+  flex-shrink: 0;
+  margin-left: var(--space-0-5);
+}
+
+details[open] > summary::before {
+  transform: rotate(45deg);
+  border-color: var(--accent);
+}
+
+details.db-accordion {
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-2-5);
+  background: var(--bg-raised);
+}
+
+details.db-accordion .banner {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+details.db-accordion > summary:hover {
+  color: var(--accent);
+}
+
+.db-street-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.db-street-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  flex-wrap: nowrap;
+}
+
+.db-street-row > .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.db-street-row > label {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .db-street-row {
+    flex-wrap: wrap;
+  }
 }
 
 .tool-result-pill {

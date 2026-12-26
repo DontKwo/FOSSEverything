@@ -4,18 +4,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from playwright.sync_api import sync_playwright
-
-from tests.ui.harness import launch_browser
+from playwright.sync_api import Browser
 
 
-def test_offline_bridge_runs_without_pywebview() -> None:
+def test_offline_bridge_runs_without_pywebview(browser: Browser) -> None:
     """Assert standalone web/Android sessions resolve units, text, data, markdown, and desktop notice cleanly."""
     index_url = Path("app/web/index.html").resolve().as_uri()
-    with sync_playwright() as p_ctx:
-        browser = launch_browser(p_ctx)
-        page = browser.new_page(viewport={"width": 390, "height": 844})
-        errors: list[str] = []
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    errors: list[str] = []
+    try:
         page.on("pageerror", lambda err: errors.append(str(err)))
         page.goto(index_url, wait_until="load")
         page.wait_for_function("Boolean(window.FOSS && window.FOSS.offlineBridge)", timeout=5000)
@@ -34,7 +31,8 @@ def test_offline_bridge_runs_without_pywebview() -> None:
                 return { ping, tips, unit, txt, formatted, md, db, m3d, nativeFallback };
             }"""
         )
-        browser.close()
+    finally:
+        page.close()
 
     assert errors == []
     assert results["ping"]["ok"] is True
@@ -51,13 +49,12 @@ def test_offline_bridge_runs_without_pywebview() -> None:
     assert "desktop runtime" in results["nativeFallback"]["error"]
 
 
-def test_desktop_webview_waits_for_pywebviewready_on_startup() -> None:
+def test_desktop_webview_waits_for_pywebviewready_on_startup(browser: Browser) -> None:
     """When running under Windows WebView2 (chrome.webview), get_tooltips waits for pywebviewready cleanly."""
     index_url = Path("app/web/index.html").resolve().as_uri()
-    with sync_playwright() as p_ctx:
-        browser = launch_browser(p_ctx)
-        context = browser.new_context(viewport={"width": 1024, "height": 768})
-        page = context.new_page()
+    context = browser.new_context(viewport={"width": 1024, "height": 768})
+    page = context.new_page()
+    try:
         page.add_init_script("window.chrome = window.chrome || {}; window.chrome.webview = {};")
         page.goto(index_url, wait_until="load")
         page.wait_for_timeout(180)
@@ -77,7 +74,8 @@ def test_desktop_webview_waits_for_pywebviewready_on_startup() -> None:
         )
         res = page.evaluate("""async () => await window.FOSS.api("get_tooltips", {})""")
         toast_text = page.locator("#toast-host").inner_text()
-        browser.close()
+    finally:
+        context.close()
 
     assert res["ok"] is True
     assert res["tooltips"]["Home"] == "From Desktop"

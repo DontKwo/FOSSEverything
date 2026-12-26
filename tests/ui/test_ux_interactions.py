@@ -181,3 +181,58 @@ def test_user_reported_ux_fixes_verified_e2e(page: Page, api: Any) -> None:
     # 4. 3D Model Studio loading & freeze watchdog overlay attached
     page.evaluate("window.FOSS.router.open('model3d', 'inspector')")
     assert page.locator("[data-testid='model3d-loading-overlay']").count() == 1
+
+
+def test_data_brokers_formats_multi_addresses_law_preview_and_3tabs(page: Page) -> None:
+    """Verify non-blank legal text, working accordions, hover tooltips, format auto-normalization, multi-addresses, and 3 consolidated tabs."""
+    page.evaluate("window.FOSS.router.open('data_brokers', 'profile')")
+    page.wait_for_timeout(200)
+
+    # 1. Exact Legal Text for Texas renders non-empty inside textarea (no blank value bug)
+    page.select_option("[data-testid='data_brokers-place-select']", "texas")
+    law_val = page.locator("[data-testid='data_brokers-law-preview']").input_value()
+    assert "Texas Data Privacy and Security Act" in law_val
+    assert "541.051" in law_val
+
+    # 2. Preview & Credit Steps accordions toggle cleanly
+    credit_acc = page.locator("[data-testid='data_brokers-credit-steps-accordion']")
+    assert credit_acc.get_attribute("open") is None
+    credit_acc.locator("summary").click()
+    assert credit_acc.get_attribute("open") is not None
+
+    disc_acc = page.locator("[data-testid='data_brokers-disclosure-accordion']")
+    assert disc_acc.get_attribute("open") is not None
+
+    # 3. Auto-format region ("Texas" -> "TX"), phone normalization, and dynamic hover tooltip
+    region_in = page.locator("[data-testid='data_brokers-region-input']")
+    region_in.fill("Texas")
+    region_in.blur()
+    expect(region_in).to_have_value("TX")
+    assert "Current value: TX" in (region_in.get_attribute("title") or "")
+
+    phone_in = page.locator("[data-testid='data_brokers-phones-input']")
+    phone_in.fill("(202) 010-" + "0177")
+    phone_in.blur()
+    expect(phone_in).to_have_value("+1-202-010-" + "0177")
+    expect(page.locator("[data-testid='data_brokers-include-phone']")).to_be_checked()
+
+    # 4. Add multiple street addresses and confirm live disclosure updates
+    page.fill("[data-testid='data_brokers-street-input']", "100 Congress Ave, Austin, TX 78701")
+    page.click("[data-testid='data_brokers-add-street-btn']")
+    second_addr = page.locator("[data-testid='data_brokers-street-input-1']")
+    expect(second_addr).to_be_visible()
+    second_addr.fill("200 Oak St, Dallas, TX 75201")
+    disc_val = page.locator("[data-testid='data_brokers-disclosure-preview']").input_value()
+    assert "100 Congress Ave" in disc_val
+    assert "200 Oak St" in disc_val
+
+    # 5. Consolidated 3 tabs + legacy alias routes work
+    tab_btns = page.locator(".tabs [role='tab']")
+    expect(tab_btns).to_have_count(3)
+    page.evaluate("window.FOSS.router.open('data_brokers', 'forms')")
+    expect(page.locator("[data-testid='data_brokers-forms-page']")).to_be_visible()
+    expect(page.locator("[data-testid='data_brokers-brokers-table']")).to_be_visible()
+    page.evaluate("window.FOSS.router.open('data_brokers', 'tracker')")
+    expect(page.locator("[data-testid='data_brokers-generate-btn']")).to_be_visible()
+    expect(page.locator("[data-testid='data_brokers-tracker-page']")).to_be_visible()
+

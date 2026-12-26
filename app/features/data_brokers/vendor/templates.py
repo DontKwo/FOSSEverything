@@ -27,8 +27,8 @@ def details(profile):
         if formatted:
             prefix = 'Past location (no street address)' if loc.get('kind') == 'past' else 'Location (no street address)'
             lines.append(f'  {prefix}: {formatted}')
-    if norm.get('include_street_address') and norm.get('street_address'):
-        lines.append('  Street address: ' + norm['street_address'])
+    for addr in person.included_street_addresses(norm):
+        lines.append('  Street address: ' + addr)
     if norm.get('include_date_of_birth') and norm.get('date_of_birth'):
         lines.append('  Date of birth: ' + norm['date_of_birth'])
     return lines

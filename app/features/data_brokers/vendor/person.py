@@ -1,5 +1,6 @@
 """You: the details a letter carries, and free official steps for where you live."""
 
+import datetime
 import re
 
 from . import errors, laws
@@ -7,10 +8,107 @@ from . import errors, laws
 
 # FOSSEverything: Phase 2 multi-identifier list normalization & validation with backward compatibility.
 EMAIL_RE = re.compile(r'[^@\s]+@[^@\s]+\.[^@\s]+')
+_US_STATES = {
+    'alabama': 'AL', 'alaska': 'AK', 'arizona': 'AZ', 'arkansas': 'AR', 'california': 'CA',
+    'colorado': 'CO', 'connecticut': 'CT', 'delaware': 'DE', 'district of columbia': 'DC', 'florida': 'FL',
+    'georgia': 'GA', 'hawaii': 'HI', 'idaho': 'ID', 'illinois': 'IL', 'indiana': 'IN', 'iowa': 'IA',
+    'kansas': 'KS', 'kentucky': 'KY', 'louisiana': 'LA', 'maine': 'ME', 'maryland': 'MD',
+    'massachusetts': 'MA', 'michigan': 'MI', 'minnesota': 'MN', 'mississippi': 'MS', 'missouri': 'MO',
+    'montana': 'MT', 'nebraska': 'NE', 'nevada': 'NV', 'new hampshire': 'NH', 'new jersey': 'NJ',
+    'new mexico': 'NM', 'new york': 'NY', 'north carolina': 'NC', 'north dakota': 'ND', 'ohio': 'OH',
+    'oklahoma': 'OK', 'oregon': 'OR', 'pennsylvania': 'PA', 'puerto rico': 'PR', 'rhode island': 'RI',
+    'south carolina': 'SC', 'south dakota': 'SD', 'tennessee': 'TN', 'texas': 'TX', 'utah': 'UT',
+    'vermont': 'VT', 'virginia': 'VA', 'washington': 'WA', 'west virginia': 'WV', 'wisconsin': 'WI',
+    'wyoming': 'WY',
+}
+_CA_PROVINCES = {
+    'alberta': 'AB', 'british columbia': 'BC', 'manitoba': 'MB', 'new brunswick': 'NB',
+    'newfoundland and labrador': 'NL', 'northwest territories': 'NT', 'nova scotia': 'NS',
+    'nunavut': 'NU', 'ontario': 'ON', 'prince edward island': 'PE', 'quebec': 'QC',
+    'saskatchewan': 'SK', 'yukon': 'YT',
+}
+_COUNTRY_CODES = {
+    'us': 'US', 'usa': 'US', 'u.s.': 'US', 'u.s.a.': 'US', 'united states': 'US', 'united states of america': 'US',
+    'ca': 'CA', 'canada': 'CA', 'uk': 'GB', 'gb': 'GB', 'united kingdom': 'GB', 'great britain': 'GB',
+    'au': 'AU', 'australia': 'AU', 'ch': 'CH', 'switzerland': 'CH', 'de': 'DE', 'germany': 'DE',
+    'fr': 'FR', 'france': 'FR', 'br': 'BR', 'brazil': 'BR', 'mx': 'MX', 'mexico': 'MX',
+    'jp': 'JP', 'japan': 'JP', 'in': 'IN', 'india': 'IN',
+}
 
 
 def _clean_text(value):
     return ' '.join(str(value or '').split())
+
+
+def normalize_country(value):
+    cleaned = _clean_text(value)
+    if not cleaned:
+        return ''
+    mapped = _COUNTRY_CODES.get(cleaned.lower())
+    if mapped:
+        return mapped
+    if len(cleaned) == 2 and cleaned.isalpha():
+        return cleaned.upper()
+    return cleaned
+
+
+def normalize_region(value, country=''):
+    cleaned = _clean_text(value)
+    if not cleaned:
+        return ''
+    low = cleaned.lower()
+    c_code = normalize_country(country)
+    if low in _US_STATES:
+        return _US_STATES[low]
+    if low in _CA_PROVINCES:
+        return _CA_PROVINCES[low]
+    if len(cleaned) == 2 and cleaned.isalpha():
+        return cleaned.upper()
+    if c_code == 'US' and low in _US_STATES.values():
+        return cleaned.upper()
+    return cleaned
+
+
+def normalize_phone(value, strict=False):
+    raw = str(value or '').strip()
+    if not raw:
+        return ''
+    if any(ch.isalpha() for ch in raw):
+        if strict:
+            raise errors.Oops('Phone numbers cannot contain letters. Use a standard format like +1-555-234-5678 or (555) 234-5678.')
+        return raw
+    has_plus = raw.startswith('+')
+    digits = ''.join(ch for ch in raw if ch.isdigit())
+    if len(digits) == 10 and not has_plus:
+        return f'+1-{digits[:3]}-{digits[3:6]}-{digits[6:]}'
+    if len(digits) == 11 and digits.startswith('1'):
+        return f'+1-{digits[1:4]}-{digits[4:7]}-{digits[7:]}'
+    if has_plus and '-' in raw and 7 <= len(digits) <= 15:
+        return re.sub(r'[^\d+-]+', '-', raw).strip('-')
+    if 7 <= len(digits) <= 15:
+        return ('+' + digits) if has_plus or len(digits) > 10 else f'{digits[:3]}-{digits[3:]}'
+    if strict:
+        raise errors.Oops(f'Invalid phone number "{raw}". Use 10 digits or +country format (e.g. +1-555-234-5678).')
+    return raw
+
+
+def normalize_dob(value, strict=False):
+    raw = _clean_text(value)
+    if not raw:
+        return ''
+    m_iso = re.fullmatch(r'(\d{4})[-/](\d{1,2})[-/](\d{1,2})', raw)
+    m_us = re.fullmatch(r'(\d{1,2})[-/](\d{1,2})[-/](\d{4})', raw)
+    y, mo, d = (int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))) if m_iso else (int(m_us.group(3)), int(m_us.group(1)), int(m_us.group(2))) if m_us else (0, 0, 0)
+    if y:
+        try:
+            dt = datetime.date(y, mo, d)
+            if datetime.date(1900, 1, 1) <= dt <= datetime.date.today():
+                return dt.isoformat()
+        except ValueError:
+            pass
+    if strict:
+        raise errors.Oops(f'Invalid Date of Birth "{raw}". Use YYYY-MM-DD (e.g. 1990-05-14).')
+    return raw
 
 
 def normalize_profile(raw):
@@ -62,26 +160,42 @@ def normalize_profile(raw):
     if isinstance(raw.get('locations'), list):
         for item in raw['locations']:
             if isinstance(item, dict):
-                c, r, co = str(item.get('city') or '').strip(), str(item.get('region') or '').strip(), str(item.get('country') or '').strip()
+                co = normalize_country(item.get('country'))
+                c = _clean_text(item.get('city'))
+                r = normalize_region(item.get('region'), co)
                 kind = 'past' if str(item.get('kind') or '').strip().lower() == 'past' else 'current'
                 if c or r or co:
                     locations.append({'city': c, 'region': r, 'country': co, 'kind': kind, 'include': item.get('include', True) is not False})
     elif any(str(raw.get(k) or '').strip() for k in ('city', 'region', 'country')):
-        locations.append({'city': str(raw.get('city') or '').strip(), 'region': str(raw.get('region') or '').strip(), 'country': str(raw.get('country') or '').strip(), 'kind': 'current', 'include': True})
+        co = normalize_country(raw.get('country'))
+        locations.append({'city': _clean_text(raw.get('city')), 'region': normalize_region(raw.get('region'), co), 'country': co, 'kind': 'current', 'include': True})
 
     phones = []
     if isinstance(raw.get('phones'), list):
         for item in raw['phones']:
             if isinstance(item, dict):
-                val = str(item.get('value') or '').strip()
+                val = normalize_phone(item.get('value'), strict=False)
                 if val:
                     phones.append({'value': val, 'include': item.get('include', False) is True})
             elif isinstance(item, str) and item.strip():
-                phones.append({'value': item.strip(), 'include': False})
+                phones.append({'value': normalize_phone(item, strict=False), 'include': False})
 
-    street_address = str(raw.get('street_address') or '').strip()
-    include_street = bool(street_address) and raw.get('include_street_address') is True
-    date_of_birth = str(raw.get('date_of_birth') or '').strip()
+    # FOSSEverything: support multiple street addresses while keeping legacy single street_address compatible.
+    street_addresses = []
+    if isinstance(raw.get('street_addresses'), list):
+        for item in raw['street_addresses']:
+            if isinstance(item, dict):
+                val = _clean_text(item.get('value'))
+                if val:
+                    street_addresses.append({'value': val, 'include': item.get('include', raw.get('include_street_address', True)) is not False})
+            elif isinstance(item, str) and _clean_text(item):
+                street_addresses.append({'value': _clean_text(item), 'include': raw.get('include_street_address', True) is not False})
+    elif _clean_text(raw.get('street_address')):
+        street_addresses.append({'value': _clean_text(raw.get('street_address')), 'include': raw.get('include_street_address') is True})
+
+    street_address = street_addresses[0]['value'] if street_addresses else ''
+    include_street = any(a['include'] for a in street_addresses) if street_addresses else False
+    date_of_birth = normalize_dob(raw.get('date_of_birth') or '', strict=False)
     include_dob = bool(date_of_birth) and raw.get('include_date_of_birth') is True
     place = str(raw.get('place') or 'us_other').strip() or 'us_other'
 
@@ -103,6 +217,7 @@ def normalize_profile(raw):
         'emails': emails,
         'locations': locations,
         'phones': phones,
+        'street_addresses': street_addresses,
         'street_address': street_address,
         'include_street_address': include_street,
         'date_of_birth': date_of_birth,
@@ -117,7 +232,7 @@ def normalize_profile(raw):
 
 def set_profile(state, name='', email='', city='', region='', country='', place='us_other', email2='', reply_only=False,
                 names=None, emails=None, locations=None, phones=None, street_address='', include_street_address=False,
-                date_of_birth='', include_date_of_birth=False):
+                street_addresses=None, date_of_birth='', include_date_of_birth=False):
     """reply_only: `email` is a mailbox made only for these requests, so no broker can hold it. Letters then list
     only `search` identifiers (never a `reply_only` address) and ask brokers not to add the reply address."""
     candidate = {
@@ -141,11 +256,22 @@ def set_profile(state, name='', email='', city='', region='', country='', place=
     if locations is not None:
         candidate['locations'] = locations
     if phones is not None:
+        for p in phones:
+            raw_p = p.get('value') if isinstance(p, dict) else p
+            if raw_p:
+                normalize_phone(raw_p, strict=True)
         candidate['phones'] = phones
+    if street_addresses is not None:
+        candidate['street_addresses'] = street_addresses
+    if date_of_birth:
+        candidate['date_of_birth'] = normalize_dob(date_of_birth, strict=True)
 
     profile = normalize_profile(candidate)
     if not profile['names'] or not any(c.isalpha() for n in profile['names'] for c in n['value']):
         raise errors.Oops('Enter your full legal name as you use it.')
+    for n in profile['names']:
+        if n['kind'] in ('alias', 'former') and len(n['value'].split()) < 2:
+            raise errors.Oops(f'Alias or former name "{n["value"]}" should be a full name (First and Last, e.g. "Sammy Doe"), not a single word.')
     if not profile['emails']:
         raise errors.Oops('That does not look like an email address.')
     for entry in profile['emails']:
@@ -155,8 +281,11 @@ def set_profile(state, name='', email='', city='', region='', country='', place=
         raise errors.Oops('The other email has to be different from the first one.')
     if profile['place'] not in laws.PLACES:
         raise errors.Oops('Where you live must be one of: ' + ', '.join(laws.PLACES))
+    for loc in profile['locations']:
+        if normalize_country(loc.get('country')) in ('US', 'CA') and loc.get('region') and not (len(loc['region']) == 2 and loc['region'].isalpha()):
+            raise errors.Oops(f'Use the 2-letter US state or Canadian province abbreviation (e.g. TX, CA, ON) instead of "{loc["region"]}".')
     has_search_email = bool(lookup_emails(profile))
-    has_any_search_id = bool(included_names(profile)) or has_search_email or bool(included_phones(profile)) or bool(included_locations(profile)) or bool(profile['include_street_address'])
+    has_any_search_id = bool(included_names(profile)) or has_search_email or bool(included_phones(profile)) or bool(included_locations(profile)) or bool(included_street_addresses(profile))
     if emails is None and email2 == '' and profile.get('reply_only') and not has_search_email:
         raise errors.Oops('An address used only for privacy requests needs the address brokers know as the other email, so they can find you.')
     if not has_any_search_id:
@@ -186,6 +315,11 @@ def included_locations(profile):
 def included_phones(profile):
     norm = normalize_profile(profile) or {}
     return [p['value'] for p in norm.get('phones', []) if p.get('include') and p.get('value')]
+
+
+def included_street_addresses(profile):
+    norm = normalize_profile(profile) or {}
+    return [a['value'] for a in norm.get('street_addresses', []) if a.get('include') and a.get('value')]
 
 
 def lookup_emails(profile):

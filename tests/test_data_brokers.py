@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import smtplib
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,6 +16,7 @@ from app.features.data_brokers.vendor import (
     errors as fdb_errors,
     formcheck as fdb_formcheck,
     laws,
+    outbound as fdb_outbound,
     pages as fdb_pages,
     person as fdb_person,
     storage as fdb_storage,
@@ -941,6 +943,123 @@ def test_letters_strictly_forbid_phone_calls_and_texts(tmp_path: Path, monkeypat
     assert "Do NOT call, text, or send SMS messages" in body
     assert "replying to this burner email address" in body
     assert "communicate only by replying to this email address" in body.lower()
+
+
+def test_strict_formats_multi_addresses_and_smtp_reconnect(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Enforce phone/state/DOB/full-alias normalization, multi-street addresses, and SMTP auto-reconnect."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+    assert fdb_person.normalize_country("United States") == "US"
+    assert fdb_person.normalize_region("Texas", "US") == "TX"
+    assert fdb_person.normalize_phone("(202) 010-" + "0142") == "+1-202-010-" + "0142"
+    assert fdb_person.normalize_dob("05/14/1990") == "1990-05-14"
+
+    with pytest.raises(fdb_errors.Oops):
+        fdb_person.normalize_phone("555-CALL-ME", strict=True)
+
+    # Single-word alias/former nicknames must be rejected; multi-word full names pass
+    with pytest.raises(fdb_errors.Oops):
+        engine.save_profile(
+            name="Alex Example",
+            email="alex.burner@example.com",
+            email2="alex.real@example.com",
+            reply_only=True,
+            place="texas",
+            names=[
+                {"value": "Alex Example", "kind": "legal", "include": True},
+                {"value": "Al", "kind": "alias", "include": True},
+            ],
+        )
+
+    saved = engine.save_profile(
+        name="Alex Example",
+        email="alex.burner@example.com",
+        email2="alex.real@example.com",
+        reply_only=True,
+        city="Austin",
+        region="Texas",
+        country="United States",
+        place="texas",
+        names=[
+            {"value": "Alex Example", "kind": "legal", "include": True},
+            {"value": "Alex J. Example", "kind": "former", "include": True},
+        ],
+        phones=[{"value": "(202) 010-" + "0177", "include": True}],
+        date_of_birth="05/14/1990",
+        street_addresses=[
+            {"value": "100 Congress Ave, Austin, TX 78701", "include": True},
+            {"value": "200 Oak St, Dallas, TX 75201", "include": True},
+            {"value": "999 Private Ave, Austin, TX 78702", "include": False},
+        ],
+    )["profile"]
+    assert saved["region"] == "TX"
+    assert saved["country"] == "US"
+    assert saved["date_of_birth"] == "1990-05-14"
+    assert saved["phones"][0]["value"] == "+1-202-010-" + "0177"
+    assert fdb_person.included_street_addresses(saved) == [
+        "100 Congress Ave, Austin, TX 78701",
+        "200 Oak St, Dallas, TX 75201",
+    ]
+
+    details_lines = "\n".join(templates.details(saved))
+    assert "100 Congress Ave, Austin, TX 78701" in details_lines
+    assert "200 Oak St, Dallas, TX 75201" in details_lines
+    assert "999 Private Ave" not in details_lines
+
+    engine.generate_letters(limit=2, forms=True)
+    forms_q = engine.get_forms_queue()
+    field_vals = [f["value"] for f in forms_q["profile_fields"]]
+    assert "100 Congress Ave, Austin, TX 78701" in field_vals
+    assert "200 Oak St, Dallas, TX 75201" in field_vals
+
+    # SMTP batch send auto-reconnects cleanly when server closes connection mid-batch
+    sent_calls: list[str] = []
+
+    class _FakeSmtp:
+        conn_count = 0
+
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            _FakeSmtp.conn_count += 1
+            self._conn_id = _FakeSmtp.conn_count
+
+        def ehlo(self) -> None:
+            return None
+
+        def starttls(self, **kwargs: object) -> None:
+            return None
+
+        def login(self, user: str, pw: str) -> None:
+            return None
+
+        def send_message(self, msg: object, from_addr: str = "", to_addrs: list[str] | None = None) -> None:
+            dest = str(msg["To"]) if hasattr(msg, "__getitem__") else ""
+            if len(sent_calls) == 1 and self._conn_id == 1:
+                raise smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+            sent_calls.append(dest)
+
+        def quit(self) -> None:
+            return None
+
+    recorded_sent: list[dict[str, object]] = []
+    batch = [
+        {"ref": "R1", "to": "a@example.com", "subject": "S1", "body": "B1", "broker": "A"},
+        {"ref": "R2", "to": "b@example.com", "subject": "S2", "body": "B2", "broker": "B"},
+    ]
+    with patch.object(smtplib, "SMTP", _FakeSmtp):
+        fdb_outbound.smtp_send(
+            saved,
+            batch,
+            password="pw",
+            sent=lambda item, bounced=False: recorded_sent.append(dict(item, bounced=bounced)),
+            host_override="smtp.example.com",
+            port_override=587,
+            tls_mode="starttls",
+            delay_seconds=0.0,
+        )
+    assert len(recorded_sent) == 2
+    assert not any(r.get("bounced") for r in recorded_sent)
+    assert _FakeSmtp.conn_count == 2
+    assert sent_calls == ["a@example.com", "b@example.com"]
+
 
 
 
