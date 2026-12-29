@@ -162,7 +162,14 @@ def test_workflow_builds_every_platform_and_publishes() -> None:
     jobs = load_workflow()["jobs"]
     assert {"lint-and-test", "build-windows", "build-linux", "build-macos", "build-android", "release"} <= set(jobs)
     assert jobs["release"]["permissions"]["contents"] == "write"
-    assert set(jobs["release"]["needs"]) == {"lint-and-test", "build-windows", "build-linux", "build-macos", "build-android"}
+    assert set(jobs["release"]["needs"]) == {
+        "version",
+        "lint-and-test",
+        "build-windows",
+        "build-linux",
+        "build-macos",
+        "build-android",
+    }
 
 
 def test_workflow_triggers_on_push_and_pr() -> None:
