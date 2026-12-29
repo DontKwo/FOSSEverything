@@ -17,7 +17,6 @@ from PIL import Image, ImageDraw
 import pptx
 import pymupdf
 import qrcode
-import toml
 import trimesh
 import yaml
 import h5py
@@ -267,7 +266,7 @@ class FixtureFactory:
         elif fam == "yaml":
             target.write_text(yaml.dump({"project": "FOSSEverything", "status": True}), encoding="utf-8")
         elif fam == "toml":
-            target.write_text(toml.dumps({"section": {"key": "val"}}), encoding="utf-8")
+            target.write_text('[section]\nkey = "val"\n', encoding="utf-8")
         elif fam == "xml":
             target.write_text("<root><item id='1'>Text</item></root>", encoding="utf-8")
         elif fam in ("h5", "hdf5"):
