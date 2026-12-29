@@ -37,6 +37,7 @@ def build_catalog() -> dict[str, object]:
         brokers_lite.append({
             "key": key,
             "name": str(broker.get("name") or key),
+            "brands": db_engine.broker_brand_aliases(str(broker.get("name") or key)),
             "email": str(broker.get("email") or ""),
             "form_url": str(fdb_addresses.form_url(broker) or ""),
             "only": broker.get("only"),

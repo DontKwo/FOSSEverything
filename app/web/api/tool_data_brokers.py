@@ -42,10 +42,12 @@ class DataBrokersApiMixin:
             locations=params.get("locations") if isinstance(params.get("locations"), list) else None,
             phones=params.get("phones") if isinstance(params.get("phones"), list) else None,
             street_address=str(params.get("street_address", "")),
-            include_street_address=bool(params.get("include_street_address", False)),
+            include_street_address=params.get("include_street_address") if "include_street_address" in params else None,
             street_addresses=params.get("street_addresses") if isinstance(params.get("street_addresses"), list) else None,
+            street_mode=str(params.get("street_mode", "")),
             date_of_birth=str(params.get("date_of_birth", "")),
-            include_date_of_birth=bool(params.get("include_date_of_birth", False)),
+            include_date_of_birth=params.get("include_date_of_birth") if "include_date_of_birth" in params else None,
+            dob_mode=str(params.get("dob_mode", "")),
         )
         return ok(**res)
 
@@ -376,6 +378,17 @@ class DataBrokersApiMixin:
             confirm_each=True,
             approved_selectors=sel_list,
             auto_submit=bool(params.get("auto_submit", False)),
+        ))
+
+    @api_method
+    def data_brokers_open_form_prefill(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Open a broker's form page in a visible browser window with safe pre-filled fields for human review/CAPTCHA/submit.
+        require(params, "ref")
+        if not params.get("confirm_each"):
+            return fail("Explicit per-form confirmation (confirm_each=True) is required.", code="ParamError")
+        return ok(**_load_data_brokers_engine().open_form_prefill(
+            ref=str(params["ref"]),
+            confirm_each=True,
         ))
 
     @api_method

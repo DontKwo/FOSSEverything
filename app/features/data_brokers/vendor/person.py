@@ -176,11 +176,11 @@ def normalize_profile(raw):
             if isinstance(item, dict):
                 val = normalize_phone(item.get('value'), strict=False)
                 if val:
-                    phones.append({'value': val, 'include': item.get('include', False) is True})
+                    phones.append({'value': val, 'include': item.get('include', True) is not False})
             elif isinstance(item, str) and item.strip():
-                phones.append({'value': normalize_phone(item, strict=False), 'include': False})
+                phones.append({'value': normalize_phone(item, strict=False), 'include': True})
 
-    # FOSSEverything: support multiple street addresses while keeping legacy single street_address compatible.
+    # FOSSEverything: support multiple street addresses and smart minimal-disclosure mode ('smart' | 'always' | 'never').
     street_addresses = []
     if isinstance(raw.get('street_addresses'), list):
         for item in raw['street_addresses']:
@@ -191,12 +191,32 @@ def normalize_profile(raw):
             elif isinstance(item, str) and _clean_text(item):
                 street_addresses.append({'value': _clean_text(item), 'include': raw.get('include_street_address', True) is not False})
     elif _clean_text(raw.get('street_address')):
-        street_addresses.append({'value': _clean_text(raw.get('street_address')), 'include': raw.get('include_street_address') is True})
+        street_addresses.append({'value': _clean_text(raw.get('street_address')), 'include': raw.get('include_street_address', True) is not False})
+
+    raw_street_mode = str(raw.get('street_mode') or '').strip().lower()
+    if raw_street_mode in ('smart', 'always', 'never'):
+        street_mode = raw_street_mode
+    elif raw.get('include_street_address') is False:
+        street_mode = 'never'
+    elif raw.get('include_street_address') is True:
+        street_mode = 'always'
+    else:
+        street_mode = 'smart'
 
     street_address = street_addresses[0]['value'] if street_addresses else ''
-    include_street = any(a['include'] for a in street_addresses) if street_addresses else False
+    include_street = (street_mode != 'never') and any(a['include'] for a in street_addresses) if street_addresses else (street_mode != 'never')
+
     date_of_birth = normalize_dob(raw.get('date_of_birth') or '', strict=False)
-    include_dob = bool(date_of_birth) and raw.get('include_date_of_birth') is True
+    raw_dob_mode = str(raw.get('dob_mode') or '').strip().lower()
+    if raw_dob_mode in ('smart', 'always', 'never'):
+        dob_mode = raw_dob_mode
+    elif raw.get('include_date_of_birth') is False:
+        dob_mode = 'never'
+    elif raw.get('include_date_of_birth') is True:
+        dob_mode = 'always'
+    else:
+        dob_mode = 'smart'
+    include_dob = bool(date_of_birth) and dob_mode != 'never'
     place = str(raw.get('place') or 'us_other').strip() or 'us_other'
 
     primary_name = next((n['value'] for n in names if n['kind'] == 'legal'), names[0]['value'] if names else '')
@@ -219,8 +239,10 @@ def normalize_profile(raw):
         'phones': phones,
         'street_addresses': street_addresses,
         'street_address': street_address,
+        'street_mode': street_mode,
         'include_street_address': include_street,
         'date_of_birth': date_of_birth,
+        'dob_mode': dob_mode,
         'include_date_of_birth': include_dob,
     }
     if secondary_email:
@@ -231,8 +253,8 @@ def normalize_profile(raw):
 
 
 def set_profile(state, name='', email='', city='', region='', country='', place='us_other', email2='', reply_only=False,
-                names=None, emails=None, locations=None, phones=None, street_address='', include_street_address=False,
-                street_addresses=None, date_of_birth='', include_date_of_birth=False):
+                names=None, emails=None, locations=None, phones=None, street_address='', include_street_address=None,
+                street_addresses=None, street_mode='', date_of_birth='', include_date_of_birth=None, dob_mode=''):
     """reply_only: `email` is a mailbox made only for these requests, so no broker can hold it. Letters then list
     only `search` identifiers (never a `reply_only` address) and ask brokers not to add the reply address."""
     candidate = {
@@ -245,10 +267,14 @@ def set_profile(state, name='', email='', city='', region='', country='', place=
         'country': country,
         'place': place,
         'street_address': street_address,
-        'include_street_address': bool(include_street_address),
+        'street_mode': street_mode,
         'date_of_birth': date_of_birth,
-        'include_date_of_birth': bool(include_date_of_birth),
+        'dob_mode': dob_mode,
     }
+    if include_street_address is not None:
+        candidate['include_street_address'] = bool(include_street_address)
+    if include_date_of_birth is not None:
+        candidate['include_date_of_birth'] = bool(include_date_of_birth)
     if names is not None:
         candidate['names'] = names
     if emails is not None:

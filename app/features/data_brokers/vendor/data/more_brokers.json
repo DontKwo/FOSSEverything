@@ -1553,6 +1553,79 @@
     "us_other"
    ],
    "checked": "2026-12-06"
+  },
+  {
+   "name": "PeopleConnect Suppression Center (ZabaSearch & US Search)",
+   "email": "privacy@peopleconnect.us",
+   "website": "https://www.peopleconnect.us",
+   "rights_url": "https://suppression.peopleconnect.us/",
+   "evidence": "https://www.peopleconnect.us/",
+   "only": [
+    "california",
+    "us_other"
+   ],
+   "checked": "2026-12-26"
+  },
+  {
+   "name": "VoterRecords.com",
+   "email": "support@voterrecords.com",
+   "website": "https://voterrecords.com",
+   "rights_url": "https://voterrecords.com/",
+   "evidence": "https://voterrecords.com/",
+   "only": [
+    "california",
+    "us_other"
+   ],
+   "checked": "2026-12-26"
+  },
+  {
+   "name": "SignalHire",
+   "email": "support@signalhire.com",
+   "website": "https://www.signalhire.com",
+   "rights_url": "https://www.signalhire.com/opt-out",
+   "evidence": "https://www.signalhire.com/opt-out",
+   "checked": "2026-12-26",
+   "business": true
+  },
+  {
+   "name": "PimEyes",
+   "email": "dpo@pimeyes.com",
+   "website": "https://pimeyes.com",
+   "rights_url": "https://pimeyes.com/en/opt-out",
+   "evidence": "https://pimeyes.com/en/opt-out",
+   "checked": "2026-12-26"
+  },
+  {
+   "name": "Verisk Analytics (ISO)",
+   "email": "privacy@verisk.com",
+   "website": "https://www.verisk.com",
+   "rights_url": "https://www.verisk.com",
+   "evidence": "https://www.verisk.com",
+   "only": [
+    "california",
+    "us_other"
+   ],
+   "checked": "2026-12-26"
+  },
+  {
+   "name": "AtData (TowerData)",
+   "email": "privacy@atdata.com",
+   "website": "https://atdata.com",
+   "rights_url": "https://instantdata.atdata.com/optout",
+   "evidence": "https://instantdata.atdata.com/optout",
+   "checked": "2026-12-26"
+  },
+  {
+   "name": "PrivateEye.com",
+   "email": "support@privateeye.com",
+   "website": "https://www.privateeye.com",
+   "rights_url": "https://www.privateeye.com/static/view/optout/",
+   "evidence": "https://www.privateeye.com/static/view/optout/",
+   "only": [
+    "california",
+    "us_other"
+   ],
+   "checked": "2026-12-26"
   }
  ],
  "looked_at": {

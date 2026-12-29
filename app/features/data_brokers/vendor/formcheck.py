@@ -376,6 +376,11 @@ def _profile_field_values(profile, request_text=''):
     locs = person.included_locations(profile) if profile else []
     loc = locs[0] if locs else {}
     phones = person.included_phones(profile) if profile else []
+    streets = person.included_street_addresses(profile) if profile else []
+    street_mode = str((profile or {}).get('street_mode') or ('always' if (profile or {}).get('include_street_address') else 'never')).lower()
+    dob_mode = str((profile or {}).get('dob_mode') or ('always' if (profile or {}).get('include_date_of_birth') else 'never')).lower()
+    street_val = (streets[0] if streets else str((profile or {}).get('street_address') or '')) if street_mode != 'never' else ''
+    dob_val = str((profile or {}).get('date_of_birth') or '') if dob_mode != 'never' else ''
     return {
         'name': full_name,
         'first_name': first_name,
@@ -385,8 +390,8 @@ def _profile_field_values(profile, request_text=''):
         'region': str(loc.get('region') or ''),
         'country': str(loc.get('country') or ''),
         'phone number': phones[0] if phones else '',
-        'street address': str(profile.get('street_address') or '') if profile and profile.get('include_street_address') else '',
-        'date of birth': str(profile.get('date_of_birth') or '') if profile and profile.get('include_date_of_birth') else '',
+        'street address': street_val,
+        'date of birth': dob_val,
         'request_text': str(request_text or ''),
     }
 

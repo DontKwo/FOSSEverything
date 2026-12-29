@@ -323,7 +323,7 @@ window.FOSS = window.FOSS || {};
     } catch (storageErr) {
       console.debug("Browser data_brokers state unavailable:", storageErr);
     }
-    return { profile: null, business: false, skip: [], requests: {}, mail_settings: { smtp_port: 587, smtp_tls: "starttls", imap_port: 993, imap_tls: "ssl", delay_seconds: 2, again_days: 180 }, wizard_completed: false };
+    return { profile: null, business: true, skip: [], requests: {}, mail_settings: { smtp_port: 587, smtp_tls: "starttls", imap_port: 993, imap_tls: "ssl", delay_seconds: 2, again_days: 180 }, wizard_completed: false };
   }
 
   function saveDbState(st) {
@@ -909,7 +909,8 @@ window.FOSS = window.FOSS || {};
           var skippedMap = {};
           (st.skip || []).forEach(function (k) { skippedMap[k] = true; });
           var rows = brokers.filter(function (b) {
-            if (qB && b.name.toLowerCase().indexOf(qB) < 0) return false;
+            var brandText = Array.isArray(b.brands) ? b.brands.join(" ").toLowerCase() : "";
+            if (qB && b.name.toLowerCase().indexOf(qB) < 0 && brandText.indexOf(qB) < 0) return false;
             if (b.business && !st.business) return false;
             if (params.tier && params.tier !== "all" && b.priority.toLowerCase() !== String(params.tier).toLowerCase()) return false;
             if (params.kind === "email" && !b.email) return false;
@@ -1013,6 +1014,11 @@ window.FOSS = window.FOSS || {};
         }
         if (name === "data_brokers_export_report") {
           var repRows = Object.keys(st.requests || {}).map(function (k) { var r = st.requests[k]; return [r.ref, r.broker_name, r.to || r.form_url, r.via, r.state]; });
+          if (String(params.format || "").toLowerCase() === "html") {
+            var htmlRows = repRows.map(function (r) { return "<tr><td>" + escXml(r[0]) + "</td><td>" + escXml(r[1]) + "</td><td>" + escXml(r[3]) + "</td><td>" + escXml(r[4]) + "</td></tr>"; }).join("");
+            triggerDownload("data_brokers_report.html", "<!doctype html><html><head><meta charset='utf-8'><title>Data Broker Report</title></head><body><h1>Data Broker Removal Report</h1><table><thead><tr><th>Ref</th><th>Broker</th><th>Channel</th><th>Status</th></tr></thead><tbody>" + htmlRows + "</tbody></table></body></html>", "text/html");
+            return { ok: true };
+          }
           triggerDownload("data_brokers_report.csv", toCsvText([["Ref", "Broker", "Destination", "Channel", "Status"]].concat(repRows)), "text/csv");
           return { ok: true };
         }

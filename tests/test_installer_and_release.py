@@ -9,6 +9,7 @@ import yaml
 
 from app.system.install_options import INSTALL_SIDEBAR_MODES, INSTALL_STARTUP_VIEWS, INSTALL_THEMES
 from app.system.shell_integration import FILE_FAMILIES
+from app.system.updater import find_installations_in_path
 from scripts.update_readme_release_links import (
     RELEASE_ENTRIES,
     normalize_version,
@@ -196,3 +197,20 @@ def test_render_download_rows_includes_all_assets() -> None:
 def test_normalize_version_rejects_empty_inputs(bad_ver: str) -> None:
     with pytest.raises(ValueError):
         normalize_version(bad_ver)
+
+
+def test_installers_update_in_place_without_wiping_and_support_search(tmp_path: Path) -> None:
+    for marker in ("SearchPage", "FindExeInDir", "GetCmdParam('EXISTING')", "GetCmdParam('SEARCH')"):
+        assert marker in ISS_TEXT, marker
+    assert "DelTree(InternalDir" not in ISS_TEXT
+
+    for marker in ("--existing", "--search", "detect_existing_install", "search_folder_for_install"):
+        assert marker in LINUX_SH_TEXT, marker
+    assert 'rm -rf "${TARGET}/_internal"' not in LINUX_SH_TEXT
+
+    custom = tmp_path / "custom_dir" / "nested"
+    custom.mkdir(parents=True)
+    (custom / "FOSSEverything.exe").write_bytes(b"exe")
+    found = find_installations_in_path(str(tmp_path / "custom_dir"))
+    assert len(found) == 1
+    assert found[0]["path"] == str(custom.resolve())

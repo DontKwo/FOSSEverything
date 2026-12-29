@@ -150,8 +150,20 @@ def mcp_line(line):
     return answer_to(message)
 
 
+_REDACTED_KEYS = frozenset({'password', 'smtp_password', 'passphrase', 'api_key', 'secret', 'token'})
+
+
+def _redact_mcp_output(value):
+    if isinstance(value, dict):
+        return {k: ('[REDACTED]' if str(k).lower() in _REDACTED_KEYS else _redact_mcp_output(v)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact_mcp_output(v) for v in value]
+    return value
+
+
 def mcp_serve():
     for line in filter(None, map(str.strip, sys.stdin)):
         answer = mcp_line(line)
         if answer is not None:
-            print(json.dumps(answer), flush=True)
+            sys.stdout.write(json.dumps(_redact_mcp_output(answer)) + '\n')
+            sys.stdout.flush()

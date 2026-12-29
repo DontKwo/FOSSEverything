@@ -73,6 +73,8 @@ def migrate_state(state):
     for key, empty in (('profile', None), ('brokers', {}), ('requests', {}), ('skip', []), ('mail', []), ('read', []), ('learned', []), ('daily_send_log', {}), ('last_replies', []), ('registry_sources', {})):
         if key not in state or state[key] is None and empty is not None:
             state[key] = list(empty) if isinstance(empty, list) else dict(empty) if isinstance(empty, dict) else empty
+    if 'business' not in state:
+        state['business'] = True
     state['wizard_completed'] = bool(state.get('wizard_completed', False))
     saved_mail = state.get('mail_settings') if isinstance(state.get('mail_settings'), dict) else {}
     # Never allow plaintext email passwords persisted inside state.json

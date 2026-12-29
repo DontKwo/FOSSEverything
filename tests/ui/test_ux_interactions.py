@@ -285,4 +285,20 @@ def test_single_tooltip_and_past_locations_and_no_vermont_default(page: Page) ->
     ph_in.blur()
     expect(page.locator("[data-testid='data_brokers-field-error']")).to_be_visible()
 
+    # 4. Defaults & Smart disclosure: B2B + Erase Phones ON, Smart Street/DOB, clickable links in extra steps, no 'Drafts & Help' tab
+    expect(page.locator("[data-testid='data_brokers-include-phone']")).to_be_checked()
+    expect(page.locator("[data-testid='data_brokers-business-toggle']")).to_be_checked()
+    expect(page.locator("[data-testid='data_brokers-street-mode']")).to_have_value("smart")
+    expect(page.locator("[data-testid='data_brokers-dob-mode']")).to_have_value("smart")
+    expect(page.locator("[data-testid='data_brokers-open-forms-runner-btn']")).to_be_visible()
+    expect(page.locator("[data-testid='data_brokers-help-modal-btn']")).to_be_visible()
+
+    tab_labels = page.locator(".tabs [role='tab']").all_inner_texts()
+    assert not any("drafts" in t.lower() for t in tab_labels), f"Confusing tab label remained: {tab_labels}"
+
+    credit_acc_2 = page.locator("[data-testid='data_brokers-credit-steps-accordion']")
+    if credit_acc_2.get_attribute("open") is None:
+        credit_acc_2.locator("summary").click()
+    assert credit_acc_2.locator("a[href^='https://']").count() >= 3
+
 

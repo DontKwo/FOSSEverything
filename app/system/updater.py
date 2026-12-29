@@ -395,6 +395,34 @@ def detect_installations() -> list[dict[str, Any]]:
     return installations
 
 
+def find_installations_in_path(search_path: str, max_depth: int = 4) -> list[dict[str, Any]]:
+    """Inspect a user-supplied file or search a directory tree for existing FOSSEverything installations."""
+    raw = str(search_path or "").strip()
+    if not raw:
+        return []
+    root = Path(raw).expanduser()
+    direct = inspect_install_location(str(root))
+    if direct.get("valid"):
+        return [direct]
+    if not root.is_dir():
+        return []
+
+    found: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for dir_path, dirs, files in os.walk(root):
+        rel_depth = len(Path(dir_path).relative_to(root).parts)
+        if rel_depth >= max_depth:
+            dirs[:] = []
+        if any(name in files for name in ("FOSSEverything.exe", "FOSSEverything", "main.py")):
+            info = inspect_install_location(dir_path)
+            if info.get("valid"):
+                norm = os.path.normcase(os.path.abspath(info["path"]))
+                if norm not in seen:
+                    seen.add(norm)
+                    found.append(info)
+    return found
+
+
 def is_all_users_install(install_dir: str) -> bool:
     """Detect whether an installation directory requires elevation on Windows."""
     if not install_dir:

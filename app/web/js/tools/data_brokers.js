@@ -151,24 +151,81 @@ window.FOSS = window.FOSS || {};
     return el;
   }
 
+  function appendTextWithLinks(parentEl, rawText) {
+    var text = String(rawText || "");
+    var urlRe = /https?:\/\/[^\s<>"')\]]+/gi;
+    var lastIdx = 0;
+    var match;
+    while ((match = urlRe.exec(text)) !== null) {
+      if (match.index > lastIdx) {
+        parentEl.appendChild(document.createTextNode(text.slice(lastIdx, match.index)));
+      }
+      var cleanUrl = match[0].replace(/[.,;:!?]+$/, "");
+      var trailing = match[0].slice(cleanUrl.length);
+      var anchor = window.FOSS.dom.el("a", {
+        href: cleanUrl,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        className: "db-inline-link",
+        text: cleanUrl,
+        onClick: function (ev) {
+          var targetHref = cleanUrl;
+          if (window.FOSS && window.FOSS.runtime && window.FOSS.runtime.desktop) {
+            ev.preventDefault();
+            window.FOSS.api("open_url", { url: targetHref });
+          }
+        }
+      });
+      parentEl.appendChild(anchor);
+      if (trailing) parentEl.appendChild(document.createTextNode(trailing));
+      lastIdx = match.index + match[0].length;
+    }
+    if (lastIdx < text.length) {
+      parentEl.appendChild(document.createTextNode(text.slice(lastIdx)));
+    }
+    return parentEl;
+  }
+
   function buildLiveDisclosurePreviewText(payload) {
     var p = payload || {};
-    var lines = [];
+    var stdLines = [];
+    var smartLines = [];
     var incNames = (p.names || []).filter(function (x) { return x && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); });
-    if (incNames.length) lines.push("Name(s) searched: " + incNames.join("; "));
+    if (incNames.length) stdLines.push("Name(s) searched: " + incNames.join("; "));
     var incEmails = (p.emails || []).filter(function (x) { return x && x.role !== "reply_only" && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); });
-    if (incEmails.length) lines.push("Email(s) to remove: " + incEmails.join("; "));
+    if (incEmails.length) stdLines.push("Email(s) to remove: " + incEmails.join("; "));
     var incPhones = (p.phones || []).filter(function (x) { return x && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); });
-    if (incPhones.length) lines.push("Phone(s) to erase (DO NOT CALL OR TEXT): " + incPhones.join("; "));
+    if (incPhones.length) stdLines.push("Phone(s) to erase (DO NOT CALL OR TEXT): " + incPhones.join("; "));
     var incLocs = (p.locations || []).filter(function (x) { return x && x.include !== false && (x.city || x.region || x.country); }).map(function (x) { return [x.city, x.region, x.country].filter(Boolean).join(", "); });
-    if (incLocs.length) lines.push("Location(s): " + incLocs.join(" | "));
+    if (incLocs.length) stdLines.push("Location(s): " + incLocs.join(" | "));
     var incStreets = (p.street_addresses || []).filter(function (x) { return x && x.include !== false && String(x.value || "").trim(); }).map(function (x) { return String(x.value).trim(); });
-    if (incStreets.length) lines.push("Street Address(es): " + incStreets.join(" | "));
-    if (p.include_date_of_birth && p.date_of_birth) lines.push("Date of birth: " + String(p.date_of_birth).trim());
-    if (p.email) {
-      lines.push(p.reply_only ? ("Burner reply-to ONLY (never searched): " + p.email) : ("Reply email: " + p.email));
+    var sMode = p.street_mode || "smart";
+    if (incStreets.length && sMode !== "never") {
+      if (sMode === "always") {
+        stdLines.push("Street Address(es): " + incStreets.join(" | "));
+      } else {
+        smartLines.push("Street Address(es): " + incStreets.join(" | "));
+      }
     }
-    return lines.length ? lines.join("\n") : "Fill in your Name, Burner Email, and details above to preview exactly what brokers receive.";
+    var dMode = p.dob_mode || "smart";
+    if (p.date_of_birth && dMode !== "never") {
+      if (dMode === "always") {
+        stdLines.push("Date of birth: " + String(p.date_of_birth).trim());
+      } else {
+        smartLines.push("Date of birth: " + String(p.date_of_birth).trim());
+      }
+    }
+    var out = [];
+    if (stdLines.length) {
+      out.push("Standard requests (sent to all matching brokers):\n" + stdLines.join("\n"));
+    }
+    if (smartLines.length) {
+      out.push("Smart verification ONLY (withheld from mass emails; sent only when a form or broker requires it):\n" + smartLines.join("\n"));
+    }
+    if (p.email) {
+      out.push(p.reply_only ? ("Burner reply-to ONLY (never searched): " + p.email) : ("Reply email: " + p.email));
+    }
+    return out.length ? out.join("\n\n") : "Fill in your Name, Burner Email, and details above to preview exactly what brokers receive.";
   }
 
   var FALLBACK_JURISDICTIONS = [
@@ -281,8 +338,8 @@ window.FOSS = window.FOSS || {};
     var nameRows = [{ value: "", kind: "legal", include: true }];
     var emailRows = [{ value: "", include: true }];
     var locationRows = [{ city: "", region: "", country: "", include: true }];
-    var phoneRows = [{ value: "", include: false }];
-    var streetRows = [{ value: "", include: false }];
+    var phoneRows = [{ value: "", include: true }];
+    var streetRows = [{ value: "", include: true }];
 
     var nameListHost = window.FOSS.dom.el("div", { className: "db-list-stack", "data-testid": "data_brokers-name-list" });
     var emailListHost = window.FOSS.dom.el("div", { className: "db-list-stack", "data-testid": "data_brokers-email-list" });
@@ -301,42 +358,50 @@ window.FOSS = window.FOSS || {};
     var includePhoneChk = window.FOSS.components.switch({
       testid: "data_brokers-include-phone",
       label: "Erase phones (forbid calls/texts)",
-      checked: false,
+      checked: true,
       onChange: function () {
         var nextState = includePhoneChk.isChecked();
         phoneRows.forEach(function (pr) { pr.include = nextState; });
         updateLiveDisclosureBox();
       }
     });
-    attachLiveTooltip(includePhoneChk.el, "Include entered phones for removal while strictly forbidding calls or SMS.", "Switch");
+    attachLiveTooltip(includePhoneChk.el, "On by default: sends entered numbers for removal while strictly forbidding calls or SMS.", "Recommended ON");
 
-    var includeStreetChk = window.FOSS.components.switch({
-      testid: "data_brokers-include-street",
-      label: "Include street addresses",
-      checked: false,
-      onChange: function () { updateLiveDisclosureBox(); }
-    });
-    attachLiveTooltip(includeStreetChk.el, "Share checked street addresses so home-listing brokers can match your address.", "Switch");
+    var streetModeSelect = attachLiveTooltip(window.FOSS.dom.el("select", {
+      className: "select select-sm db-mode-select",
+      "data-testid": "data_brokers-street-mode",
+      "aria-label": "Street address sharing rule"
+    }, [
+      window.FOSS.dom.el("option", { value: "smart", text: "Addresses: Smart (Only if needed)" }),
+      window.FOSS.dom.el("option", { value: "always", text: "Addresses: Always share" }),
+      window.FOSS.dom.el("option", { value: "never", text: "Addresses: Never share" })
+    ]), "Smart keeps home addresses hidden from random marketing brokers and shares them only with property/people-search forms or replies that need them.", "Smart default");
+    streetModeSelect.value = "smart";
+    streetModeSelect.addEventListener("change", function () { updateLiveDisclosureBox(); });
 
     var dobInput = attachLiveTooltip(window.FOSS.dom.el("input", {
       type: "date",
       className: "input input-sm",
       "data-testid": "data_brokers-dob-input",
       "aria-label": "Date of birth"
-    }), "Birth date matches age-disambiguated listings.", "YYYY-MM-DD");
+    }), "Birth date matches age-disambiguated listings when needed.", "YYYY-MM-DD");
 
-    var includeDobChk = window.FOSS.components.switch({
-      testid: "data_brokers-include-dob",
-      label: "Include date of birth",
-      checked: false,
-      onChange: function () { updateLiveDisclosureBox(); }
-    });
-    attachLiveTooltip(includeDobChk.el, "Optional: helps clear listings on age-filtered people-search sites.", "Switch");
+    var dobModeSelect = attachLiveTooltip(window.FOSS.dom.el("select", {
+      className: "select select-sm db-mode-select",
+      "data-testid": "data_brokers-dob-mode",
+      "aria-label": "Date of birth sharing rule"
+    }, [
+      window.FOSS.dom.el("option", { value: "smart", text: "Birthdate: Smart (Only if needed)" }),
+      window.FOSS.dom.el("option", { value: "always", text: "Birthdate: Always share" }),
+      window.FOSS.dom.el("option", { value: "never", text: "Birthdate: Never share" })
+    ]), "Smart keeps your birthdate out of generic bulk emails and provides it only to background/credit/DROP forms or verification replies that require it.", "Smart default");
+    dobModeSelect.value = "smart";
+    dobModeSelect.addEventListener("change", function () { updateLiveDisclosureBox(); });
 
     var businessSwitch = window.FOSS.components.switch({
       testid: "data_brokers-business-toggle",
-      label: "Include workplace / B2B brokers",
-      checked: false,
+      label: "Include workplace / B2B directories (ZoomInfo, Apollo, Lusha)",
+      checked: true,
       onChange: function (checked) {
         if (syncingSwitches) return;
         window.FOSS.api("data_brokers_set_business", { enabled: checked }).then(function () {
@@ -344,7 +409,7 @@ window.FOSS = window.FOSS || {};
         });
       }
     });
-    attachLiveTooltip(businessSwitch.el, "Adds B2B contact brokers (ZoomInfo, Apollo, Lusha) to your removal list.", "Max coverage");
+    attachLiveTooltip(businessSwitch.el, "Removes your job title, work email, and company phone from B2B sales and recruiter databases. Turn off only if you want cold sales/recruiter outreach.", "Default ON");
 
     function updateLiveDisclosureBox() {
       if (previewTextareaEl) {
@@ -584,7 +649,7 @@ window.FOSS = window.FOSS || {};
     function renderStreetRows() {
       streetListHost.replaceChildren();
       if (!streetRows.length) {
-        streetRows.push({ value: "", include: includeStreetChk.isChecked() });
+        streetRows.push({ value: "", include: streetModeSelect.value !== "never" });
       }
       streetRows.forEach(function (row, idx) {
         var addrIn = attachLiveTooltip(window.FOSS.dom.el("input", {
@@ -599,22 +664,22 @@ window.FOSS = window.FOSS || {};
           type: "checkbox",
           checked: Boolean(row.include),
           "data-testid": "data_brokers-street-include-" + idx,
-          "aria-label": "Include street address " + (idx + 1) + " in letters"
-        }), "Include this street address in deletion letters.", "Checkbox");
+          "aria-label": "Include street address " + (idx + 1)
+        }), "Allow Smart/Always sharing for this street address.", "Checkbox");
         addrIn.addEventListener("input", function () {
           row.value = addrIn.value;
           if (addrIn.value.trim() && !row._userToggled) {
             row.include = true;
             rowChk.checked = true;
-            if (!includeStreetChk.isChecked()) includeStreetChk.setChecked(true);
+            if (streetModeSelect.value === "never") streetModeSelect.value = "smart";
           }
           updateLiveDisclosureBox();
         });
         rowChk.addEventListener("change", function () {
           row._userToggled = true;
           row.include = rowChk.checked;
-          if (rowChk.checked && !includeStreetChk.isChecked()) {
-            includeStreetChk.setChecked(true);
+          if (rowChk.checked && streetModeSelect.value === "never") {
+            streetModeSelect.value = "smart";
           }
           updateLiveDisclosureBox();
         });
@@ -700,7 +765,7 @@ window.FOSS = window.FOSS || {};
       text: "+ Add Address",
       onClick: function () {
         streetRows.push({ value: "", include: true });
-        if (!includeStreetChk.isChecked()) includeStreetChk.setChecked(true);
+        if (streetModeSelect.value === "never") streetModeSelect.value = "smart";
         renderStreetRows();
       }
     }), "Add another current or past street address.", "Button");
@@ -713,8 +778,8 @@ window.FOSS = window.FOSS || {};
 
     emailInput.addEventListener("input", updateLiveDisclosureBox);
     dobInput.addEventListener("change", function () {
-      if (dobInput.value && !includeDobChk.isChecked()) {
-        includeDobChk.setChecked(true);
+      if (dobInput.value && dobModeSelect.value === "never") {
+        dobModeSelect.value = "smart";
       }
       updateLiveDisclosureBox();
     });
@@ -803,17 +868,19 @@ window.FOSS = window.FOSS || {};
         if (pv) phonesList.push({ value: pv, include: phoneOn });
       });
       var streetPayload = [];
-      var masterStreetInc = includeStreetChk.isChecked();
+      var sMode = streetModeSelect.value || "smart";
+      var masterStreetInc = sMode !== "never";
       streetRows.forEach(function (sr) {
         var sv = String(sr.value || "").trim();
         if (sv) {
-          streetPayload.push({ value: sv, include: Boolean(sr.include || masterStreetInc) });
+          streetPayload.push({ value: sv, include: Boolean(sr.include && masterStreetInc) });
         }
       });
       var primaryStreet = streetPayload.length ? streetPayload[0].value : "";
       var primaryLoc = locsList[0] || { city: "", region: "", country: "" };
       var primaryEmail2 = emailRows[0] ? String(emailRows[0].value || "").trim() : "";
       var dobRes = formatDobIso(dobInput.value);
+      var dMode = dobModeSelect.value || "smart";
       return {
         name: namesList[0] ? namesList[0].value : "",
         email: emailInput.value,
@@ -829,9 +896,11 @@ window.FOSS = window.FOSS || {};
         phones: phonesList,
         street_addresses: streetPayload,
         street_address: primaryStreet,
-        include_street_address: Boolean(masterStreetInc || streetPayload.some(function (x) { return x.include; })),
+        street_mode: sMode,
+        include_street_address: sMode === "always" ? true : (sMode === "never" ? false : undefined),
         date_of_birth: dobRes.ok ? dobRes.value : dobInput.value,
-        include_date_of_birth: includeDobChk.isChecked()
+        dob_mode: dMode,
+        include_date_of_birth: dMode === "always" ? true : (dMode === "never" ? false : undefined)
       };
     }
 
@@ -895,22 +964,18 @@ window.FOSS = window.FOSS || {};
       text: "Max Privacy Defaults",
       onClick: function () {
         replyOnlySwitch.setChecked(true);
-        if (phoneRows.some(function (r) { return String(r.value || "").trim(); })) {
-          includePhoneChk.setChecked(true);
-          phoneRows.forEach(function (r) { r.include = true; });
-        }
-        if (streetRows.some(function (r) { return String(r.value || "").trim(); })) {
-          streetRows.forEach(function (r) { if (String(r.value || "").trim()) r.include = true; });
-          includeStreetChk.setChecked(true);
-          renderStreetRows();
-        }
-        if (String(dobInput.value || "").trim()) includeDobChk.setChecked(true);
+        includePhoneChk.setChecked(true);
+        phoneRows.forEach(function (r) { r.include = true; });
+        streetModeSelect.value = "smart";
+        streetRows.forEach(function (r) { if (String(r.value || "").trim()) r.include = true; });
+        renderStreetRows();
+        dobModeSelect.value = "smart";
         businessSwitch.setChecked(true);
         window.FOSS.api("data_brokers_set_business", { enabled: true }).then(function () {
           return window.FOSS.api("data_brokers_save_mail_settings", { again_days: 180, delay_seconds: 1 });
         }).then(function () {
           updateLiveDisclosureBox();
-          window.FOSS.toast.show("Applied maximum privacy + coverage defaults (burner reply-only, B2B enabled, 1s pacing, 180d cycle)", "success");
+          window.FOSS.toast.show("Applied max protection defaults (smart address/DOB, erase phones ON, B2B ON, 180d cycle)", "success");
           refreshView(true);
         });
       }
@@ -1022,7 +1087,7 @@ window.FOSS = window.FOSS || {};
     }, [
       window.FOSS.dom.el("div", { className: "db-section" }, [
         window.FOSS.dom.el("div", { className: "db-section-head" }, [
-          window.FOSS.dom.el("span", { className: "font-semibold text-sm", text: "1. Burner Inbox & Residence Law" }),
+          window.FOSS.dom.el("span", { className: "font-semibold text-sm", text: "Burner Inbox & Privacy Law" }),
           window.FOSS.dom.el("span", { className: "badge badge-info text-xs", text: "Email-Only Replies" })
         ]),
         window.FOSS.dom.el("div", { className: "db-form-grid" }, [
@@ -1050,7 +1115,7 @@ window.FOSS = window.FOSS || {};
       ]),
       window.FOSS.dom.el("div", { className: "db-section" }, [
         window.FOSS.dom.el("div", { className: "db-section-head" }, [
-          window.FOSS.dom.el("span", { className: "font-semibold text-sm", text: "2. Locations & Street Addresses (Current & Past)" }),
+          window.FOSS.dom.el("span", { className: "font-semibold text-sm", text: "Locations & Street Addresses (Current & Past)" }),
           window.FOSS.dom.el("div", { className: "row gap-1" }, [addLocationBtn, addStreetBtn])
         ]),
         locationListHost,
@@ -1060,19 +1125,21 @@ window.FOSS = window.FOSS || {};
         window.FOSS.dom.el("div", { className: "db-form-grid" }, [
           window.FOSS.dom.el("div", { className: "flex-col gap-1" }, [
             window.FOSS.dom.el("div", { className: "db-section-head" }, [
-              window.FOSS.dom.el("span", { className: "text-xs font-semibold", text: "Phone Numbers" }),
+              window.FOSS.dom.el("span", { className: "text-xs font-semibold", text: "Phone Numbers (Calls & Texts Blocked)" }),
               addPhoneBtn
             ]),
             phoneListHost
           ]),
-          window.FOSS.components.field("Date of Birth", dobInput)
+          window.FOSS.components.field("Date of Birth (Smart Verification)", dobInput)
+        ]),
+        window.FOSS.dom.el("div", { className: "db-form-grid mt-1" }, [
+          window.FOSS.components.field("Street Address Sharing", streetModeSelect),
+          window.FOSS.components.field("Birthdate Sharing", dobModeSelect)
         ]),
         fieldValidationMsg,
         window.FOSS.dom.el("div", { className: "db-toggles-grid" }, [
           replyOnlySwitch.el,
           includePhoneChk.el,
-          includeStreetChk.el,
-          includeDobChk.el,
           businessSwitch.el
         ]),
         window.FOSS.dom.el("div", { className: "tool-setup-bar" }, [
@@ -1092,11 +1159,127 @@ window.FOSS = window.FOSS || {};
       className: "row gap-2 flex-wrap",
       "data-testid": "data_brokers-scorecard-strip"
     });
+    var coverageTrackFill = window.FOSS.dom.el("div", {
+      className: "db-progress-fill"
+    });
+    var coverageTrack = window.FOSS.dom.el("div", {
+      className: "db-progress-track",
+      role: "progressbar",
+      "aria-valuemin": "0",
+      "aria-valuemax": "100",
+      "aria-valuenow": "0"
+    }, [coverageTrackFill]);
     var autopilotStatusEl = window.FOSS.dom.el("div", {
       className: "text-xs text-muted",
       "data-testid": "data_brokers-autopilot-status",
-      text: "Ready to draft deletion requests and queue web forms locally."
+      text: "Enter your details below and press Remove My Data to handle email and form opt-outs."
     });
+
+    function openHelpGuideModal() {
+      var helpHost = window.FOSS.dom.el("div");
+      renderHelpTab(helpHost);
+      window.FOSS.dialogs.custom({
+        title: "Privacy Help & Network Transparency",
+        content: helpHost,
+        confirmText: "Close"
+      });
+    }
+
+    function openSequentialFormsRunner() {
+      var idx = 0;
+      var modalHost = window.FOSS.dom.el("div", { className: "stack-sm" });
+      window.FOSS.api("data_brokers_forms_queue", {}, { silent: true }).then(function (qRes) {
+        var queue = (qRes && qRes.forms) || [];
+        var fields = (qRes && qRes.profile_fields) || [];
+        if (!queue.length) {
+          window.FOSS.toast.show("No web-form requests queued right now. Run Remove My Data first.", "info");
+          return;
+        }
+        function renderStep() {
+          modalHost.replaceChildren();
+          if (idx >= queue.length) {
+            modalHost.appendChild(window.FOSS.dom.el("div", { className: "banner success text-xs", text: "All " + queue.length + " queued web forms processed." }));
+            return;
+          }
+          var item = queue[idx];
+          var copyBar = window.FOSS.dom.el("div", { className: "row gap-1 flex-wrap" }, fields.map(function (fld) {
+            return window.FOSS.dom.el("button", {
+              type: "button",
+              className: "btn btn-ghost btn-sm",
+              text: "Copy " + fld.label,
+              title: "Copy " + fld.label + " to clipboard",
+              onClick: function () {
+                window.FOSS.api("copy_to_clipboard", { text: fld.value }).then(function () {
+                  window.FOSS.toast.show("Copied " + fld.label, "success");
+                });
+              }
+            });
+          }));
+          var stepMsg = window.FOSS.dom.el("div", { className: "text-xs text-muted", text: item.form_check ? (item.form_check.meaning || "") : "Ready to inspect or pre-fill this form in your browser." });
+          var smartFillBtn = window.FOSS.dom.el("button", {
+            type: "button",
+            className: "btn btn-primary btn-sm ui-pulse-confirm",
+            text: "Inspect & Auto-Fill Form",
+            title: "Analyze form fields and pre-fill opt-out details in browser",
+            onClick: function () {
+              stepMsg.textContent = "Checking form safety and fields...";
+              window.FOSS.api("data_brokers_analyze_form", { ref: item.ref }).then(function (aRes) {
+                if (aRes && aRes.auto_fill_ready) {
+                  stepMsg.textContent = "100% field match & zero CAPTCHA. Opening pre-filled form...";
+                  return window.FOSS.api("data_brokers_execute_assisted_form", { ref: item.ref, confirm_each: true, auto_submit: true });
+                }
+                stepMsg.textContent = "Opening live browser pre-fill for your review / CAPTCHA check...";
+                return window.FOSS.api("data_brokers_open_form_prefill", { ref: item.ref, confirm_each: true });
+              }).then(function (r) {
+                if (!r) return;
+                if (r.mode === "guided_prefill" || r.mode === "guided_copy_only" || r.ok === false) {
+                  window.FOSS.api("open_url", { url: item.form_url });
+                }
+                stepMsg.textContent = (r && r.message) || "Opened form cleanly. Click Mark Submitted & Next once finished.";
+                if (r && r.submitted) {
+                  idx++;
+                  renderStep();
+                }
+              });
+            }
+          });
+          var markDoneBtn = window.FOSS.dom.el("button", {
+            type: "button",
+            className: "btn btn-secondary btn-sm",
+            text: "Mark Submitted & Next",
+            title: "Mark this broker web form as submitted and advance",
+            onClick: function () {
+              window.FOSS.api("data_brokers_mark_state", { ref: item.ref, state: "sent" }).then(function () {
+                idx++;
+                renderStep();
+                refreshView(true);
+              });
+            }
+          });
+          var skipStepBtn = window.FOSS.dom.el("button", {
+            type: "button",
+            className: "btn btn-ghost btn-sm",
+            text: "Skip For Now",
+            title: "Skip this broker web form and advance",
+            onClick: function () {
+              idx++;
+              renderStep();
+            }
+          });
+          modalHost.appendChild(window.FOSS.dom.el("div", { className: "font-semibold text-sm", text: "Form " + (idx + 1) + " of " + queue.length + ": " + item.broker_name }));
+          modalHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs font-mono text-muted", text: item.form_url }));
+          modalHost.appendChild(stepMsg);
+          modalHost.appendChild(copyBar);
+          modalHost.appendChild(window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap mt-2" }, [smartFillBtn, markDoneBtn, skipStepBtn]));
+        }
+        renderStep();
+        window.FOSS.dialogs.custom({
+          title: "Guided Web-Form Auto-Filler",
+          content: modalHost,
+          confirmText: "Finish"
+        });
+      });
+    }
 
     function saveProfileFromInputs() {
       var fmtErr = validateInputsBeforeSave();
@@ -1151,16 +1334,21 @@ window.FOSS = window.FOSS || {};
             }
             window.FOSS.api("data_brokers_run_autopilot", {
               password: pwField.value || "",
-              check_replies: Boolean(pwField.value),
-              send_emails: Boolean(pwField.value)
+              check_replies: Boolean(pwField.value || (cachedSummary && cachedSummary.has_keyring_password)),
+              send_emails: Boolean(pwField.value || (cachedSummary && cachedSummary.has_keyring_password))
             }).then(function (apRes) {
               if (apRes.ok === false) {
                 showError(apRes.error || "Removal run failed");
                 return;
               }
               autopilotStatusEl.textContent = "Done: " + (apRes.emails_sent || 0) + " sent, " + (apRes.email_drafts_created || 0) + " email draft(s) ready, " + (apRes.forms_pending_total || 0) + " web form(s) queued.";
-              window.FOSS.toast.show("Removal requests drafted", "success");
+              window.FOSS.toast.show("Removal run complete", "success");
               refreshView();
+              if ((apRes.forms_pending_total || 0) > 0) {
+                window.FOSS.dialogs.confirm((apRes.forms_pending_total || 0) + " web-form brokers require form submission. Launch the Guided Web-Form Auto-Filler now?", "Auto-Fill Web Forms").then(function (launchForms) {
+                  if (launchForms) openSequentialFormsRunner();
+                });
+              }
             });
           });
         });
@@ -1240,14 +1428,33 @@ window.FOSS = window.FOSS || {};
       window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap mt-2" }, [customSiteNameIn, customSiteTargetIn, addCustomBtn])
     ]);
 
+    var formsRunnerBtn = window.FOSS.dom.el("button", {
+      title: "Step through queued web forms with safe field auto-fill and CAPTCHA handoff",
+      className: "btn btn-secondary btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-open-forms-runner-btn",
+      text: "Auto-Fill Web Forms",
+      onClick: openSequentialFormsRunner
+    });
+
+    var helpGuideBtn = window.FOSS.dom.el("button", {
+      title: "Open privacy glossary and network action guide",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-help-modal-btn",
+      text: "Help Guide",
+      onClick: openHelpGuideModal
+    });
+
     var autopilotCard = window.FOSS.dom.el("div", {
       className: "card card-compact flex-col gap-2",
       "data-testid": "data_brokers-autopilot-card"
     }, [
       window.FOSS.dom.el("div", { className: "db-hero-top" }, [
-        window.FOSS.dom.el("strong", { className: "text-sm", text: "Automated Removal" }),
-        window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap" }, [startAutopilotBtn, sweepAutopilotBtn])
+        window.FOSS.dom.el("strong", { className: "text-sm", text: "Automated Data Removal" }),
+        window.FOSS.dom.el("div", { className: "row gap-2 flex-wrap" }, [startAutopilotBtn, formsRunnerBtn, sweepAutopilotBtn, helpGuideBtn])
       ]),
+      coverageTrack,
       scorecardRow,
       autopilotStatusEl,
       customSiteDetails
@@ -1305,10 +1512,14 @@ window.FOSS = window.FOSS || {};
         lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Complaint agency: " + regName + (compRoute ? ". " + compRoute : "") }));
       }
       if (meta.official_registry && meta.official_registry.name) {
-        lawHost.appendChild(window.FOSS.dom.el("div", { className: "banner info text-xs", text: "Official state registry: " + meta.official_registry.name + " (" + meta.official_registry.statute + "): " + meta.official_registry.url }));
+        var regBanner = window.FOSS.dom.el("div", { className: "banner info text-xs" });
+        appendTextWithLinks(regBanner, "Official state registry: " + meta.official_registry.name + " (" + meta.official_registry.statute + "): " + meta.official_registry.url);
+        lawHost.appendChild(regBanner);
       }
       if (meta.source_url) {
-        lawHost.appendChild(window.FOSS.dom.el("div", { className: "text-xs text-muted", text: "Verified statute source (" + (meta.last_verified || "") + "): " + meta.source_url }));
+        var srcDiv = window.FOSS.dom.el("div", { className: "text-xs text-muted" });
+        appendTextWithLinks(srcDiv, "Verified statute source (" + (meta.last_verified || "") + "): " + meta.source_url);
+        lawHost.appendChild(srcDiv);
       }
 
       var citationPreviewBox = window.FOSS.dom.el("textarea", {
@@ -1369,15 +1580,19 @@ window.FOSS = window.FOSS || {};
           ])
         ]);
         tips.forEach(function (t) {
-          tipsGroup.appendChild(window.FOSS.dom.el("div", { className: "banner info text-xs mt-1", text: t }));
+          var tipEl = window.FOSS.dom.el("div", { className: "banner info text-xs mt-1" });
+          appendTextWithLinks(tipEl, t);
+          tipsGroup.appendChild(tipEl);
         });
         lawHost.appendChild(tipsGroup);
       } else {
+        var fallbackTipEl = window.FOSS.dom.el("div", { className: "banner info text-xs mt-1" });
+        appendTextWithLinks(fallbackTipEl, "Freeze your credit free at Equifax (https://www.equifax.com/personal/credit-report-services/credit-freeze/), Experian (https://www.experian.com/freeze/center.html), and TransUnion (https://www.transunion.com/credit-freeze), and opt out of prescreened credit offers at https://www.optoutprescreen.com .");
         lawHost.appendChild(window.FOSS.dom.el("details", { open: keepCreditOpen, className: "db-accordion mt-1", "data-testid": "data_brokers-credit-steps-accordion" }, [
           window.FOSS.dom.el("summary", { className: "font-semibold text-xs" }, [
             window.FOSS.dom.el("span", { text: "Free Official Opt-Out & Credit Freeze Steps - Click to Expand" })
           ]),
-          window.FOSS.dom.el("div", { className: "banner info text-xs mt-1", text: "Always freeze your credit for free directly with Equifax, Experian, and TransUnion, and opt out of pre-screened credit offers at optoutprescreen.com." })
+          fallbackTipEl
         ]));
       }
 
@@ -1390,9 +1605,12 @@ window.FOSS = window.FOSS || {};
       scorecardRow.replaceChildren();
       var sc = summary.scorecard || {};
       var funnel = sc.funnel || {};
+      var pct = Math.max(0, Math.min(100, Number(sc.coverage_pct || 0)));
+      coverageTrackFill.style.transform = "scaleX(" + (pct / 100) + ")";
+      coverageTrack.setAttribute("aria-valuenow", String(pct));
       [
         ["Covered Brokers", String(sc.applicable_total || summary.brokers_total || 0), "badge"],
-        ["Waiting on Broker", String(funnel.in_progress || 0) + " (" + String(sc.coverage_pct || 0) + "%)", "badge badge-accent"],
+        ["Waiting on Broker", String(funnel.in_progress || 0) + " (" + String(pct) + "%)", "badge badge-accent"],
         ["Web Forms To Do", String((summary.counts && summary.counts.form) || 0), "badge"],
         ["Removed", String(funnel.removed_clean || 0), "badge"],
         ["Re-Check", "Every " + String(sc.again_days || 180) + " days", "badge"]
@@ -1466,8 +1684,8 @@ window.FOSS = window.FOSS || {};
               });
               includePhoneChk.setChecked(phoneRows.some(function (ph) { return ph.include; }));
             } else {
-              phoneRows = [{ value: "", include: false }];
-              includePhoneChk.setChecked(false);
+              phoneRows = [{ value: "", include: true }];
+              includePhoneChk.setChecked(true);
             }
             renderPhoneRows();
 
@@ -1475,24 +1693,23 @@ window.FOSS = window.FOSS || {};
               streetRows = p.street_addresses.map(function (sa) {
                 return { value: String(sa.value || ""), include: sa.include !== false, _userToggled: true };
               });
-              includeStreetChk.setChecked(streetRows.some(function (sa) { return sa.include; }));
             } else if (p.street_address) {
-              streetRows = [{ value: String(p.street_address), include: Boolean(p.include_street_address), _userToggled: true }];
-              includeStreetChk.setChecked(Boolean(p.include_street_address));
+              streetRows = [{ value: String(p.street_address), include: p.include_street_address !== false, _userToggled: true }];
             }
+            streetModeSelect.value = p.street_mode || (p.include_street_address === false ? "never" : (p.include_street_address === true ? "always" : "smart"));
             renderStreetRows();
 
             if (p.date_of_birth) dobInput.value = p.date_of_birth;
-            includeDobChk.setChecked(Boolean(p.include_date_of_birth));
+            dobModeSelect.value = p.dob_mode || (p.include_date_of_birth === false ? "never" : (p.include_date_of_birth === true ? "always" : "smart"));
             if (!placeDirty) {
               placeSelect.value = p.place || "us_other";
             }
             if (typeof p.reply_only === "boolean") {
               replyOnlySwitch.setChecked(Boolean(p.reply_only));
             }
-            [emailInput, placeSelect, dobInput].forEach(syncTooltip);
+            [emailInput, placeSelect, dobInput, streetModeSelect, dobModeSelect].forEach(syncTooltip);
           }
-          businessSwitch.setChecked(Boolean(summary.business_enabled));
+          businessSwitch.setChecked(summary.business_enabled !== false);
         } finally {
           syncingSwitches = false;
         }
@@ -1877,9 +2094,13 @@ window.FOSS = window.FOSS || {};
           var actionBtns = [draftBtn, skipBtn];
           if (openFormBtn) actionBtns.push(openFormBtn);
 
+          var nameCellChildren = [window.FOSS.dom.el("div", { className: "font-semibold text-xs", text: b.name })];
+          if (Array.isArray(b.brands) && b.brands.length) {
+            nameCellChildren.push(window.FOSS.dom.el("div", { className: "db-brands-note", text: "Covers: " + b.brands.join(", ") }));
+          }
           return window.FOSS.dom.el("tr", {}, [
             window.FOSS.dom.el("td", {}, [rowChk]),
-            window.FOSS.dom.el("td", { className: "font-semibold text-xs", text: b.name }),
+            window.FOSS.dom.el("td", {}, nameCellChildren),
             window.FOSS.dom.el("td", {}, [window.FOSS.dom.el("span", { className: "badge text-xs", title: tierTitle, text: b.priority || "Standard" })]),
             window.FOSS.dom.el("td", {}, [window.FOSS.dom.el("span", { className: "badge text-xs", title: b.email || b.form_url || "", text: channelText })]),
             window.FOSS.dom.el("td", {}, [window.FOSS.dom.el("span", { className: "badge text-xs", text: statusText })]),
@@ -2553,6 +2774,27 @@ window.FOSS = window.FOSS || {};
       }
     });
 
+    var exportHtmlBtn = window.FOSS.dom.el("button", {
+      title: "Export self-contained printable HTML compliance report (open in browser to print PDF)",
+      className: "btn btn-ghost btn-sm",
+      type: "button",
+      "data-testid": "data_brokers-export-html-btn",
+      text: "Export Report (HTML / PDF Print)...",
+      onClick: function () {
+        window.FOSS.api("select_save_path", {
+          title: "Export Privacy Compliance Report",
+          default_name: "data_brokers_compliance_report",
+          file_types: [{ name: "HTML Compliance Report (*.html)", extensions: ["html"] }]
+        }).then(function (sRes) {
+          if (!sRes || sRes.cancelled || !sRes.path) return;
+          window.FOSS.api("data_brokers_export_report", { output_path: sRes.path, format: "html" }).then(function (r) {
+            window.FOSS.toast.show("Compliance report exported", "success");
+            if (r && r.output_path) window.FOSS.api("open_path", { path: r.output_path });
+          });
+        });
+      }
+    });
+
     var exportBackupBtn = window.FOSS.dom.el("button", {
       title: "Export local JSON backup of state.json without passwords",
       className: "btn btn-ghost btn-sm",
@@ -2643,6 +2885,7 @@ window.FOSS = window.FOSS || {};
         chaseBtn,
         imapBtn,
         exportCsvBtn,
+        exportHtmlBtn,
         exportBackupBtn,
         importBackupBtn,
         deleteAllBtn
@@ -2960,6 +3203,7 @@ window.FOSS = window.FOSS || {};
             }
           }));
         });
+        copyStrip.classList.toggle("hidden", fields.length === 0);
 
         listHost.replaceChildren();
         if (!forms.length) {
@@ -2979,10 +3223,29 @@ window.FOSS = window.FOSS || {};
 
           var openBtn = window.FOSS.dom.el("button", {
             title: "Open web form in browser",
+            className: "btn btn-ghost btn-sm",
+            type: "button",
+            text: "Open URL",
+            onClick: function () { window.FOSS.api("open_url", { url: item.form_url }); }
+          });
+          var liveFillBtn = window.FOSS.dom.el("button", {
+            title: "Open this form in a visible browser window and pre-fill matching fields so you only solve any CAPTCHA and submit",
             className: "btn btn-primary btn-sm",
             type: "button",
-            text: "Open Form",
-            onClick: function () { window.FOSS.api("open_url", { url: item.form_url }); }
+            text: "Auto-Fill in Browser",
+            onClick: function () {
+              window.FOSS.dialogs.confirm("Pre-fill your matching search details on " + item.broker_name + " so you can review, solve any CAPTCHA yourself, and click Submit?", "Pre-Fill Web Form").then(function (okPre) {
+                if (!okPre) return;
+                window.FOSS.api("data_brokers_open_form_prefill", { ref: item.ref, confirm_each: true }).then(function (r) {
+                  if (!r || r.ok === false || r.mode === "guided_copy_only") {
+                    window.FOSS.api("open_url", { url: item.form_url });
+                    window.FOSS.toast.show((r && r.message) || "Opened URL; use Copy buttons above.", "info");
+                    return;
+                  }
+                  window.FOSS.toast.show(r.message || "Pre-filled in browser", "info");
+                });
+              });
+            }
           });
           var copyTextBtn = window.FOSS.dom.el("button", {
             title: "Copy request text to paste into form",
@@ -3078,7 +3341,7 @@ window.FOSS = window.FOSS || {};
                 chk,
                 window.FOSS.dom.el("strong", { className: "text-xs", text: item.broker_name + " (" + item.ref + ")" })
               ]),
-              window.FOSS.dom.el("div", { className: "row gap-1 flex-wrap" }, [openBtn, copyTextBtn, checkFormBtn, analyzeBtn, idWallBtn])
+              window.FOSS.dom.el("div", { className: "row gap-1 flex-wrap" }, [liveFillBtn, openBtn, copyTextBtn, checkFormBtn, analyzeBtn, idWallBtn])
             ]),
             window.FOSS.dom.el("div", { className: "text-xs font-mono text-muted", text: item.form_url }),
             item.form_check ? window.FOSS.dom.el("div", { className: "text-xs", text: "Form inspection: " + (item.form_check.meaning || "") }) : null
@@ -3098,7 +3361,7 @@ window.FOSS = window.FOSS || {};
       ["Burner / Reply-only mailbox", "A dedicated inbox used solely for broker replies. Never listed in broker search details, and brokers are told never to call or text you."],
       ["Check Overdue & Follow-Ups", "Checks sent requests, drafts follow-up reminders past deadline, and flags brokers ready for a regulator complaint or 6-month re-check."],
       ["Re-check after N days (180 default)", "Brokers sometimes re-add your data later. After 180 days (6 months), cleared brokers become eligible for a fresh check."],
-      ["Workplace / B2B brokers", "Brokers selling business contact directories (e.g. ZoomInfo, Apollo). Off by default unless toggled on."],
+      ["Workplace / B2B directories", "Brokers selling business contact directories (ZoomInfo, Apollo, Lusha, SignalHire). Enabled by default for complete removal coverage; turn off only if you want cold sales outreach."],
       ["State / Country Privacy Law", "Sets your cited statute, legal response deadline (30, 45, or 90 days), and regulator complaint route."],
       ["App password", "Provider security password for SMTP sending and read-only IMAP checking (Gmail, Yahoo, iCloud)."],
       ["SMTP & IMAP", "SMTP sends outgoing mail (port 587 STARTTLS or 465 SSL). IMAP scans replies read-only (port 993 SSL)."],
@@ -3147,35 +3410,32 @@ window.FOSS = window.FOSS || {};
     panel.replaceChildren();
     var lettersHost = window.FOSS.dom.el("div");
     var trackerHost = window.FOSS.dom.el("div");
-    var helpHost = window.FOSS.dom.el("div");
     var trackerAccordion = window.FOSS.dom.el("details", {
       open: true,
-      className: "db-accordion mt-2",
+      className: "db-accordion",
       "data-testid": "data_brokers-tracker-accordion"
     }, [
       window.FOSS.dom.el("summary", { className: "font-semibold text-sm" }, [
-        window.FOSS.dom.el("span", { text: "Request Tracker, Overdue Escalation, Reply Scanner & Data Backup" })
+        window.FOSS.dom.el("span", { text: "Live Request Timeline, Overdue Escalations, Reply Scanner & Compliance Export" })
       ]),
       window.FOSS.dom.el("div", { className: "mt-2" }, [trackerHost])
     ]);
-    var helpAccordion = window.FOSS.dom.el("details", {
-      open: false,
+    var manualAccordion = window.FOSS.dom.el("details", {
+      open: true,
       className: "db-accordion mt-2",
-      "data-testid": "data_brokers-help-accordion"
+      "data-testid": "data_brokers-manual-batch-accordion"
     }, [
       window.FOSS.dom.el("summary", { className: "font-semibold text-sm" }, [
-        window.FOSS.dom.el("span", { text: "Help Glossary, Network Transparency Matrix & Legal Notice" })
+        window.FOSS.dom.el("span", { text: "Manual Queue & Letter Preview (Remove My Data handles this automatically)" })
       ]),
-      window.FOSS.dom.el("div", { className: "mt-2" }, [helpHost])
+      window.FOSS.dom.el("div", { className: "mt-2" }, [lettersHost])
     ]);
     panel.appendChild(window.FOSS.dom.el("div", { className: "tool-stack-workbench" }, [
-      lettersHost,
       trackerAccordion,
-      helpAccordion
+      manualAccordion
     ]));
-    renderLettersTab(lettersHost);
     renderTrackerTab(trackerHost);
-    renderHelpTab(helpHost);
+    renderLettersTab(lettersHost);
   }
 
   window.FOSS.router.register({
@@ -3188,7 +3448,7 @@ window.FOSS = window.FOSS || {};
     tabs: [
       { id: "profile", label: "Auto-Remove", aliases: ["main"], render: renderProfileTab },
       { id: "brokers", label: "Brokers & Forms", aliases: ["forms"], render: renderBrokersAndFormsTab },
-      { id: "letters", label: "Drafts & Help", aliases: ["tracker", "help"], render: renderActivityAndHelpTab }
+      { id: "letters", label: "Activity", aliases: ["tracker", "help"], render: renderActivityAndHelpTab }
     ]
   });
 })();

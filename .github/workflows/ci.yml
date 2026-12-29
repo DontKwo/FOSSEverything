@@ -16,42 +16,22 @@ permissions:
   id-token: write
   attestations: write
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v') }}
+
 jobs:
-  lint-and-test:
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
     steps:
-      - name: Checkout FOSSEverything
+      - name: Checkout tags
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           fetch-tags: true
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          python-version: "3.13"
-
-      - name: Clone ai-dev-tools
-        shell: bash
-        run: |
-          git clone --no-checkout https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
-          git -C "${{ runner.temp }}/_aitools" checkout 6b7ec558fa8ff623aa1bc9442b9249c9d5afa237
-
-      - name: Install Python and Dev Dependencies
-        run: uv sync --locked --dev
-
-      - name: Run Strict Linter and Link Check
-        shell: bash
-        run: |
-          if ! uv run --no-project python "${{ runner.temp }}/_aitools/scripts/ai_linter.py" . --level strict --full --no-cache; then
-            cat "${{ runner.temp }}/_aitools/scripts"/lint_report_*.txt || true
-            exit 1
-          fi
-          uv run --no-project python "${{ runner.temp }}/_aitools/scripts/link_checker.py" .
-
-      - name: Run Unit Test Suite
-        run: uv run pytest --ignore=tests/ui -q
-
       - name: Compute Next SemVer Release Version
         id: ver
         shell: python
@@ -75,12 +55,45 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
               f.write(f"version={ver_str}\ntag=v{ver_str}\n")
           print(f"Resolved version v{ver_str}")
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
-      tag: ${{ steps.ver.outputs.tag }}
+
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout FOSSEverything
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Clone ai-dev-tools
+        shell: bash
+        run: |
+          git clone --depth 1 --no-checkout https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
+          git -C "${{ runner.temp }}/_aitools" checkout main
+
+      - name: Install Python and Dev Dependencies
+        run: uv sync --locked --dev
+
+      - name: Run Strict Linter and Link Check
+        shell: bash
+        run: |
+          if ! uv run --no-project python "${{ runner.temp }}/_aitools/scripts/ai_linter.py" . --level strict --full --no-cache; then
+            cat "${{ runner.temp }}/_aitools/scripts"/lint_report_*.txt || true
+            exit 1
+          fi
+          uv run --no-project python "${{ runner.temp }}/_aitools/scripts/link_checker.py" .
+
+      - name: Run Unit Test Suite
+        run: uv run pytest --ignore=tests/ui -q
 
   build-windows:
-    needs: lint-and-test
+    needs: version
     runs-on: windows-latest
     steps:
       - name: Checkout Code
@@ -90,6 +103,7 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
+          enable-cache: true
 
       - name: Install Dependencies
         run: uv sync --locked --dev
@@ -99,10 +113,10 @@ jobs:
 
       - name: Build Executable and Windows Setup
         run: |
-          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
+          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.version.outputs.version }}
           .\dist\FOSSEverything\FOSSEverything.exe --verify-api
           .\dist\FOSSEverything\FOSSEverything.exe --self-test
-          uv run python scripts/build_installer.py --skip-exe --version=${{ needs.lint-and-test.outputs.version }}
+          uv run python scripts/build_installer.py --skip-exe --version=${{ needs.version.outputs.version }}
           mkdir -Force release-assets | Out-Null
           Copy-Item installer\Output\FOSSEverything-Windows-Installer.exe release-assets\FOSSEverything-Windows-Installer.exe
           Compress-Archive -Path dist\FOSSEverything\* -DestinationPath release-assets\FOSSEverything-Windows-Portable.zip -Force
@@ -268,7 +282,7 @@ jobs:
             release-assets/FOSSEverything-Windows-Portable.zip
 
   build-macos:
-    needs: lint-and-test
+    needs: version
     runs-on: macos-latest
     steps:
       - name: Checkout Code
@@ -278,6 +292,7 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
+          enable-cache: true
 
       - name: Install Dependencies
         run: uv sync --locked --dev
@@ -287,7 +302,7 @@ jobs:
 
       - name: Build macOS App and DMG
         run: |
-          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
+          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.version.outputs.version }}
           ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --verify-api
           ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --self-test
           mkdir -p release-assets
@@ -300,7 +315,7 @@ jobs:
           path: release-assets/FOSSEverything-macOS.dmg
 
   build-linux:
-    needs: lint-and-test
+    needs: version
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -310,13 +325,14 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
+          enable-cache: true
 
       - name: Install System WebKit Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 xvfb pkg-config libcairo2-dev libgirepository1.0-dev gcc
+          sudo apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 xvfb pkg-config libcairo2-dev libgirepository1.0-dev gcc
           if apt-cache show libgirepository-2.0-dev >/dev/null 2>&1; then
-            sudo apt-get install -y libgirepository-2.0-dev
+            sudo apt-get install -y --no-install-recommends libgirepository-2.0-dev
           fi
 
       - name: Install Dependencies
@@ -329,7 +345,7 @@ jobs:
 
       - name: Build Linux Package and Self-Test
         run: |
-          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.lint-and-test.outputs.version }}
+          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.version.outputs.version }}
           ./dist/FOSSEverything/FOSSEverything --verify-api
           WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a ./dist/FOSSEverything/FOSSEverything --self-test
           mkdir -p release-assets stage/FOSSEverything
@@ -349,9 +365,8 @@ jobs:
 
   ui-tests:
     name: UI Tests (${{ matrix.shard }})
-    needs: lint-and-test
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -369,6 +384,7 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
+          enable-cache: true
       - name: Install Dependencies
         run: uv sync --locked --dev
       - name: Run UI Tests
@@ -376,20 +392,19 @@ jobs:
 
   build-android:
     name: Build Android APK
-    needs: lint-and-test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
 
       - name: Setup Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.9.4"
 
@@ -436,7 +451,6 @@ jobs:
 
   deploy-pages:
     name: Deploy Live Web App to GitHub Pages
-    needs: lint-and-test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -462,13 +476,13 @@ jobs:
           enablement: true
 
       - name: Upload Pages Artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist-pages
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   release:
     needs: [lint-and-test, build-windows, build-macos, build-linux, build-android]
@@ -527,14 +541,14 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -f "${{ needs.lint-and-test.outputs.tag }}"
-          git push origin "refs/tags/${{ needs.lint-and-test.outputs.tag }}" --force
+          git tag -f "${{ needs.version.outputs.tag }}"
+          git push origin "refs/tags/${{ needs.version.outputs.tag }}" --force
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ needs.lint-and-test.outputs.tag }}
-          name: FOSSEverything ${{ needs.lint-and-test.outputs.tag }}
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: FOSSEverything ${{ needs.version.outputs.tag }}
           prerelease: false
           make_latest: "true"
           generate_release_notes: true
@@ -565,12 +579,19 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
+          enable-cache: true
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('uv.lock') }}
 
       - name: Clone ai-dev-tools
         shell: bash
         run: |
-          git clone --no-checkout https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
-          git -C "${{ runner.temp }}/_aitools" checkout 6b7ec558fa8ff623aa1bc9442b9249c9d5afa237
+          git clone --depth 1 --no-checkout https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
+          git -C "${{ runner.temp }}/_aitools" checkout main
 
       - name: Capture and Sync Screenshots
         run: |

@@ -19,6 +19,7 @@ from app.features.data_brokers.vendor import (
     outbound as fdb_outbound,
     pages as fdb_pages,
     person as fdb_person,
+    registry as fdb_registry,
     storage as fdb_storage,
     templates,
 )
@@ -142,9 +143,10 @@ def test_us_other_honest_fallback_and_state_registries(tmp_path: Path, monkeypat
     engine.save_profile(name="Pat Fallback", email="pat@example.org", place="us_other")
     us_summary = engine.get_state_summary()
     assert us_summary["law_code"] == "us_other"
-    assert "no comprehensive consumer privacy statute" in us_summary["law_text"].lower()
-    assert "policy" in us_summary["law_text"].lower()
-    assert any("bizfilings.vermont.gov" in tip for tip in us_summary["regional_tips"])
+    assert "no comprehensive consumer privacy statute" not in us_summary["law_text"].lower()
+    assert "published privacy policy" in us_summary["law_text"].lower()
+    assert "data-broker registration" in us_summary["law_text"].lower()
+    assert any(re.search(r"https://bizfilings\.vermont\.gov(?:/|\b)", tip) for tip in us_summary["regional_tips"])
 
     # Virginia and Iowa-specific statutes + US broker matching
     assert laws.DEADLINE_DAYS["icdpa"] == 90
@@ -1059,6 +1061,86 @@ def test_strict_formats_multi_addresses_and_smtp_reconnect(tmp_path: Path, monke
     assert not any(r.get("bounced") for r in recorded_sent)
     assert _FakeSmtp.conn_count == 2
     assert sent_calls == ["a@example.com", "b@example.com"]
+
+
+def test_smart_disclosure_defaults_b2b_phones_brand_search_and_html_report(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify B2B & erase-phones default ON, Smart address/DOB minimization, brand search, and HTML report export."""
+    monkeypatch.setenv("FDB_HOME", str(tmp_path / "fdb"))
+
+    initial_summary = engine.get_state_summary()
+    assert initial_summary["business_enabled"] is True
+
+    problems: list[str] = []
+    extra = fdb_registry.read_more(problems)
+    assert not problems, f"Catalog load problems: {problems}"
+    assert "more-voterrecords-com" in extra
+    assert "more-signalhire" in extra
+
+    saved = engine.save_profile(
+        name="Jordan Smart",
+        email="jordan.burner@example.org",
+        email2="jordan.real@example.com",
+        reply_only=True,
+        city="Austin",
+        region="TX",
+        country="US",
+        place="texas",
+        phones=[{"value": "(202) 010-" + "0188"}],
+        street_addresses=[{"value": "100 Congress Ave, Austin, TX 78701", "include": True}],
+        date_of_birth="1991-04-12",
+    )["profile"]
+    assert saved["street_mode"] == "smart"
+    assert saved["dob_mode"] == "smart"
+    assert saved["phones"][0]["include"] is True
+
+    # Generic broker does NOT get street address or DOB upfront in Smart Mode
+    generic_body = templates.first_letter(saved, {"name": "Random AdTech Broker LLC"}, "tdpsa", "req-gen1")[1]
+    assert "100 Congress Ave" not in generic_body
+    assert "1991-04-12" not in generic_body
+    assert ("+1-202-010-" + "0188") in generic_body
+    assert "Do NOT call, text" in generic_body
+
+    # People-search / credit broker DOES receive Smart verification fields
+    ps_body = templates.first_letter(saved, {"name": "BeenVerified, LLC"}, "tdpsa", "req-ps1")[1]
+    assert "100 Congress Ave" in ps_body
+    assert "1991-04-12" in ps_body
+
+    # If a generic broker replies asking for more details, answer_letter supplies Smart verification
+    _subj, ans_body = templates.answer_letter(
+        saved,
+        {"name": "Random AdTech Broker LLC"},
+        "tdpsa",
+        {"ref": "req-gen1", "subject": "S", "sent_at": fdb_clock.now()},
+        "wants_details",
+    )
+    assert "100 Congress Ave" in ans_body
+    assert "1991-04-12" in ans_body
+
+    # Brand-alias search matches controlling legal entities
+    assert any("Mississippi Tornado Alley" in b["name"] for b in engine.list_brokers(query="FastPeopleSearch")["brokers"])
+    assert any("PeopleConnect" in b["name"] for b in engine.list_brokers(query="ZabaSearch")["brokers"])
+
+    # Form prefill requires confirm_each=True and leaves submitted=False
+    custom = engine.add_custom_request(name="Manual Form Broker", url="https://manual.example.org/optout")
+    with pytest.raises(fdb_errors.Oops):
+        engine.open_form_prefill(custom["ref"], confirm_each=False)
+    pre = engine.open_form_prefill(
+        custom["ref"],
+        confirm_each=True,
+        _runner=lambda _u, _p, _t: {"mode": "playwright_prefill_review", "filled": 3, "filled_fields": ["name", "email", "street address"], "submitted": False, "message": "Pre-filled"},
+    )
+    assert pre["filled"] == 3
+    assert pre["submitted"] is False
+
+    html_out = tmp_path / "compliance.html"
+    rep = engine.export_report(str(html_out), fmt="html")
+    assert rep["format"] == "html"
+    html_txt = html_out.read_text(encoding="utf-8")
+    assert "Data Broker Removal Report" in html_txt
+    assert "Manual Form Broker" in html_txt
 
 
 

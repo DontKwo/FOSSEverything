@@ -7,8 +7,51 @@ def _format_location(loc):
     return ', '.join(loc[key] for key in ('city', 'region', 'country') if loc.get(key))
 
 
-def details(profile):
-    """FOSSEverything: Phase 2 formats every selected identifier while keeping reply-only emails excluded."""
+# People-search, credit, background-check, and property brokers where street address / DOB significantly improves match rate.
+_STREET_SENSITIVE_HINTS = (
+    'whitepages', 'spokeo', 'beenverified', 'intelius', 'peopleconnect', 'truthfinder',
+    'instant checkmate', 'nuwber', 'family tree now', 'checkpeople', 'infopay',
+    'lexisnexis', 'experian', 'equifax', 'transunion', 'corelogic', 'acxiom',
+    'melissa', 'verisk', 'voterrecords', 'privateeye', 'mississippi tornado alley',
+    'free data services', 'insightbridge', 'peoplesmart', 'epsilon',
+)
+_DOB_SENSITIVE_HINTS = (
+    'beenverified', 'intelius', 'peopleconnect', 'truthfinder', 'instant checkmate',
+    'checkpeople', 'lexisnexis', 'experian', 'equifax', 'transunion', 'classmates',
+    'drop', 'verisk', 'insightbridge',
+)
+
+
+def broker_needs_street(broker, request=None):
+    """Return True when a broker or its inspected form specifically requires street address verification."""
+    if isinstance(request, dict):
+        needs = (request.get('form_check') or {}).get('needs') or []
+        if 'street address' in needs:
+            return True
+    if not isinstance(broker, dict):
+        return False
+    if broker.get('requires_street'):
+        return True
+    hay = f"{broker.get('name', '')} {broker.get('website', '')} {broker.get('rights_url', '')}".lower()
+    return any(tok in hay for tok in _STREET_SENSITIVE_HINTS)
+
+
+def broker_needs_dob(broker, request=None):
+    """Return True when a broker or its inspected form specifically requires date of birth verification."""
+    if isinstance(request, dict):
+        needs = (request.get('form_check') or {}).get('needs') or []
+        if 'date of birth' in needs:
+            return True
+    if not isinstance(broker, dict):
+        return False
+    if broker.get('requires_dob'):
+        return True
+    hay = f"{broker.get('name', '')} {broker.get('website', '')} {broker.get('rights_url', '')}".lower()
+    return any(tok in hay for tok in _DOB_SENSITIVE_HINTS)
+
+
+def details(profile, broker=None, request=None, force_sensitive=False):
+    """FOSSEverything: Phase 2 + Smart Minimization formats selected identifiers while shielding street/DOB from generic brokers."""
     norm = person.normalize_profile(profile) or profile
     lines = []
     for item in person.included_names(norm):
@@ -27,9 +70,22 @@ def details(profile):
         if formatted:
             prefix = 'Past location (no street address)' if loc.get('kind') == 'past' else 'Location (no street address)'
             lines.append(f'  {prefix}: {formatted}')
-    for addr in person.included_street_addresses(norm):
-        lines.append('  Street address: ' + addr)
-    if norm.get('include_date_of_birth') and norm.get('date_of_birth'):
+
+    street_mode = str(norm.get('street_mode') or ('always' if norm.get('include_street_address') else 'never')).lower()
+    include_street = (
+        street_mode == 'always'
+        or (street_mode == 'smart' and (force_sensitive or broker is None or broker_needs_street(broker, request)))
+    )
+    if include_street:
+        for addr in person.included_street_addresses(norm):
+            lines.append('  Street address: ' + addr)
+
+    dob_mode = str(norm.get('dob_mode') or ('always' if norm.get('include_date_of_birth') else 'never')).lower()
+    include_dob = (
+        dob_mode == 'always'
+        or (dob_mode == 'smart' and (force_sensitive or broker is None or broker_needs_dob(broker, request)))
+    )
+    if include_dob and norm.get('date_of_birth'):
         lines.append('  Date of birth: ' + norm['date_of_birth'])
     return lines
 
@@ -55,7 +111,7 @@ REGISTRY_OBLIGATIONS = {
 }
 
 
-def first_letter(profile, broker, law, ref, everything=None):
+def first_letter(profile, broker, law, ref, everything=None, request=None):
     subject = laws.LAW_NAME[law] + ' from ' + profile['name'] + ' [' + ref + ']'
     registry_note = REGISTRY_OBLIGATIONS.get(law, '') if everything is None else ''
     norm = person.normalize_profile(profile) or profile
@@ -70,7 +126,7 @@ def first_letter(profile, broker, law, ref, everything=None):
         laws.LAW_TEXT[law],
         *filter(None, [registry_note]),
         BROKER_ASK if everything is None else APP_ALL if everything else APP_KEEP,
-        'Details, provided only so that you can locate my records:\n' + '\n'.join(details(profile)),
+        'Details, provided only so that you can locate my records:\n' + '\n'.join(details(profile, broker=broker, request=request)),
         *filter(None, [person.reply_only_note(profile), phone_note]),
         'Please communicate ONLY by replying to this email address (do NOT call, text/SMS, or send postal mail) with confirmation of the action taken and the date it was completed, or the specific reason any part of this request is declined. Please do not use these details for any purpose other than processing this request.',
         'Reference ' + ref + '.',
@@ -99,6 +155,17 @@ CCPA_OPT_OUT = 'California\'s regulations (11 CCR section 7026) do not allow a b
 
 def answer_letter(profile, broker, law, request, kind):
     parts = ['To the privacy contact at ' + broker['name'] + ',', '', 'This concerns my privacy request ' + request['ref'] + ' of ' + clock.day(request['sent_at']) + '.', '', ANSWERS[kind]]
+    if kind == 'wants_details':
+        norm = person.normalize_profile(profile) or {}
+        extra_lines = []
+        if norm.get('street_mode') == 'smart' and not broker_needs_street(broker, request):
+            for addr in person.included_street_addresses(norm):
+                extra_lines.append('  Street address: ' + addr)
+        if norm.get('dob_mode') == 'smart' and not broker_needs_dob(broker, request) and norm.get('date_of_birth'):
+            extra_lines.append('  Date of birth: ' + norm['date_of_birth'])
+        if extra_lines:
+            parts[-1] = 'You asked for additional details to locate my record. Provided strictly so you can complete this deletion request:'
+            parts += ['', '\n'.join(extra_lines), '', 'Please delete any matching records or reply stating which single further detail is strictly necessary and why.']
     if law == 'ccpa' and kind in ('wants_id', 'refused'):
         parts += ['', CCPA_OPT_OUT]
     return 'Re: ' + request['subject'], '\n'.join(parts + ['', profile['name']])

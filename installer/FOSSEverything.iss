@@ -209,6 +209,8 @@ Root: HKA; Subkey: "Software\Classes\.md\OpenWithProgids"; ValueType: string; Va
 
 [Code]
 var
+  SearchPage: TWizardPage;
+  SearchEdit: TNewEdit;
   OptionsPage: TWizardPage;
   ThemeCombo: TNewComboBox;
   ScaleCombo: TNewComboBox;
@@ -223,6 +225,56 @@ var
 function HasCmdFlag(FlagName: String): Boolean;
 begin
   Result := Pos(Uppercase(FlagName), Uppercase(GetCmdTail())) > 0;
+end;
+
+function GetCmdParam(ParamName: String): String;
+begin
+  Result := RemoveBackslashUnlessRoot(Trim(ExpandConstant('{param:' + ParamName + '|}')));
+end;
+
+function FindExeInDir(RootDir: String; Depth: Integer): String;
+var
+  FindRec: TFindRec;
+  CleanRoot: String;
+  SubResult: String;
+begin
+  Result := '';
+  CleanRoot := RemoveBackslashUnlessRoot(Trim(RootDir));
+  if CleanRoot = '' then
+    Exit;
+  if FileExists(CleanRoot) and (CompareText(ExtractFileName(CleanRoot), '{#MyAppExeName}') = 0) then
+  begin
+    Result := ExtractFileDir(CleanRoot);
+    Exit;
+  end;
+  if FileExists(CleanRoot + '\{#MyAppExeName}') then
+  begin
+    Result := CleanRoot;
+    Exit;
+  end;
+  if (Depth <= 0) or (not DirExists(CleanRoot)) then
+    Exit;
+  if FindFirst(CleanRoot + '\*', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        begin
+          if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+          begin
+            SubResult := FindExeInDir(CleanRoot + '\' + FindRec.Name, Depth - 1);
+            if SubResult <> '' then
+            begin
+              Result := SubResult;
+              Exit;
+            end;
+          end;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
 end;
 
 function ShouldRelaunchAfterSilentUpdate(): Boolean;
@@ -283,10 +335,38 @@ var
   VerLabel: String;
   PromptText: String;
   Choice: Integer;
+  ParamDir: String;
+  SearchedDir: String;
 begin
   Result := True;
   IsUpdateMode := False;
   DetectExistingInstall();
+  if not PrevInstallFound then
+  begin
+    ParamDir := GetCmdParam('EXISTING');
+    if ParamDir <> '' then
+    begin
+      SearchedDir := FindExeInDir(ParamDir, 0);
+      if SearchedDir <> '' then
+      begin
+        PrevInstallFound := True;
+        PrevInstallDir := SearchedDir;
+      end;
+    end;
+  end;
+  if not PrevInstallFound then
+  begin
+    ParamDir := GetCmdParam('SEARCH');
+    if ParamDir <> '' then
+    begin
+      SearchedDir := FindExeInDir(ParamDir, 4);
+      if SearchedDir <> '' then
+      begin
+        PrevInstallFound := True;
+        PrevInstallDir := SearchedDir;
+      end;
+    end;
+  end;
   if not PrevInstallFound then
     Exit;
 
@@ -304,16 +384,13 @@ begin
   PromptText :=
     'An existing installation of {#MyAppName} (' + VerLabel + ') was found at:' + #13#10 +
     PrevInstallDir + #13#10 + #13#10 +
-    'Update it to v{#MyAppVersion} now? Your settings, databases, and downloaded models will be preserved.' + #13#10 + #13#10 +
-    'Yes = Update existing copy' + #13#10 +
-    'No = Configure a fresh or custom installation' + #13#10 +
-    'Cancel = Exit installer';
+    'Update it in place to v{#MyAppVersion} now? Your settings, databases, and downloaded models will be preserved.' + #13#10 + #13#10 +
+    'Yes = Update existing copy in place' + #13#10 +
+    'No = Exit (use Next step if you want to search another folder)';
 
-  Choice := MsgBox(PromptText, mbConfirmation, MB_YESNOCANCEL);
+  Choice := MsgBox(PromptText, mbConfirmation, MB_YESNO);
   if Choice = IDYES then
     IsUpdateMode := True
-  else if Choice = IDNO then
-    IsUpdateMode := False
   else
     Result := False;
 end;
@@ -592,8 +669,54 @@ begin
     RegWriteExpandStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', NewPath);
 end;
 
+procedure OnSearchBrowseFile(Sender: TObject);
+var
+  PickedFile: String;
+begin
+  PickedFile := '';
+  if GetOpenFileName('Select existing FOSSEverything.exe', PickedFile, '', 'Executable (*.exe)|*.exe', 'exe') then
+    SearchEdit.Text := PickedFile;
+end;
+
+procedure OnSearchBrowseFolder(Sender: TObject);
+var
+  PickedDir: String;
+begin
+  PickedDir := ExpandConstant('{localappdata}');
+  if BrowseForFolder('Select folder to search for existing FOSSEverything installation', PickedDir, False) then
+    SearchEdit.Text := PickedDir;
+end;
+
+function SearchPageNextButtonClick(Page: TWizardPage): Boolean;
+var
+  InputPath: String;
+  FoundDir: String;
+begin
+  Result := True;
+  InputPath := Trim(SearchEdit.Text);
+  if InputPath = '' then
+    Exit;
+  FoundDir := FindExeInDir(InputPath, 4);
+  if FoundDir = '' then
+  begin
+    MsgBox('No existing {#MyAppExeName} installation was found at or under:' + #13#10 + InputPath, mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  PrevInstallFound := True;
+  PrevInstallDir := FoundDir;
+  IsUpdateMode := True;
+  WizardForm.DirEdit.Text := FoundDir;
+  if KeepExistingCheck <> nil then
+    KeepExistingCheck.Checked := True;
+  MsgBox('Found existing {#MyAppName} at:' + #13#10 + FoundDir + #13#10 + #13#10 + 'Setup will update this installation in place.', mbInformation, MB_OK);
+end;
+
 procedure InitializeWizard();
 var
+  SearchLabel: TNewStaticText;
+  BrowseFileBtn: TNewButton;
+  BrowseDirBtn: TNewButton;
   ThemeLabel: TNewStaticText;
   ScaleLabel: TNewStaticText;
   SidebarLabel: TNewStaticText;
@@ -602,6 +725,41 @@ var
   ColWidth: Integer;
   Col2Left: Integer;
 begin
+  SearchPage := CreateCustomPage(wpWelcome, 'Locate Existing Installation',
+    'No existing installation was detected automatically. If {#MyAppName} is installed in a custom folder, specify the executable or folder to search.');
+
+  SearchLabel := TNewStaticText.Create(SearchPage);
+  SearchLabel.Parent := SearchPage.Surface;
+  SearchLabel.Caption := 'Existing {#MyAppExeName} file or folder to search (leave blank for a fresh install):';
+  SearchLabel.Left := 0;
+  SearchLabel.Top := 0;
+  SearchLabel.Width := SearchPage.SurfaceWidth;
+
+  SearchEdit := TNewEdit.Create(SearchPage);
+  SearchEdit.Parent := SearchPage.Surface;
+  SearchEdit.Left := 0;
+  SearchEdit.Top := SearchLabel.Top + SearchLabel.Height + ScaleY(8);
+  SearchEdit.Width := SearchPage.SurfaceWidth;
+  SearchEdit.Text := '';
+
+  BrowseFileBtn := TNewButton.Create(SearchPage);
+  BrowseFileBtn.Parent := SearchPage.Surface;
+  BrowseFileBtn.Caption := 'Select Executable...';
+  BrowseFileBtn.Left := 0;
+  BrowseFileBtn.Top := SearchEdit.Top + SearchEdit.Height + ScaleY(10);
+  BrowseFileBtn.Width := ScaleX(140);
+  BrowseFileBtn.OnClick := @OnSearchBrowseFile;
+
+  BrowseDirBtn := TNewButton.Create(SearchPage);
+  BrowseDirBtn.Parent := SearchPage.Surface;
+  BrowseDirBtn.Caption := 'Select Folder...';
+  BrowseDirBtn.Left := BrowseFileBtn.Left + BrowseFileBtn.Width + ScaleX(12);
+  BrowseDirBtn.Top := BrowseFileBtn.Top;
+  BrowseDirBtn.Width := ScaleX(140);
+  BrowseDirBtn.OnClick := @OnSearchBrowseFolder;
+
+  SearchPage.OnNextButtonClick := @SearchPageNextButtonClick;
+
   OptionsPage := CreateCustomPage(wpSelectTasks, 'First-run preferences',
     'Choose how FOSSEverything looks the first time it starts. Every option can be changed later in Settings.');
 
@@ -713,6 +871,11 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
+  if (SearchPage <> nil) and (PageID = SearchPage.ID) and PrevInstallFound then
+  begin
+    Result := True;
+    Exit;
+  end;
   if IsUpdateMode then
   begin
     if (PageID = wpLicense) or (PageID = wpSelectDir) or (PageID = wpSelectComponents) or (PageID = wpSelectTasks) then
@@ -783,16 +946,8 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
-var
-  InternalDir: String;
 begin
-  if (CurStep = ssInstall) and IsUpdateMode then
-  begin
-    InternalDir := ExpandConstant('{app}\_internal');
-    if DirExists(InternalDir) then
-      DelTree(InternalDir, True, True, True);
-  end
-  else if CurStep = ssPostInstall then
+  if CurStep = ssPostInstall then
   begin
     CleanupOrphanedUninstallEntry();
     if WizardIsTaskSelected('addtopath') then

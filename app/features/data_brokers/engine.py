@@ -5,6 +5,7 @@ import csv
 import ctypes
 from functools import lru_cache
 import hashlib
+import html as html_lib
 import importlib
 import importlib.util
 import json
@@ -607,15 +608,35 @@ def get_data_safety_info() -> dict[str, Any]:
     }
 
 
+_BACKUP_SECRET_KEYS: frozenset[str] = frozenset({
+    "password",
+    "smtp_password",
+    "passphrase",
+    "secret",
+    "token",
+    "api_key",
+})
+
+
+def _scrub_backup_secrets(value: Any) -> Any:
+    """Return a copy of value with credential fields stripped."""
+    if isinstance(value, dict):
+        return {
+            key: _scrub_backup_secrets(item)
+            for key, item in value.items()
+            if str(key).lower() not in _BACKUP_SECRET_KEYS
+        }
+    if isinstance(value, list):
+        return [_scrub_backup_secrets(item) for item in value]
+    return value
+
+
 def export_backup(output_path: str = "") -> dict[str, Any]:
     """Export complete migrated state.json (minus any password secrets) as portable JSON backup."""
     with fdb_storage.one_at_a_time():
         state = fdb_storage.load()
         _ensure_brokers_loaded(state)
-    clean = json.loads(json.dumps(state))
-    if isinstance(clean.get("mail_settings"), dict):
-        clean["mail_settings"].pop("password", None)
-        clean["mail_settings"].pop("smtp_password", None)
+    clean = _scrub_backup_secrets(state)
     payload = json.dumps(clean, indent=2, ensure_ascii=False)
     if output_path.strip():
         out = Path(output_path.strip())
@@ -699,18 +720,24 @@ def _get_wizard_summary_fields(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def preview_disclosure(profile_data: dict[str, Any]) -> dict[str, Any]:
-    """Return exact identifier lines and reply-only note that will be disclosed in drafted letters."""
+    """Return exact identifier lines, Smart-gated sensitive fields, and reply-only note for drafted letters."""
     norm = fdb_person.normalize_profile(profile_data)
     if not norm:
-        return {"lines": [], "reply_note": "", "text": "", "search_count": 0}
+        return {"lines": [], "standard_lines": [], "smart_only_lines": [], "reply_note": "", "text": "", "search_count": 0}
     lines = fdb_templates.details(norm)
+    standard_lines = fdb_templates.details(norm, broker={"name": "Generic Broker"})
+    smart_only_lines = [ln for ln in lines if ln not in standard_lines]
     note = fdb_person.reply_only_note(norm)
-    text_parts = ["Details, provided only so that you can locate my records:\n" + "\n".join(lines)]
+    text_parts = ["Standard outreach letters receive:\n" + ("\n".join(standard_lines) if standard_lines else "  (None yet)")]
+    if smart_only_lines:
+        text_parts.append("Smart-gated verification (shared ONLY when a broker/form requires it):\n" + "\n".join(smart_only_lines))
     if note:
         text_parts.append(note)
     search_count = len(fdb_person.included_names(norm)) + len(fdb_person.lookup_emails(norm)) + len(fdb_person.included_phones(norm)) + len(fdb_person.included_locations(norm)) + len(fdb_person.included_street_addresses(norm))
     return {
         "lines": lines,
+        "standard_lines": standard_lines,
+        "smart_only_lines": smart_only_lines,
         "reply_note": note,
         "text": "\n\n".join(text_parts),
         "lookup_emails": fdb_person.lookup_emails(norm),
@@ -732,10 +759,12 @@ def save_profile(
     locations: list[dict[str, Any]] | None = None,
     phones: list[dict[str, Any]] | None = None,
     street_address: str = "",
-    include_street_address: bool = False,
+    include_street_address: bool | None = None,
     street_addresses: list[dict[str, Any]] | None = None,
+    street_mode: str = "",
     date_of_birth: str = "",
-    include_date_of_birth: bool = False,
+    include_date_of_birth: bool | None = None,
+    dob_mode: str = "",
 ) -> dict[str, Any]:
     """Validate and save user profile, redrafting any unsent drafts."""
     with fdb_storage.one_at_a_time():
@@ -756,14 +785,42 @@ def save_profile(
             locations=locations,
             phones=phones,
             street_address=street_address,
-            include_street_address=bool(include_street_address),
+            include_street_address=include_street_address,
             street_addresses=street_addresses,
+            street_mode=street_mode,
             date_of_birth=date_of_birth,
-            include_date_of_birth=bool(include_date_of_birth),
+            include_date_of_birth=include_date_of_birth,
+            dob_mode=dob_mode,
         )
         redrafted = fdb_tracker.redraft(state) if state.get("requests") else []
         fdb_storage.save(state)
     return {"profile": profile, "redrafted_count": len(redrafted), "disclosure_preview": preview_disclosure(profile)}
+
+
+_BROKER_BRAND_ALIASES: dict[str, tuple[str, ...]] = {
+    "mississippi tornado alley": ("FastPeopleSearch", "USPhoneBook", "CyberBackgroundChecks", "SearchPeopleFree", "USA-People-Search"),
+    "free data services": ("TruePeopleSearch",),
+    "beenverified": ("NeighborWho", "PeopleSmart", "Ownerly"),
+    "intelius": ("ZabaSearch", "US Search"),
+    "peopleconnect": ("ZabaSearch", "US Search", "Intelius", "TruthFinder", "Instant Checkmate"),
+    "spokeo": ("That'sThem", "AnyWho"),
+    "insightbridge": ("MyLife",),
+    "infopay": ("InfoTracer", "CourtRegistry"),
+    "atdata": ("TowerData",),
+    "hubspot": ("Clearbit",),
+    "lexisnexis": ("Accurint",),
+}
+
+
+def broker_brand_aliases(name: str) -> list[str]:
+    low = str(name or "").lower()
+    out: list[str] = []
+    for k, brands in _BROKER_BRAND_ALIASES.items():
+        if k in low:
+            for b in brands:
+                if b not in out:
+                    out.append(b)
+    return out
 
 
 def list_brokers(
@@ -799,7 +856,9 @@ def list_brokers(
     for key, broker in brokers_map.items():
         if broker.get("same_as"):
             continue
-        if q_lower and q_lower not in broker.get("name", "").lower() and q_lower not in key.lower():
+        aliases = broker_brand_aliases(broker.get("name", ""))
+        alias_blob = " ".join(aliases).lower()
+        if q_lower and q_lower not in broker.get("name", "").lower() and q_lower not in key.lower() and q_lower not in alias_blob:
             continue
         if only_applicable and profile and not fdb_laws.applies_to_place(broker.get("only"), place):
             continue
@@ -835,6 +894,7 @@ def list_brokers(
         rows.append({
             "key": key,
             "name": broker.get("name", key),
+            "brands": aliases,
             "email": broker.get("email", ""),
             "website": broker.get("website", ""),
             "form_url": form_url or "",
@@ -1613,17 +1673,63 @@ def import_registry_file(
     return {"source_key": clean_key, **taken, "sources": sources, "problems": []}
 
 
+def _build_html_compliance_report(state: dict[str, Any], rows: list[dict[str, Any]]) -> str:
+    """Build a self-contained printable privacy compliance report (DeleteMe/Optery style)."""
+    sc = _compute_scorecard(state)
+    funnel = sc.get("funnel") or {}
+    profile = state.get("profile") or {}
+    day_now = fdb_clock.day(fdb_clock.now())
+    law_name = fdb_laws.LAW_NAME.get(fdb_laws.PLACES.get(profile.get("place", "us_other"), ("", "us_other"))[1], "")
+    row_html = []
+    for r in rows:
+        row_html.append(
+            "<tr>"
+            f"<td><code>{html_lib.escape(str(r.get('ref', '')))}</code></td>"
+            f"<td><strong>{html_lib.escape(str(r.get('broker_name', '')))}</strong></td>"
+            f"<td>{html_lib.escape(str(r.get('via', 'email')))}</td>"
+            f"<td>{html_lib.escape(str(r.get('state_label', r.get('state', ''))))}</td>"
+            f"<td>{html_lib.escape(str(r.get('sent_day') or '-'))}</td>"
+            f"<td>{html_lib.escape(str(r.get('due_day') or '-'))}</td>"
+            "</tr>"
+        )
+    return (
+        "<!doctype html><html><head><meta charset='utf-8'>"
+        "<title>FOSSEverything Privacy Removal Compliance Report</title>"
+        "<style>:root{color-scheme:light dark}body{font-family:system-ui,-apple-system,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:CanvasText;background:Canvas;line-height:1.5}"
+        "h1{margin-bottom:0.25rem} .meta{color:GrayText;font-size:0.9rem;margin-bottom:1.5rem}"
+        ".kpis{display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem}.kpi{border:1px solid ButtonBorder;border-radius:8px;padding:0.75rem 1rem;min-width:140px}"
+        ".kpi strong{display:block;font-size:1.35rem} table{width:100%;border-collapse:collapse;font-size:0.85rem}"
+        "th,td{border-bottom:1px solid ButtonBorder;padding:0.5rem;text-align:left} th{background:ButtonFace}</style></head><body>"
+        f"<h1>Data Broker Removal Report</h1>"
+        f"<div class='meta'>Generated {html_lib.escape(day_now)} &mdash; Jurisdiction: {html_lib.escape(law_name)}</div>"
+        "<div class='kpis'>"
+        f"<div class='kpi'><strong>{sc.get('applicable_total', 0)}</strong>Covered Brokers</div>"
+        f"<div class='kpi'><strong>{funnel.get('removed_clean', 0)}</strong>Removed / No Record</div>"
+        f"<div class='kpi'><strong>{funnel.get('in_progress', 0)}</strong>Waiting on Broker</div>"
+        f"<div class='kpi'><strong>{funnel.get('action_needed', 0)}</strong>Forms / Action Needed</div>"
+        "</div>"
+        "<table><thead><tr><th>Ref</th><th>Broker</th><th>Channel</th><th>Status</th><th>Sent</th><th>Deadline</th></tr></thead>"
+        f"<tbody>{''.join(row_html)}</tbody></table></body></html>"
+    )
+
+
 def export_report(output_path: str = "", fmt: str = "csv") -> dict[str, Any]:
-    """Export all requests and statuses to CSV or JSON."""
+    """Export all requests and statuses to CSV, JSON, or printable HTML compliance report."""
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
     data = list_requests(status="all", query="")
     rows = data["requests"]
-    clean_fmt = "json" if str(fmt).lower() == "json" else "csv"
+    raw_fmt = str(fmt or "csv").strip().lower()
+    clean_fmt = "html" if raw_fmt == "html" else ("json" if raw_fmt == "json" else "csv")
     if not output_path:
         output_path = str(fdb_storage.home() / f"data_brokers_report.{clean_fmt}")
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     if clean_fmt == "json":
         out.write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
+    elif clean_fmt == "html":
+        out.write_text(_build_html_compliance_report(state, rows), encoding="utf-8")
     else:
         fieldnames = ["ref", "broker_name", "to", "via", "law", "state", "state_label", "sent_day", "due_day", "form_url"]
         with open(out, "w", encoding="utf-8", newline="") as fh:
@@ -1787,6 +1893,131 @@ def analyze_form_for_request(ref: str, url: str = "") -> dict[str, Any]:
     return {"ref": req["ref"], "broker": broker["name"], **plan}
 
 
+def _launch_visible_browser(playwright_ctx: Any) -> Any:
+    """Launch visible Chromium or installed Edge/Chrome for explicit user-assisted form pre-fill."""
+    for launch_kwargs in ({"headless": False}, {"channel": "msedge", "headless": False}, {"channel": "chrome", "headless": False}):
+        try:
+            return playwright_ctx.chromium.launch(**launch_kwargs)
+        except Exception as launch_exc:
+            logging.getLogger(__name__).debug("Playwright launch fallback (%s): %s", launch_kwargs, launch_exc)
+    raise fdb_errors.Oops("No compatible Chromium, Edge, or Chrome browser available for automated form fill.")
+
+
+def _runtime_live_dom_prefill(
+    url: str,
+    profile: dict[str, Any],
+    request_text: str,
+) -> dict[str, Any]:
+    """Open a visible browser window and safely pre-fill matching visible inputs for human review & manual submission."""
+    pw_mod = _load_playwright()
+    if pw_mod is None:
+        return {"mode": "unavailable", "submitted": False, "filled": 0}
+    values = fdb_formcheck._profile_field_values(profile or {}, request_text=request_text)
+    with pw_mod.sync_playwright() as playwright_ctx:
+        browser = _launch_visible_browser(playwright_ctx)
+        try:
+            context = browser.new_context()
+            page = context.new_page()
+            page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            try:
+                page.wait_for_load_state("networkidle", timeout=5000)
+            except Exception as idle_exc:
+                logging.getLogger(__name__).debug("SPA settle wait completed early: %s", idle_exc)
+
+            captcha_loc = page.locator(
+                ".g-recaptcha, .h-captcha, .cf-turnstile, iframe[src*='recaptcha'], iframe[src*='hcaptcha'], iframe[src*='turnstile'], input[name*='captcha']"
+            )
+            has_captcha = captcha_loc.count() > 0
+
+            # Query visible editable text/email/tel/date/textarea controls without touching hidden honeypots or files
+            candidates = page.evaluate(
+                """() => {
+                    const controls = Array.from(document.querySelectorAll('input, textarea'));
+                    return controls.map((ctrl, idx) => {
+                        const rect = ctrl.getBoundingClientRect();
+                        const kind = (ctrl.type || ctrl.tagName || '').toLowerCase();
+                        if (!rect.width || !rect.height || ctrl.disabled || ctrl.readOnly) return null;
+                        if (['hidden', 'submit', 'button', 'reset', 'image', 'search', 'file', 'checkbox', 'radio'].includes(kind)) return null;
+                        let lbl = '';
+                        if (ctrl.id) {
+                            const forLbl = document.querySelector(`label[for="${CSS.escape(ctrl.id)}"]`);
+                            if (forLbl) lbl = forLbl.innerText || '';
+                        }
+                        if (!lbl && ctrl.closest('label')) lbl = ctrl.closest('label').innerText || '';
+                        const hint = [lbl, ctrl.getAttribute('aria-label'), ctrl.placeholder, ctrl.name, ctrl.id].filter(Boolean).join(' ').trim();
+                        return { index: idx, hint: hint, type: kind };
+                    }).filter(Boolean);
+                }"""
+            )
+            filled_labels: list[str] = []
+            for control_meta in candidates or []:
+                asks = fdb_formcheck._asks_extended(control_meta.get("hint", ""), "Text")
+                field_value = values.get(asks, "")
+                if not asks or not field_value:
+                    continue
+                input_loc = page.locator("input, textarea").nth(int(control_meta["index"]))
+                try:
+                    input_loc.fill(field_value, timeout=3000)
+                    if input_loc.input_value(timeout=1000) == field_value:
+                        filled_labels.append(asks)
+                except Exception as fill_exc:
+                    logging.getLogger(__name__).debug("Skipping non-fillable control %s: %s", asks, fill_exc)
+
+            # Never submit automatically in live-DOM SPA/CAPTCHA assist mode; leave window open for user verification & submit
+            try:
+                page.wait_for_event("close", timeout=180000)
+            except Exception as close_exc:
+                logging.getLogger(__name__).debug("Pre-fill browser window closed or timed out cleanly: %s", close_exc)
+
+            return {
+                "mode": "playwright_prefill_review",
+                "filled": len(filled_labels),
+                "filled_fields": filled_labels,
+                "captcha_detected": has_captcha,
+                "submitted": False,
+                "message": (
+                    f"Pre-filled {len(filled_labels)} matching field(s). "
+                    + ("CAPTCHA detected: solve CAPTCHA & click Submit in browser, then mark Submitted." if has_captcha else "Review & click Submit in the browser window, then mark Submitted.")
+                ),
+            }
+        finally:
+            browser.close()
+
+
+def open_form_prefill(
+    ref: str,
+    confirm_each: bool = False,
+    _runner: Any | None = None,
+) -> dict[str, Any]:
+    """Open a form page in a visible browser and pre-fill matching profile fields for human verification & submission."""
+    if not confirm_each:
+        raise fdb_errors.Oops("Explicit per-form confirmation (confirm_each=True) is required before pre-filling any form.")
+    with fdb_storage.one_at_a_time():
+        state = fdb_storage.load()
+        _ensure_brokers_loaded(state)
+        req = state.get("requests", {}).get(str(ref or "").strip())
+        if not req:
+            raise fdb_errors.Oops(f"No request with reference {ref}.")
+        broker = state["brokers"][req["broker"]]
+        profile = state.get("profile") or {}
+        target_url = fdb_formcheck.request_form(state, req)
+        if not target_url:
+            raise fdb_errors.Oops(f"{broker['name']} has no form page URL on record.")
+        runner = _runner or _runtime_live_dom_prefill
+        outcome = runner(target_url, profile, str(req.get("body") or ""))
+        if outcome.get("mode") == "unavailable":
+            return {
+                "ref": req["ref"],
+                "mode": "guided_copy_only",
+                "form_url": target_url,
+                "submitted": False,
+                "message": "Playwright desktop runtime unavailable; opening URL in your browser so you can use 1-click Copy buttons.",
+            }
+        fdb_records.log(req, f"Guided browser pre-fill opened ({outcome.get('filled', 0)} field(s) filled for user review).")
+        fdb_storage.save(state)
+    return {"ref": req["ref"], "form_url": target_url, **outcome}
+
+
 def _runtime_playwright_fill(
     url: str,
     mappings: list[dict[str, Any]],
@@ -1797,7 +2028,7 @@ def _runtime_playwright_fill(
     if pw_mod is None:
         return {"mode": "unavailable"}
     with pw_mod.sync_playwright() as playwright_ctx:
-        browser = playwright_ctx.chromium.launch(headless=False)
+        browser = _launch_visible_browser(playwright_ctx)
         try:
             context = browser.new_context()
             page = context.new_page()
