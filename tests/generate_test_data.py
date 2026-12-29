@@ -21,6 +21,7 @@ import docx
 import h5py
 import imageio_ffmpeg
 import numpy as np
+import pikepdf
 import pymupdf
 import trimesh
 import yaml
@@ -261,16 +262,19 @@ def render_scan_page(lines: list[str], size: tuple[int, int], seed: int) -> byte
 
 
 def make_sample_scanned_pdf(out: Path) -> None:
-    doc = pymupdf.open()
+    pages: list[Image.Image] = []
     size = (1275, 1650)
     for page_index in range(2):
         scan_bytes = render_scan_page(SCAN_LINES, size, SEED + page_index)
-        page = doc.new_page(width=612, height=792)
-        page.insert_image(page.rect, stream=scan_bytes)
-    doc.set_metadata({"title": "Scanned Document", "creationDate": "", "modDate": ""})
-    doc.save(str(out / "sample_scanned.pdf"), deflate=True, garbage=3)
-    doc.close()
-    fix_pdf_trailer_id(out / "sample_scanned.pdf")
+        pages.append(Image.open(io.BytesIO(scan_bytes)).convert("L"))
+    raw_pdf = io.BytesIO()
+    pages[0].save(raw_pdf, format="PDF", save_all=True, append_images=pages[1:], resolution=150.0)
+    raw_pdf.seek(0)
+    with pikepdf.Pdf.open(raw_pdf) as pdf:
+        for key in list(pdf.docinfo.keys()):
+            del pdf.docinfo[key]
+        pdf.docinfo["/Title"] = "Scanned Document"
+        pdf.save(out / "sample_scanned.pdf", deterministic_id=True)
 
 
 def make_sample_h5(out: Path) -> bool:
