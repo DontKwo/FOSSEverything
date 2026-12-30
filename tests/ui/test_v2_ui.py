@@ -116,10 +116,11 @@ def _sample_png_bytes() -> bytes:
     return buf.getvalue()
 
 
-def _sample_pdf_bytes(text: str = "FOSSEverything Sample Page") -> bytes:
+def _sample_pdf_bytes(text: str = "FOSSEverything Sample Page", pages: int = 1) -> bytes:
     doc = pymupdf.open()
-    page = doc.new_page()
-    page.insert_text((72, 72), text)
+    for idx in range(pages):
+        page = doc.new_page()
+        page.insert_text((72, 72), f"{text} - {idx + 1}")
     raw = doc.tobytes()
     doc.close()
     return raw
@@ -173,7 +174,7 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
     assert (DIST_DIR / "index.html").exists(), "ui/dist must be built before Playwright audit"
 
     png_bytes = _sample_png_bytes()
-    pdf_a = _sample_pdf_bytes("Page One")
+    pdf_a = _sample_pdf_bytes("Page One", pages=2)
     pdf_b = _sample_pdf_bytes("Page Two")
     wav_bytes = _sample_wav_bytes()
     zip_bytes = _sample_zip_bytes()
@@ -259,10 +260,15 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
             for vp_name, w, h in VIEWPORTS:
                 layout_findings.extend(_audit_layout(page, f"dark_{vp_name}", w, h))
             page.set_viewport_size({"width": 1280, "height": 800})
+            page.evaluate("document.activeElement?.blur()")
             page.screenshot(path=str(SCREENSHOT_DIR / "hero.png"), full_page=False)
             page.screenshot(path=str(SCREENSHOT_DIR / "01_home_hub.png"), full_page=False)
 
             page.set_viewport_size({"width": 360, "height": 780})
+            record_action(page, "nav.drawer_toggle")
+            page.wait_for_selector('[data-testid="nav.drawer"]')
+            record_action(page, "nav.drawer_close")
+            page.evaluate("document.activeElement?.blur()")
             page.screenshot(path=str(SCREENSHOT_DIR / "06_mobile_360px.png"), full_page=False)
             page.set_viewport_size({"width": 1280, "height": 800})
 
@@ -270,6 +276,7 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
             for vp_name, w, h in VIEWPORTS:
                 layout_findings.extend(_audit_layout(page, f"light_{vp_name}", w, h))
             page.set_viewport_size({"width": 1280, "height": 800})
+            page.evaluate("document.activeElement?.blur()")
             page.screenshot(path=str(SCREENSHOT_DIR / "04_light_home.png"), full_page=False)
             record_action(page, "main.toggle_theme")
 
@@ -281,15 +288,20 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
             record_action(page, "nav.palette")
             record_action(page, "palette.customize")
             page.wait_for_selector('[data-testid="custom.preset.nord"]')
+            page.wait_for_timeout(320)
+            page.screenshot(path=str(SCREENSHOT_DIR / "08_customize_modal.png"), full_page=False)
             record_action(page, "dialog.close")
 
             record_action(page, "home.search_input", "fill", "pdf")
-            record_action(page, "home.search_input", "fill", "")
+            record_action(page, "home.search_clear")
+            record_action(page, "home.quick.pdf")
+            record_action(page, "tool.back")
             record_action(page, "home.cat.pinned")
             record_action(page, "home.cat.all")
             record_action(page, "home.fav.pdf")
             record_action(page, "home.fav.pdf")
             record_action(page, "sidebar.pdf")
+            record_action(page, "sidebar.home")
             record_action(page, "nav.home")
             record_action(page, "nav.customize")
             record_action(page, "custom.preset.nord")
@@ -309,7 +321,7 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
             record_action(page, "home.fav.pdf")
             record_action(page, "nav.item.pdf")
             record_action(page, "nav.home")
-            record_action(page, "home.customize_btn")
+            record_action(page, "nav.customize")
             record_action(page, "custom.tab.profiles")
             record_action(page, "custom.cat.documents")
             record_action(page, "custom.cat.documents")
@@ -326,36 +338,57 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
                 record_action(page, f"tool.fav.{tool_id}")
 
                 if tool_id == "pdf":
+                    record_action(page, "pdf.sample_btn")
+                    page.wait_for_selector('[data-testid="pdf.thumbnails"]')
                     upload_files(page, [
                         {"name": "one.pdf", "mimeType": "application/pdf", "buffer": pdf_a},
                         {"name": "two.pdf", "mimeType": "application/pdf", "buffer": pdf_b},
                     ])
-                    page.wait_for_selector('[data-testid="pdf.doc.0"]')
+                    page.wait_for_selector('[data-testid="pdf.doc.1"]')
                     record_action(page, "pdf.doc.0")
+                    record_action(page, "pdf.doc.1")
                     record_action(page, "numeric.input", "fill", "1")
+                    record_action(page, "pdf.rotate_btn")
+                    record_action(page, "pdf.move_down.0")
+                    record_action(page, "pdf.move_up.1")
+                    record_action(page, "pdf.move_down.0")
+                    record_action(page, "pdf.reorder_btn")
+                    page.screenshot(path=str(SCREENSHOT_DIR / "02_pdf_studio.png"), full_page=False)
+                    record_action(page, "pdf.remove_page_btn")
+                    record_action(page, "confirm.accept")
+                    record_action(page, "pdf.merge_btn")
+                    record_action(page, "pdf.tab.split")
                     record_action(page, "pdf.extract_text_btn")
                     page.wait_for_selector('[data-testid="pdf.extracted_text"]')
                     record_action(page, "pdf.extracted_text", "focus")
-                    record_action(page, "pdf.rotate_btn")
+                    record_action(page, "pdf.copy_text_btn")
+                    record_action(page, "pdf.save_text_btn")
                     record_action(page, "pdf.extract_page_btn")
+                    record_action(page, "pdf.to_docx_btn")
+                    record_action(page, "pdf.tab.security")
+                    record_action(page, "pdf.watermark_text", "fill", "APPROVED")
+                    record_action(page, "pdf.watermark_btn")
+                    record_action(page, "pdf.numbers_pos", "select", "bottom-right")
+                    record_action(page, "pdf.numbers_btn")
                     record_action(page, "pdf.compress_btn")
-                    record_action(page, "pdf.merge_btn")
-                    record_action(page, "pdf.remove_page_btn")
-                    record_action(page, "confirm.cancel")
-                    record_action(page, "pdf.remove_page_btn")
-                    record_action(page, "confirm.accept")
-                    page.screenshot(path=str(SCREENSHOT_DIR / "02_pdf_studio.png"), full_page=False)
+                    record_action(page, "pdf.password", "fill", "pass")
+                    record_action(page, "pdf.protect_btn")
+                    record_action(page, "pdf.tab.organize")
+                    record_action(page, "tool.status_dismiss")
 
                 elif tool_id == "ocr":
                     record_action(page, "ocr.save_btn")
                     record_action(page, "ocr.lang", "select", "eng")
                     upload_files(page, [{"name": "scan.png", "mimeType": "image/png", "buffer": png_bytes}])
                     record_action(page, "ocr.run_btn")
+                    record_action(page, "ocr.searchable_btn")
                     record_action(page, "ocr.output_text", "fill", "Sample OCR output")
+                    record_action(page, "ocr.copy_btn")
                     record_action(page, "ocr.save_btn")
 
                 elif tool_id == "markdown":
                     record_action(page, "markdown.flavor", "select", "commonmark")
+                    record_action(page, "markdown.theme", "select", "dark")
                     record_action(page, "markdown.table_btn")
                     record_action(page, "markdown.task_btn")
                     record_action(page, "markdown.code_btn")
@@ -363,23 +396,35 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
                     record_action(page, "markdown.export_html_btn")
 
                 elif tool_id == "resume":
+                    record_action(page, "resume.theme", "select", "modern")
                     record_action(page, "resume.name", "fill", "Jordan Vance")
                     record_action(page, "resume.contact", "fill", "Austin TX")
                     record_action(page, "resume.summary", "fill", "Systems engineer.")
+                    record_action(page, "resume.education", "fill", "B.S. Engineering")
                     record_action(page, "resume.skills", "fill", "Rust, TypeScript")
                     record_action(page, "resume.job_desc", "fill", "Rust engineer")
+                    record_action(page, "resume.add_exp_btn")
+                    record_action(page, "resume.exp_role.0", "fill", "Principal Engineer")
+                    record_action(page, "resume.exp_company.0", "fill", "Orbital Systems")
+                    record_action(page, "resume.exp_dates.0", "fill", "2024 - 2026")
+                    record_action(page, "resume.exp_bullets.0", "fill", "Led pure-Rust rewrite.")
+                    record_action(page, "resume.export_pdf_btn")
                     record_action(page, "resume.export_docx_btn")
                     record_action(page, "resume.export_md_btn")
+                    record_action(page, "resume.save_profile_btn")
 
                 elif tool_id == "images":
+                    record_action(page, "images.sample_btn")
                     upload_files(page, [{"name": "sample.png", "mimeType": "image/png", "buffer": png_bytes}])
                     record_action(page, "images.lock_aspect")
                     record_action(page, "images.resize_btn")
                     record_action(page, "images.rotate_btn")
                     record_action(page, "images.flip_btn")
                     record_action(page, "images.enhance_btn")
+                    record_action(page, "images.undo_btn")
                     record_action(page, "more.toggle")
                     for op_id in (
+                        "images.crop_btn",
                         "images.circle_btn",
                         "images.gray_btn",
                         "images.sepia_btn",
@@ -390,11 +435,13 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
                         "images.ascii_btn",
                         "images.adjust_btn",
                         "images.compress_btn",
-                        "images.export_btn",
                     ):
                         record_action(page, op_id)
+                    record_action(page, "images.export_fmt", "select", "webp")
+                    record_action(page, "images.export_btn")
                     page.wait_for_selector('[data-testid="images.ascii_output"]')
                     record_action(page, "images.ascii_output", "focus")
+                    page.screenshot(path=str(SCREENSHOT_DIR / "07_image_studio.png"), full_page=False)
                     record_action(page, "images.rembg_btn")
                     record_action(page, "confirm.cancel")
 
@@ -406,67 +453,102 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
                     ])
                     page.wait_for_selector('[data-testid="collage.layer.0"]')
                     record_action(page, "collage.bg_color", "fill", "#1e293b")
+                    record_action(page, "collage.grid2_btn")
+                    record_action(page, "collage.grid3_btn")
                     record_action(page, "collage.layer.0")
                     record_action(page, "collage.forward_btn")
                     record_action(page, "collage.back_btn")
+                    record_action(page, "collage.delete_btn")
                     record_action(page, "collage.export_btn")
 
                 elif tool_id == "palette":
                     upload_files(page, [{"name": "swatch.png", "mimeType": "image/png", "buffer": png_bytes}])
+                    page.wait_for_selector('[data-testid="palette.swatch.0"]')
+                    record_action(page, "palette.swatch.0")
+                    record_action(page, "palette.eyedropper")
                     record_action(page, "palette.fg_color", "fill", "#ffffff")
                     record_action(page, "palette.bg_color", "fill", "#0b0f17")
                     record_action(page, "palette.export_css")
                     record_action(page, "palette.export_gpl")
                     record_action(page, "palette.export_json")
                     record_action(page, "palette.export_strip")
+                    record_action(page, "palette.export_ase")
+                    record_action(page, "palette.export_aco")
                     page.wait_for_selector('[data-testid="palette.export_output"]')
                     record_action(page, "palette.export_output", "focus")
 
                 elif tool_id == "model3d":
                     page.wait_for_selector('[data-testid="model3d.viewport"]')
+                    record_action(page, "model3d.shade_solid")
                     record_action(page, "model3d.wireframe")
+                    record_action(page, "model3d.shade_edges")
+                    record_action(page, "model3d.grid")
                     record_action(page, "model3d.grid")
                     record_action(page, "model3d.axes")
+                    record_action(page, "model3d.axes")
+                    record_action(page, "model3d.cam_top")
+                    record_action(page, "model3d.cam_front")
+                    record_action(page, "model3d.cam_right")
+                    record_action(page, "model3d.cam_iso")
                     record_action(page, "model3d.scale_btn")
                     record_action(page, "model3d.center_btn")
                     record_action(page, "model3d.repair_btn")
+                    record_action(page, "model3d.measure_btn")
+                    record_action(page, "model3d.cut_axis", "select", "z")
+                    record_action(page, "model3d.cut_keep", "select", "below")
+                    record_action(page, "model3d.show_plane")
+                    record_action(page, "model3d.show_plane")
                     record_action(page, "model3d.cut_btn")
+                    record_action(page, "model3d.export_fmt", "select", "ply")
                     record_action(page, "model3d.export_obj_btn")
+                    page.locator('[data-testid="tool.back"]').scroll_into_view_if_needed()
+                    page.wait_for_timeout(160)
                     page.screenshot(path=str(SCREENSHOT_DIR / "03_3d_viewer.png"), full_page=False)
 
                 elif tool_id == "svg_converter":
                     upload_files(page, [{"name": "trace.png", "mimeType": "image/png", "buffer": png_bytes}])
                     page.wait_for_selector('[data-testid="svg.export_btn"]')
                     record_action(page, "svg.trace_btn")
+                    record_action(page, "svg.copy_btn")
                     record_action(page, "svg.export_btn")
 
                 elif tool_id == "media":
                     upload_files(page, [{"name": "tone.wav", "mimeType": "audio/wav", "buffer": wav_bytes}])
+                    record_action(page, "media.target_fmt", "select", "mp3")
                     record_action(page, "media.trim_btn")
                     page.wait_for_selector('[data-testid="media.output"]')
                     record_action(page, "media.output", "focus")
                     record_action(page, "media.audio_btn")
                     record_action(page, "media.mute_btn")
                     record_action(page, "media.gif_btn")
+                    record_action(page, "media.convert_btn")
                     record_action(page, "media.transcribe_btn")
 
                 elif tool_id == "converter":
                     record_action(page, "converter.from_fmt", "select", "json")
+                    record_action(page, "converter.to_fmt", "select", "enex")
+                    record_action(page, "converter.enex_title", "fill", "Verified Note")
+                    record_action(page, "converter.input", "fill", "Hello ENEX")
+                    record_action(page, "converter.run_btn")
                     record_action(page, "converter.to_fmt", "select", "yaml")
                     record_action(page, "converter.input", "fill", '{"k":"v"}')
                     record_action(page, "converter.run_btn")
                     page.wait_for_selector('[data-testid="converter.save_btn"]')
                     record_action(page, "converter.output", "focus")
+                    record_action(page, "converter.copy_btn")
                     record_action(page, "converter.save_btn")
 
                 elif tool_id == "compressor":
                     upload_files(page, [{"name": "note.txt", "mimeType": "text/plain", "buffer": b"FOSSEverything"}])
                     record_action(page, "compressor.run_btn")
+                    record_action(page, "compressor.clear_btn")
 
                 elif tool_id == "archive":
                     upload_files(page, [{"name": "bundle.zip", "mimeType": "application/zip", "buffer": zip_bytes}])
                     page.wait_for_selector('[data-testid="archive.extract.0"]')
                     record_action(page, "archive.extract.0")
+                    record_action(page, "archive.verify_btn")
+                    record_action(page, "archive.convert_btn")
                     record_action(page, "archive.format", "select", "fossbundle")
                     record_action(page, "archive.password", "fill", "pass123")
                     record_action(page, "archive.format", "select", "zip")
@@ -477,56 +559,86 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
                     record_action(page, "confirm.accept")
 
                 elif tool_id == "renamer":
+                    record_action(page, "renamer.preset", "select", "clean_snake")
                     record_action(page, "renamer.prefix", "fill", "v2_")
                     record_action(page, "renamer.suffix", "fill", "_ok")
                     record_action(page, "renamer.find", "fill", "Draft")
                     record_action(page, "renamer.replace", "fill", "Final")
+                    record_action(page, "renamer.ext", "fill", "md")
                     record_action(page, "renamer.case", "select", "kebab")
+                    record_action(page, "renamer.regex_mode")
                     record_action(page, "renamer.numbered")
                     record_action(page, "renamer.input", "fill", "Draft Report.pdf\nPhoto One.png")
+                    record_action(page, "renamer.sort_btn")
+                    record_action(page, "renamer.exec_ps1_btn")
+                    record_action(page, "renamer.undo_btn")
+                    record_action(page, "renamer.exec_sh_btn")
 
                 elif tool_id == "metadata":
                     upload_files(page, [{"name": "meta.png", "mimeType": "image/png", "buffer": png_bytes}])
                     page.wait_for_selector('[data-testid="metadata.export_btn"]')
                     record_action(page, "metadata.strip_btn")
+                    record_action(page, "metadata.copy_btn")
                     record_action(page, "metadata.export_btn")
 
                 elif tool_id == "qr":
                     record_action(page, "qr.kind", "select", "wifi")
                     record_action(page, "qr.ssid", "fill", "HomeNet")
                     record_action(page, "qr.wifi_pass", "fill", "secret123")
+                    record_action(page, "qr.kind", "select", "vcard")
+                    record_action(page, "qr.vcard_name", "fill", "Jordan")
+                    record_action(page, "qr.vcard_email", "fill", "j@example.org")
+                    record_action(page, "qr.vcard_phone", "fill", "+15550100")
+                    record_action(page, "qr.kind", "select", "ics")
+                    record_action(page, "qr.ics_summary", "fill", "Review")
+                    record_action(page, "qr.kind", "select", "text")
+                    record_action(page, "qr.payload", "fill", "https://dontkwo.github.io/FOSSEverything/")
+                    record_action(page, "qr.ec", "select", "H")
                     record_action(page, "qr.fg_color", "fill", "#0f172a")
                     record_action(page, "qr.bg_color", "fill", "#ffffff")
                     record_action(page, "qr.generate_btn")
                     record_action(page, "qr.save_svg_btn")
-                    record_action(page, "qr.kind", "select", "text")
-                    record_action(page, "qr.payload", "fill", "https://dontkwo.github.io/FOSSEverything/")
-                    record_action(page, "qr.generate_btn")
+                    record_action(page, "qr.labels_btn")
 
                 elif tool_id == "network_monitor":
+                    record_action(page, "network.filter", "fill", "127.0.0.1")
+                    record_action(page, "network.trust_ip", "fill", "127.0.0.1")
+                    record_action(page, "network.trust_btn")
                     record_action(page, "network.export_btn")
                     record_action(page, "network.scan_btn")
 
                 elif tool_id == "sherlock":
                     record_action(page, "sherlock.username", "fill", "octocat")
+                    record_action(page, "sherlock.export_btn")
                     record_action(page, "sherlock.search_btn")
                     record_action(page, "confirm.cancel")
 
                 elif tool_id == "data_brokers":
                     record_action(page, "data_brokers.place_select", "select", "gdpr")
+                    record_action(page, "data_brokers.tier_filter", "select", "Major")
                     record_action(page, "data_brokers.name", "fill", "Jordan Vance")
                     record_action(page, "data_brokers.email", "fill", "jordan@example.org")
                     record_action(page, "data_brokers.address", "fill", "Austin, TX")
                     record_action(page, "data_brokers.search", "fill", "acxiom")
+                    page.wait_for_selector('[data-testid="data_brokers.pick.0"]')
+                    record_action(page, "data_brokers.pick.0")
+                    record_action(page, "data_brokers.select_top_btn")
                     record_action(page, "data_brokers.generate_btn")
                     page.wait_for_selector('[data-testid="data_brokers.eml.0"]')
+                    record_action(page, "data_brokers.sent.0")
                     record_action(page, "data_brokers.eml.0")
+                    record_action(page, "data_brokers.back_list_btn")
 
                 elif tool_id == "unit_converter":
                     record_action(page, "units.from", "fill", "m/s")
                     record_action(page, "units.to", "fill", "km/h")
+                    record_action(page, "units.swap_btn")
+                    record_action(page, "units.swap_btn")
                     record_action(page, "units.convert_btn")
                     assert "360" in page.locator('[data-testid="units.result"]').inner_text()
+                    record_action(page, "units.cat.length")
+                    page.wait_for_selector('[data-testid="units.pick.m"]')
+                    record_action(page, "units.pick.m")
                     record_action(page, "units.expr_input", "fill", "25 degC")
                     record_action(page, "units.expr_target", "fill", "degF")
                     record_action(page, "units.expr_btn")
@@ -535,6 +647,8 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
                     record_action(page, "data.input", "fill", '{"project":"FOSSEverything","tools":[1,2]}')
                     record_action(page, "data.from_fmt", "select", "json")
                     record_action(page, "data.to_fmt", "select", "yaml")
+                    record_action(page, "data.swap_btn")
+                    record_action(page, "data.swap_btn")
                     record_action(page, "data.format_btn")
                     record_action(page, "data.convert_btn")
                     assert "project:" in page.locator('[data-testid="data.output"]').input_value()
@@ -544,12 +658,15 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
                     assert "Valid json" in page.locator('[data-testid="data.output"]').input_value()
                     record_action(page, "more.toggle")
                     record_action(page, "data.inspect_btn")
+                    record_action(page, "data.copy_btn")
                     record_action(page, "data.save_btn")
                     record_action(page, "data.tab.query")
-                    record_action(page, "data.jsonpath_input", "fill", "$.tools")
+                    record_action(page, "data.jsonpath_input", "fill", "$.studios[*].id")
                     record_action(page, "data.jsonpath_btn")
                     record_action(page, "data.infer_schema_btn")
                     record_action(page, "data.validate_schema_btn")
+                    record_action(page, "data.right_schema_input", "fill", '{"properties":{"project":{"type":"string"}}}')
+                    record_action(page, "data.diff_schema_btn")
                     record_action(page, "data.tab.table")
                     for extra_btn in (
                         "data.table_clean_btn",
@@ -562,9 +679,12 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
                         record_action(page, extra_btn)
                     record_action(page, "data.tab.tools")
                     record_action(page, "data.cron_input", "fill", "0 12 * * 1")
-                    for tool_btn in ("data.cron_btn", "data.uuid_btn", "data.hex_btn", "data.ics_btn"):
+                    record_action(page, "data.ics_summary", "fill", "Local Sync")
+                    record_action(page, "data.ics_location", "fill", "Lab")
+                    for tool_btn in ("data.cron_btn", "data.uuid_btn", "data.hex_btn", "data.ics_btn", "data.ics_parse_btn"):
                         record_action(page, tool_btn)
                     record_action(page, "data.tab.format")
+                    page.wait_for_timeout(180)
                     page.screenshot(path=str(SCREENSHOT_DIR / "05_data_studio.png"), full_page=False)
 
                 elif tool_id == "text_tools":
@@ -573,8 +693,10 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
                         record_action(page, f"text.case.{case_id}")
                     assert "-" in page.locator('[data-testid="text.output"]').input_value()
                     record_action(page, "text.output", "focus")
+                    record_action(page, "text.report_btn")
                     record_action(page, "more.toggle")
                     record_action(page, "text.line.trim")
+                    record_action(page, "text.cleanup_btn")
                     record_action(page, "text.regex_pat", "fill", "Rust")
                     record_action(page, "text.regex_rep", "fill", "WASM")
                     record_action(page, "text.regex_btn")
@@ -582,7 +704,7 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
                     record_action(page, "text.diff_left", "fill", "alpha\nbeta")
                     record_action(page, "text.diff_right", "fill", "alpha\ngamma")
                     record_action(page, "text.diff_btn")
-                    record_action(page, "text.diff_output", "focus")
+                    page.wait_for_selector('[data-testid="text.diff_table"]')
                     record_action(page, "text.tab.cite")
                     record_action(page, "text.cite_author", "fill", "Ada Lovelace")
                     record_action(page, "text.cite_title", "fill", "Notes on Babbage")
@@ -600,6 +722,8 @@ def test_v2_ui_end_to_end_and_viewports() -> None:
                     assert lat < 400.0
                     assert "Rk9TU0V2ZXJ5dGhpbmc" in page.locator('[data-testid="encoding.output"]').input_value()
                     record_action(page, "encoding.output", "focus")
+                    record_action(page, "encoding.swap_btn")
+                    record_action(page, "encoding.copy_btn")
                     record_action(page, "encoding.save_file_btn")
 
                 record_action(page, "tool.back")

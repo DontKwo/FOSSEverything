@@ -212,12 +212,26 @@ export function MoreOptionsMenu({
   );
 }
 
+export function LabeledField({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <label className="foss-field-group">
+      <span className="foss-field-label">{label}</span>
+      {children}
+    </label>
+  );
+}
+
 export function WheelSafeNumberInput({
   value,
   onChange,
   ariaLabel,
   id,
-  testId = 'numeric.input',
   min,
   max,
   step = 'any',
@@ -226,14 +240,13 @@ export function WheelSafeNumberInput({
   onChange: (nextVal: number) => void;
   ariaLabel: string;
   id?: string;
-  testId?: string;
   min?: number;
   max?: number;
   step?: string | number;
 }): React.ReactElement {
   return (
     <input
-      id={id || testId}
+      id={id}
       data-testid="numeric.input"
       type="number"
       aria-label={ariaLabel}
@@ -263,8 +276,25 @@ export function StyledFilePicker({
   onSelectFiles: (files: File[]) => void;
   fileName?: string;
 }): React.ReactElement {
+  const [dragging, setDragging] = useState<boolean>(false);
+
   return (
-    <label className="ui-file-dropzone ui-pulse-confirm" data-testid="file.picker">
+    <label
+      className="ui-file-dropzone ui-pulse-confirm"
+      data-testid="file.picker"
+      data-drag={dragging ? 'true' : 'false'}
+      onDragOver={(ev): void => {
+        ev.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(): void => setDragging(false)}
+      onDrop={(ev): void => {
+        ev.preventDefault();
+        setDragging(false);
+        const dropped = ev.dataTransfer.files ? Array.from(ev.dataTransfer.files) : [];
+        if (dropped.length > 0) onSelectFiles(dropped);
+      }}
+    >
       <input
         type="file"
         data-testid="file.picker.input"
@@ -276,7 +306,7 @@ export function StyledFilePicker({
           if (picked.length > 0) onSelectFiles(picked);
         }}
       />
-      <span>{fileName ? `Loaded: ${fileName} (drop or click to replace)` : label}</span>
+      <span>{dragging ? 'Drop files to load' : fileName ? `Loaded: ${fileName} (drop or click to replace)` : label}</span>
     </label>
   );
 }

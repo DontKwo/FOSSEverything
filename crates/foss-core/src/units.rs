@@ -151,7 +151,14 @@ fn parse_compound_unit(expr: &str) -> CoreResult<(f64, [i8; 5])> {
             let trimmed = token.trim();
             if !trimmed.is_empty() {
                 let (base, pow) = if let Some((b, p)) = trimmed.split_once('^') {
-                    (b.trim(), p.trim().parse::<i8>().map_err(|_| CoreError::InvalidInput(format!("Invalid exponent in '{trimmed}'")))?)
+                    let parsed = p
+                        .trim()
+                        .parse::<i8>()
+                        .map_err(|_| CoreError::InvalidInput(format!("Invalid exponent in '{trimmed}'")))?;
+                    if !(-12..=12).contains(&parsed) {
+                        return Err(CoreError::InvalidInput(format!("Exponent out of range (-12..=12): '{trimmed}'")));
+                    }
+                    (b.trim(), parsed)
                 } else {
                     (trimmed, 1)
                 };
@@ -160,7 +167,12 @@ fn parse_compound_unit(expr: &str) -> CoreResult<(f64, [i8; 5])> {
                 let signed_pow = if denom { -pow } else { pow };
                 factor *= unit.factor.powi(i32::from(signed_pow));
                 for (d_idx, d_val) in unit.dims.iter().enumerate() {
-                    dims[d_idx] += d_val * signed_pow;
+                    let scaled = d_val
+                        .checked_mul(signed_pow)
+                        .ok_or_else(|| CoreError::InvalidInput("Unit exponent dimension overflow".into()))?;
+                    dims[d_idx] = dims[d_idx]
+                        .checked_add(scaled)
+                        .ok_or_else(|| CoreError::InvalidInput("Unit exponent dimension overflow".into()))?;
                 }
             }
             token.clear();

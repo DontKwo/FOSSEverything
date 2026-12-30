@@ -6,13 +6,17 @@ license = "MIT"
 description = "Pure Rust computational engine for FOSSEverything across desktop and WebAssembly."
 
 [dependencies]
+aes-gcm = "0.10"
 base64 = "0.22"
 csv = "1.4"
 flate2 = "1.1"
+getrandom = { version = "0.2", features = ["js"] }
 hex = "0.4"
+hmac = "0.12"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 lopdf = { version = "0.36", default-features = false }
 lzma-rs = "0.3"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac", "sha2"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 quick-xml = "0.37"

@@ -220,7 +220,6 @@ export function CustomizeModal({
           <label className="foss-col-stack">
             <span>Corner Radius (px)</span>
             <WheelSafeNumberInput
-              testId="custom.radius"
               ariaLabel="Corner Radius"
               value={prefs.radiusPx}
               min={0}
@@ -232,7 +231,6 @@ export function CustomizeModal({
           <label className="foss-col-stack">
             <span>Border Width (px)</span>
             <WheelSafeNumberInput
-              testId="custom.border_w"
               ariaLabel="Border Width"
               value={prefs.borderPx}
               min={0}
@@ -244,7 +242,6 @@ export function CustomizeModal({
           <label className="foss-col-stack">
             <span>Interface Scale ({Math.round(prefs.scale * 100)}%)</span>
             <WheelSafeNumberInput
-              testId="custom.scale"
               ariaLabel="Interface Scale"
               value={Math.round(prefs.scale * 100)}
               min={50}

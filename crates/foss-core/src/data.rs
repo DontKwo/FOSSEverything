@@ -438,11 +438,33 @@ pub fn handle_data_method(method: &str, params: &Value) -> CoreResult<Option<Val
         "data_diff_schema" => {
             let left = parse_data(req_str(params, "left")?, "json")?;
             let right = parse_data(req_str(params, "right")?, "json")?;
-            let l_props = left.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
-            let r_props = right.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
-            let added: Vec<String> = r_props.keys().filter(|k| !l_props.contains_key(*k)).cloned().collect();
-            let removed: Vec<String> = l_props.keys().filter(|k| !r_props.contains_key(*k)).cloned().collect();
-            let changed: Vec<String> = l_props.iter().filter(|(k, v)| r_props.get(*k).is_some_and(|rv| rv != *v)).map(|(k, _)| k.clone()).collect();
+            fn diff_props(prefix: &str, l: &Value, r: &Value, added: &mut Vec<String>, removed: &mut Vec<String>, changed: &mut Vec<String>) {
+                let lp = l.get("properties").and_then(Value::as_object);
+                let rp = r.get("properties").and_then(Value::as_object);
+                if let (Some(l_map), Some(r_map)) = (lp, rp) {
+                    for (k, rv) in r_map {
+                        let path = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
+                        match l_map.get(k) {
+                            None => added.push(path),
+                            Some(lv) if lv != rv => {
+                                if lv.get("properties").is_some() && rv.get("properties").is_some() {
+                                    diff_props(&path, lv, rv, added, removed, changed);
+                                } else {
+                                    changed.push(path);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    for k in l_map.keys() {
+                        if !r_map.contains_key(k) {
+                            removed.push(if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") });
+                        }
+                    }
+                }
+            }
+            let (mut added, mut removed, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+            diff_props("", &left, &right, &mut added, &mut removed, &mut changed);
             Ok(Some(json!({ "ok": true, "added": added, "removed": removed, "changed": changed })))
         }
         "data_inspect_structure" => {
@@ -525,25 +547,42 @@ pub fn handle_data_method(method: &str, params: &Value) -> CoreResult<Option<Val
             Ok(Some(json!({ "ok": true, "description": describe_cron(expr)? })))
         }
         "data_ics_generate" => {
-            let summary = opt_str(params, "summary", "Event");
+            let esc_ics = |s: &str| s.replace('\\', "\\\\").replace(',', "\\,").replace(';', "\\;").replace("\r\n", "\\n").replace('\n', "\\n");
+            let summary = esc_ics(opt_str(params, "summary", "Event"));
             let dtstart = opt_str(params, "dtstart", "20261230T090000Z");
             let dtend = opt_str(params, "dtend", "20261230T100000Z");
-            let location = opt_str(params, "location", "");
-            let description = opt_str(params, "description", "");
+            let location = esc_ics(opt_str(params, "location", ""));
+            let description = esc_ics(opt_str(params, "description", ""));
+            let uid = opt_str(params, "uid", "foss-event-2026@local");
             let ics = format!(
-                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//FOSSEverything//EN\r\nBEGIN:VEVENT\r\nSUMMARY:{summary}\r\nDTSTART:{dtstart}\r\nDTEND:{dtend}\r\nLOCATION:{location}\r\nDESCRIPTION:{description}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//FOSSEverything//EN\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nDTSTAMP:20261230T000000Z\r\nSUMMARY:{summary}\r\nDTSTART:{dtstart}\r\nDTEND:{dtend}\r\nLOCATION:{location}\r\nDESCRIPTION:{description}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
             );
             Ok(Some(json!({ "ok": true, "ics": ics })))
         }
         "data_ics_parse" => {
             let text = req_str(params, "text")?;
+            let unfolded = text.replace("\r\n ", "").replace("\r\n\t", "").replace("\n ", "").replace("\n\t", "");
             let mut fields = BTreeMap::new();
-            for line in text.lines() {
-                if let Some((k, v)) = line.trim().split_once(':') {
-                    fields.insert(k.to_string(), v.to_string());
+            let mut events = Vec::new();
+            let mut cur_event: Option<BTreeMap<String, String>> = None;
+            for line in unfolded.lines() {
+                let trimmed = line.trim();
+                if trimmed == "BEGIN:VEVENT" {
+                    cur_event = Some(BTreeMap::new());
+                } else if trimmed == "END:VEVENT" {
+                    if let Some(event_map) = cur_event.take() {
+                        events.push(event_map);
+                    }
+                } else if let Some((raw_key, raw_val)) = trimmed.split_once(':') {
+                    let key_name = raw_key.split(';').next().unwrap_or(raw_key).to_string();
+                    let decoded_val = raw_val.replace("\\n", "\n").replace("\\,", ",").replace("\\;", ";");
+                    if let Some(event_map) = cur_event.as_mut() {
+                        event_map.insert(key_name.clone(), decoded_val.clone());
+                    }
+                    fields.insert(key_name, decoded_val);
                 }
             }
-            Ok(Some(json!({ "ok": true, "fields": fields })))
+            Ok(Some(json!({ "ok": true, "fields": fields, "events": events, "count": events.len() })))
         }
         "data_random_value" | "make_hex" | "make_lorem" => {
             let kind = if method == "make_hex" { "hex" } else if method == "make_lorem" { "lorem" } else { opt_str(params, "kind", "uuid") };

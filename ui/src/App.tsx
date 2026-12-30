@@ -3,9 +3,11 @@ import { IconCrossfade, RubberBandScroll } from './astryx/MotionPrimitives';
 import { CommandPalette } from './components/CommandPalette';
 import { CustomizeModal } from './components/CustomizeModal';
 import { ToolHeader } from './components/ToolHeader';
+import { ActionGlyph, categoryTintForTool, StudioIcon } from './components/ToolIcons';
 import { callApi, ensureWasmReady, isTauriDesktop } from './lib/bridge';
 import { TOOL_CATALOG, TOOL_CATEGORIES } from './lib/catalog';
 import { applyPreferencesToDom, loadPreferences, savePreferences, type WorkspacePreferences } from './lib/store';
+import { THEME_PRESETS } from './lib/themes';
 import { DataStudio, EncodingStudio, TextWordStudio, UnitConverterStudio } from './studios/DataTextStudios';
 import { MarkdownStudio, OcrStudio, PdfStudio, ResumeStudio } from './studios/DocumentStudios';
 import { ArchiveStudio, CompressorStudio, ConverterStudio, MediaStudio, RenamerStudio } from './studios/FileMediaStudios';
@@ -36,6 +38,7 @@ export function App(): React.ReactElement {
   const [status, setStatus] = useState<{ msg: string; err: boolean }>({ msg: '', err: false });
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
   const [customOpen, setCustomOpen] = useState<boolean>(false);
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
 
   useEffect(() => {
     applyPreferencesToDom(prefs);
@@ -50,6 +53,8 @@ export function App(): React.ReactElement {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
         ev.preventDefault();
         setPaletteOpen((v) => !v);
+      } else if (ev.key === 'Escape') {
+        setDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -64,6 +69,7 @@ export function App(): React.ReactElement {
 
   const openStudio = (id: string): void => {
     setActiveTool(id);
+    setDrawerOpen(false);
     setStatus({ msg: '', err: false });
     if (id !== 'home') {
       setPrefs((prev) => ({
@@ -83,8 +89,8 @@ export function App(): React.ReactElement {
   };
 
   const toggleLightDark = (): void => {
-    const isLight = prefs.themeId === 'daylight' || prefs.themeId === 'sepia' || prefs.themeId === 'burnt_orange';
-    setPrefs((prev) => ({ ...prev, themeId: isLight ? 'obsidian' : 'daylight', customTokens: {} }));
+    const scheme = THEME_PRESETS.find((p) => p.id === prefs.themeId)?.scheme ?? 'dark';
+    setPrefs((prev) => ({ ...prev, themeId: scheme === 'light' ? 'obsidian' : 'daylight', customTokens: {} }));
   };
 
   const onStatus = (msg: string, err: boolean = false): void => {
@@ -94,14 +100,7 @@ export function App(): React.ReactElement {
   const renderActiveStudio = (): React.ReactElement => {
     switch (activeTool) {
       case 'home':
-        return (
-          <HomeHub
-            prefs={prefs}
-            onOpenTool={openStudio}
-            onToggleFavorite={toggleFavorite}
-            onOpenCustomize={() => setCustomOpen(true)}
-          />
-        );
+        return <HomeHub prefs={prefs} onOpenTool={openStudio} onToggleFavorite={toggleFavorite} />;
       case 'pdf': return <PdfStudio onStatus={onStatus} />;
       case 'ocr': return <OcrStudio onStatus={onStatus} />;
       case 'markdown': return <MarkdownStudio onStatus={onStatus} />;
@@ -126,32 +125,87 @@ export function App(): React.ReactElement {
       case 'text_tools': return <TextWordStudio onStatus={onStatus} />;
       case 'encoding': return <EncodingStudio onStatus={onStatus} />;
       default:
-        return <HomeHub prefs={prefs} onOpenTool={openStudio} onToggleFavorite={toggleFavorite} onOpenCustomize={() => setCustomOpen(true)} />;
+        return <HomeHub prefs={prefs} onOpenTool={openStudio} onToggleFavorite={toggleFavorite} />;
     }
   };
 
-  const isLightTheme = prefs.themeId === 'daylight' || prefs.themeId === 'sepia' || prefs.themeId === 'burnt_orange';
+  const isLightTheme = (THEME_PRESETS.find((p) => p.id === prefs.themeId)?.scheme ?? 'dark') === 'light';
   const showSidebar = prefs.navLayout === 'left-rail' || prefs.navLayout === 'compact-rail';
+
+  const renderSidebarList = (compact: boolean): React.ReactElement => (
+    <div className="foss-nav-list">
+      <button
+        type="button"
+        data-testid="sidebar.home"
+        data-active={activeTool === 'home' ? 'true' : 'false'}
+        className="ui-nav-item"
+        onClick={() => openStudio('home')}
+      >
+        <span className="foss-icon-badge foss-icon-badge-sm" data-tint="utils">
+          <StudioIcon id="collage" size={14} />
+        </span>
+        <span>Studio Hub</span>
+      </button>
+      {TOOL_CATEGORIES.filter((cat) => !prefs.hiddenCategories.includes(cat)).map((cat) => (
+        <div key={cat} className="foss-nav-group">
+          <div className="foss-sidebar-cat">{cat}</div>
+          {TOOL_CATALOG.filter((tool) => tool.category === cat).map((tool) => (
+            <button
+              key={tool.id}
+              type="button"
+              data-testid={`sidebar.${tool.id}`}
+              data-active={activeTool === tool.id ? 'true' : 'false'}
+              className="ui-nav-item"
+              onClick={() => openStudio(tool.id)}
+            >
+              <span className="foss-icon-badge foss-icon-badge-sm" data-tint={categoryTintForTool(tool.id)}>
+                <StudioIcon id={tool.id} size={14} />
+              </span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{compact ? tool.navName : tool.name}</span>
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div data-testid="app.root" className="foss-shell-root">
-      <header data-testid="app.topbar" className="foss-topbar">
-        <div className="foss-row-wrap">
-          <button type="button" data-testid="nav.home" data-frequency="frequent" className={activeTool === 'home' ? 'ui-btn-primary' : ''} onClick={() => openStudio('home')}>
+      <header data-testid="app.topbar" className="foss-topbar" style={{ flexWrap: 'nowrap' }}>
+        <div className="foss-row-wrap" style={{ flexWrap: 'nowrap', minWidth: 0 }}>
+          <button
+            type="button"
+            data-testid="nav.drawer_toggle"
+            className="ui-btn-ghost foss-mobile-only"
+            aria-label="Open studio navigation"
+            onClick={() => setDrawerOpen((v) => !v)}
+          >
+            <ActionGlyph name="menu" />
+          </button>
+          <button
+            type="button"
+            data-testid="nav.home"
+            data-frequency="frequent"
+            className="ui-btn-ghost"
+            style={{ fontWeight: 700 }}
+            onClick={() => openStudio('home')}
+          >
             FOSSEverything
           </button>
-          <button type="button" data-testid="nav.palette" data-frequency="frequent" onClick={() => setPaletteOpen(true)}>
-            Search (Ctrl+K)
+          <button type="button" data-testid="nav.palette" data-frequency="frequent" className="ui-btn-ghost" aria-label="Search studios" onClick={() => setPaletteOpen(true)}>
+            <ActionGlyph name="search" />
+            <span className="foss-hide-mobile">Search (Ctrl+K)</span>
           </button>
         </div>
 
-        <div className="foss-row-wrap">
-          <button type="button" data-testid="main.toggle_theme" data-frequency="frequent" onClick={toggleLightDark}>
+        <div className="foss-row-wrap" style={{ flexWrap: 'nowrap' }}>
+          <button type="button" data-testid="main.toggle_theme" data-frequency="frequent" className="ui-btn-ghost" aria-label="Toggle theme" onClick={toggleLightDark}>
             <IconCrossfade active={!isLightTheme} whenActive={<SunGlyph />} whenIdle={<MoonGlyph />} label="Switch theme" />
-            <span>{isLightTheme ? 'Dark' : 'Light'}</span>
+            <span className="foss-hide-mobile">{isLightTheme ? 'Dark' : 'Light'}</span>
           </button>
-          <button type="button" data-testid="nav.customize" data-frequency="frequent" onClick={() => setCustomOpen(true)}>
-            Customize
+          <button type="button" data-testid="nav.customize" data-frequency="frequent" className="ui-btn-ghost" aria-label="Customize workspace" onClick={() => setCustomOpen(true)}>
+            <ActionGlyph name="sliders" />
+            <span className="foss-hide-mobile">Customize</span>
           </button>
         </div>
       </header>
@@ -163,10 +217,11 @@ export function App(): React.ReactElement {
               key={tool.id}
               type="button"
               data-testid={`nav.item.${tool.id}`}
-              className={activeTool === tool.id ? 'ui-btn-primary' : ''}
+              className={activeTool === tool.id ? 'ui-btn-primary' : 'ui-btn-ghost'}
               onClick={() => openStudio(tool.id)}
             >
-              {tool.navName}
+              <StudioIcon id={tool.id} size={14} />
+              <span>{tool.navName}</span>
             </button>
           ))}
         </nav>
@@ -178,26 +233,22 @@ export function App(): React.ReactElement {
             aria-label="Studios Navigation"
             className={`foss-sidebar foss-sidebar-desktop ${prefs.navLayout === 'compact-rail' ? 'foss-sidebar-compact' : ''}`}
           >
-            <RubberBandScroll>
-              {TOOL_CATEGORIES.filter((cat) => !prefs.hiddenCategories.includes(cat)).map((cat) => (
-                <div key={cat} className="foss-col-stack">
-                  <div className="foss-sidebar-cat">{cat}</div>
-                  {TOOL_CATALOG.filter((tool) => tool.category === cat).map((tool) => (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      data-testid={`sidebar.${tool.id}`}
-                      className={activeTool === tool.id ? 'ui-btn-primary' : ''}
-                      style={{ justifyContent: 'flex-start', width: '100%' }}
-                      onClick={() => openStudio(tool.id)}
-                    >
-                      {prefs.navLayout === 'compact-rail' ? tool.navName : tool.name}
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </RubberBandScroll>
+            <RubberBandScroll>{renderSidebarList(prefs.navLayout === 'compact-rail')}</RubberBandScroll>
           </aside>
+        ) : null}
+
+        {drawerOpen ? (
+          <div className="foss-drawer-scrim foss-mobile-only" role="presentation">
+            <aside aria-label="Mobile Studio Drawer" data-testid="nav.drawer" className="foss-drawer-panel">
+              <div className="foss-row-wrap" style={{ justifyContent: 'space-between', marginBottom: 'var(--sp-2)' }}>
+                <strong>All 23 Studios</strong>
+                <button type="button" data-testid="nav.drawer_close" className="ui-btn-ghost" aria-label="Close drawer" onClick={() => setDrawerOpen(false)}>
+                  <ActionGlyph name="x" />
+                </button>
+              </div>
+              {renderSidebarList(false)}
+            </aside>
+          </div>
         ) : null}
 
         <RubberBandScroll className="foss-main-scroll">
@@ -210,6 +261,7 @@ export function App(): React.ReactElement {
                 onToggleFavorite={() => toggleFavorite(activeTool)}
                 status={status.msg}
                 isError={status.err}
+                onClearStatus={() => setStatus({ msg: '', err: false })}
               />
             ) : null}
             {renderActiveStudio()}

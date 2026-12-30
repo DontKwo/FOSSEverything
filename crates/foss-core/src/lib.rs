@@ -85,10 +85,12 @@ pub static DESKTOP_ONLY_PREFIXES: &[&str] = &[
     "data_brokers_run_autopilot",
     "data_hdf5_",
     "pdf_to_docx",
+    "pdf_protect",
+    "pdf_unlock",
     "pdf_sign",
     "pdf_verify_signatures",
     "pdf_create_searchable_pdf",
-    "converter_import_playlist",
+    "data_hdf5_",
 ];
 
 pub fn is_desktop_only_method(method: &str) -> bool {

@@ -4,21 +4,19 @@ on:
   push:
     branches:
       - main
-    tags:
-      - "v*"
+      - feat/redesign-v2
   pull_request:
     branches:
       - main
+      - feat/redesign-v2
   workflow_dispatch:
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v') }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/feat/redesign-v2' }}
 
 jobs:
   version:
@@ -26,34 +24,48 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
       tag: ${{ steps.ver.outputs.tag }}
+      prerelease: ${{ steps.ver.outputs.prerelease }}
+      make_latest: ${{ steps.ver.outputs.make_latest }}
     steps:
       - name: Checkout tags
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           fetch-tags: true
-      - name: Compute Next SemVer Release Version
+      - name: Compute Next SemVer or Branch Prerelease Version
         id: ver
         shell: python
         run: |
           import os, re, subprocess
           ref = os.environ.get("GITHUB_REF", "")
-          tag_match = re.match(r"^refs/tags/v(\d+\.\d+\.\d+)$", ref.strip())
-          if tag_match:
-              ver_str = tag_match.group(1)
+          run_num = os.environ.get("GITHUB_RUN_NUMBER", "1")
+          run_attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
+          subprocess.run(["git", "fetch", "--tags", "--force"], check=False)
+          raw_tags = subprocess.check_output(["git", "tag", "--list", "v*"], text=True).splitlines()
+          semvers = []
+          for t in raw_tags:
+              m = re.match(r"^v(\d+)\.(\d+)\.(\d+)$", t.strip())
+              if m:
+                  semvers.append(tuple(int(x) for x in m.groups()))
+          base = max(semvers) if semvers else (2, 0, 0)
+          if ref == "refs/heads/main":
+              floor = (2, 0, 0)
+              nxt = max((base[0], base[1], base[2] + 1), floor)
+              ver_str = f"{nxt[0]}.{nxt[1]}.{nxt[2]}"
+              prerelease = "false"
+              make_latest = "true"
+          elif ref == "refs/heads/feat/redesign-v2":
+              floor = (2, 0, 0)
+              top = max(base, floor)
+              ver_str = f"{top[0]}.{top[1]}.{top[2]}-redesign-v2.{run_num}.{run_attempt}"
+              prerelease = "true"
+              make_latest = "false"
           else:
-              subprocess.run(["git", "fetch", "--tags", "--force"], check=False)
-              raw_tags = subprocess.check_output(["git", "tag", "--list", "v*"], text=True).splitlines()
-              semvers = []
-              for t in raw_tags:
-                  m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)$", t.strip())
-                  if m:
-                      semvers.append(tuple(int(x) for x in m.groups()))
-              base = max(semvers) if semvers else (2, 0, 0)
-              next_ver = (base[0], base[1], base[2] + 1) if f"v{base[0]}.{base[1]}.{base[2]}" in raw_tags else base
-              ver_str = f"{next_ver[0]}.{next_ver[1]}.{next_ver[2]}"
+              ver_str = f"0.0.0-pr.{run_num}.{run_attempt}"
+              prerelease = "true"
+              make_latest = "false"
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-              f.write(f"version={ver_str}\ntag=v{ver_str}\n")
+              f.write(f"version={ver_str}\ntag=v{ver_str}\nprerelease={prerelease}\nmake_latest={make_latest}\n")
 
   lint-and-test:
     runs-on: ubuntu-latest
@@ -144,13 +156,16 @@ jobs:
         with:
           name: web-dist
           path: ui/dist
-      - name: Build Windows Tauri Binary and Self-Test
+      - name: Build Windows Tauri Binary and Package Portable Archive
         run: |
           cargo build --release -p fosseverything_desktop
           .\target\release\FOSSEverything.exe --self-test
-          mkdir -Force release-assets | Out-Null
-          Copy-Item target\release\FOSSEverything.exe release-assets\FOSSEverything-Windows.exe
-          Compress-Archive -Path release-assets\FOSSEverything-Windows.exe -DestinationPath release-assets\FOSSEverything-Windows-Portable.zip -Force
+          mkdir -Force release-assets, stage\FOSSEverything | Out-Null
+          Copy-Item target\release\FOSSEverything.exe stage\FOSSEverything\FOSSEverything.exe
+          Copy-Item -Recurse app stage\FOSSEverything\app
+          Get-ChildItem -Path stage\FOSSEverything\app -Include __pycache__,*.pyc -Recurse | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          .\stage\FOSSEverything\FOSSEverything.exe --self-test
+          Compress-Archive -Path stage\FOSSEverything\* -DestinationPath release-assets\FOSSEverything-Windows-Portable.zip -Force
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v7
         with:
@@ -172,12 +187,15 @@ jobs:
         with:
           name: web-dist
           path: ui/dist
-      - name: Build macOS Binary and Self-Test
+      - name: Build macOS Binary and Package Archive
         run: |
           cargo build --release -p fosseverything_desktop
           ./target/release/FOSSEverything --self-test
           mkdir -p release-assets stage
           cp target/release/FOSSEverything stage/FOSSEverything
+          cp -R app stage/app
+          find stage/app -name '__pycache__' -o -name '*.pyc' | xargs rm -rf
+          ./stage/FOSSEverything --self-test
           tar -czf release-assets/FOSSEverything-macOS.tar.gz -C stage .
       - name: Upload macOS Artifact
         uses: actions/upload-artifact@v7
@@ -204,14 +222,17 @@ jobs:
         with:
           name: web-dist
           path: ui/dist
-      - name: Build Linux Binary and Self-Test
+      - name: Build Linux Binary and Package Archive
         run: |
           cargo build --release -p fosseverything_desktop
           ./target/release/FOSSEverything --self-test
           mkdir -p release-assets stage/FOSSEverything
           cp target/release/FOSSEverything stage/FOSSEverything/FOSSEverything
+          cp -R app stage/FOSSEverything/app
+          find stage/FOSSEverything/app -name '__pycache__' -o -name '*.pyc' | xargs rm -rf
           cp installer/install-linux.sh stage/install.sh
           chmod +x stage/install.sh stage/FOSSEverything/FOSSEverything
+          ./stage/FOSSEverything/FOSSEverything --self-test
           tar -czf release-assets/FOSSEverything-Linux.tar.gz -C stage .
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v7
@@ -245,7 +266,7 @@ jobs:
           rm -rf android/app/src/main/assets
           mkdir -p android/app/src/main/assets
           cp -r ui/dist/* android/app/src/main/assets/
-      - name: Build Signed Release APK
+      - name: Build and Verify Signed Release APK
         env:
           SIGNING_KEY_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           SIGNING_KEY_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -272,6 +293,10 @@ jobs:
           rm -f app/release-keystore.jks
           mkdir -p ../release-assets
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify "$APK_SRC"
+          fi
           cp "$APK_SRC" ../release-assets/FOSSEverything-Android.apk
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v7
@@ -312,7 +337,7 @@ jobs:
 
   release:
     needs: [version, lint-and-test, build-windows, build-macos, build-linux, build-android]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/redesign-v2')
     permissions:
       contents: write
       id-token: write
@@ -332,26 +357,71 @@ jobs:
           cp artifacts/macos-package/FOSSEverything-macOS.tar.gz dist-release/
           cp artifacts/linux-package/FOSSEverything-Linux.tar.gz dist-release/
           cp artifacts/android-package/FOSSEverything-Android.apk dist-release/
+          (cd artifacts/web-dist && zip -r ../../dist-release/FOSSEverything-Web-Portable.zip .)
           cd dist-release
           sha256sum FOSSEverything-* > SHA256SUMS.txt
-      - name: Tag Commit on Main
-        if: github.ref == 'refs/heads/main'
+      - name: Tag Commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -f "${{ needs.version.outputs.tag }}"
-          git push origin "refs/tags/${{ needs.version.outputs.tag }}" --force
-      - name: Publish GitHub Release
+          TAG="${{ needs.version.outputs.tag }}"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            EXISTING=$(git rev-parse "${TAG}^{commit}")
+            if [ "$EXISTING" != "${{ github.sha }}" ]; then
+              echo "Tag $TAG already points to $EXISTING, expected ${{ github.sha }}" >&2
+              exit 1
+            fi
+          else
+            git tag "$TAG" "${{ github.sha }}"
+            git push origin "refs/tags/$TAG"
+          fi
+      - name: Publish GitHub Release (Main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: FOSSEverything ${{ needs.version.outputs.tag }}
           prerelease: false
           make_latest: "true"
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             dist-release/FOSSEverything-Windows-Portable.zip
             dist-release/FOSSEverything-macOS.tar.gz
             dist-release/FOSSEverything-Linux.tar.gz
             dist-release/FOSSEverything-Android.apk
+            dist-release/FOSSEverything-Web-Portable.zip
             dist-release/SHA256SUMS.txt
+      - name: Publish Branch Prerelease (feat/redesign-v2)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/redesign-v2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ needs.version.outputs.tag }}"
+          gh release create "$TAG" \
+            --target "${{ github.sha }}" \
+            --title "FOSSEverything $TAG (v2 Preview)" \
+            --notes "Automated build from branch \`feat/redesign-v2\` (${{ github.sha }})." \
+            --prerelease \
+            --latest=false \
+            dist-release/FOSSEverything-Windows-Portable.zip \
+            dist-release/FOSSEverything-macOS.tar.gz \
+            dist-release/FOSSEverything-Linux.tar.gz \
+            dist-release/FOSSEverything-Android.apk \
+            dist-release/FOSSEverything-Web-Portable.zip \
+            dist-release/SHA256SUMS.txt
+      - name: Verify Live Release Asset URLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ needs.version.outputs.tag }}"
+          for asset in \
+            FOSSEverything-Windows-Portable.zip \
+            FOSSEverything-macOS.tar.gz \
+            FOSSEverything-Linux.tar.gz \
+            FOSSEverything-Android.apk \
+            FOSSEverything-Web-Portable.zip \
+            SHA256SUMS.txt; do
+            curl -fsSL -o /dev/null "https://github.com/${{ github.repository }}/releases/download/${TAG}/${asset}"
+          done

@@ -1,7 +1,22 @@
-use pulldown_cmark::{html, Options, Parser};
+use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag};
 use serde_json::{json, Value};
 
 use crate::{opt_str, req_str, CoreResult};
+
+fn esc_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+fn is_safe_url(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    !lower.starts_with("javascript:")
+        && !lower.starts_with("vbscript:")
+        && !lower.starts_with("data:text/html")
+}
 
 pub fn render_markdown_html(markdown: &str, flavor: &str) -> String {
     let mut opts = Options::empty();
@@ -12,7 +27,18 @@ pub fn render_markdown_html(markdown: &str, flavor: &str) -> String {
         opts.insert(Options::ENABLE_TASKLISTS);
         opts.insert(Options::ENABLE_HEADING_ATTRIBUTES);
     }
-    let parser = Parser::new_ext(markdown, opts);
+    let parser = Parser::new_ext(markdown, opts).map(|event| match event {
+        Event::Html(raw) | Event::InlineHtml(raw) => Event::Text(raw),
+        Event::Start(Tag::Link { link_type, dest_url, title, id }) if !is_safe_url(&dest_url) => {
+            Event::Start(Tag::Link {
+                link_type,
+                dest_url: CowStr::Borrowed("#"),
+                title,
+                id,
+            })
+        }
+        other => other,
+    });
     let mut body = String::new();
     html::push_html(&mut body, parser);
     body
@@ -20,13 +46,14 @@ pub fn render_markdown_html(markdown: &str, flavor: &str) -> String {
 
 pub fn build_document_html(markdown: &str, title: &str, theme: &str) -> String {
     let body = render_markdown_html(markdown, "gfm");
+    let safe_title = esc_html(title);
     let (bg, fg, code_bg, border) = if theme == "dark" {
         ("#0b0f17", "#e6edf3", "#161b22", "#2a364d")
     } else {
         ("#ffffff", "#1f2328", "#f6f8fa", "#d0d7de")
     };
     format!(
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{title}</title>\
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{safe_title}</title>\
         <style>body{{background:{bg};color:{fg};font-family:system-ui,sans-serif;max-width:860px;margin:40px auto;padding:0 24px;line-height:1.65}}\
         pre,code{{background:{code_bg};border:1px solid {border};border-radius:6px;padding:2px 6px}}pre{{padding:14px;overflow:auto}}\
         table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid {border};padding:8px 12px;text-align:left}}\

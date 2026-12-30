@@ -45,9 +45,15 @@ export function loadPreferences(): WorkspacePreferences {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_PREFERENCES };
     const parsed = JSON.parse(raw) as Partial<WorkspacePreferences>;
+    const radiusPx = typeof parsed.radiusPx === 'number' ? Math.max(0, Math.min(16, parsed.radiusPx)) : DEFAULT_PREFERENCES.radiusPx;
+    const borderPx = typeof parsed.borderPx === 'number' ? Math.max(0, Math.min(2, parsed.borderPx)) : DEFAULT_PREFERENCES.borderPx;
+    const scale = typeof parsed.scale === 'number' ? Math.max(0.5, Math.min(2.5, parsed.scale)) : DEFAULT_PREFERENCES.scale;
     return {
       ...DEFAULT_PREFERENCES,
       ...parsed,
+      radiusPx,
+      borderPx,
+      scale,
       customTokens: { ...DEFAULT_PREFERENCES.customTokens, ...(parsed.customTokens || {}) },
     };
   } catch {
@@ -75,8 +81,18 @@ export function applyPreferencesToDom(prefs: WorkspacePreferences): void {
   const preset = THEME_PRESETS.find((p) => p.id === prefs.themeId) || THEME_PRESETS[0];
   const merged: ThemeTokens = { ...preset.tokens, ...prefs.customTokens };
 
+  const hex = merged.bg.trim();
+  let effectiveScheme = preset.scheme;
+  if (/^#[0-9a-f]{6}$/i.test(hex)) {
+    const r = parseInt(hex.slice(1, 3), 16) / 255;
+    const g = parseInt(hex.slice(3, 5), 16) / 255;
+    const b = parseInt(hex.slice(5, 7), 16) / 255;
+    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    effectiveScheme = luma >= 0.5 ? 'light' : 'dark';
+  }
+
   root.setAttribute('data-theme', preset.id);
-  root.setAttribute('data-color-scheme', preset.scheme);
+  root.setAttribute('data-color-scheme', effectiveScheme);
   root.setAttribute('data-density', prefs.density);
   root.setAttribute('data-motion', prefs.motion);
 

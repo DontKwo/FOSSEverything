@@ -5,6 +5,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -75,33 +76,85 @@ fn network_db_conn() -> Result<&'static Mutex<Connection>, String> {
     res.as_ref().map_err(Clone::clone)
 }
 
+fn split_host_port(addr: &str) -> (&str, i64) {
+    if let Some((ip, port_s)) = addr.rsplit_once(':') {
+        let clean_ip = ip.trim_start_matches('[').trim_end_matches(']');
+        return (clean_ip, port_s.parse::<i64>().unwrap_or(0));
+    }
+    (addr, 0)
+}
+
 fn list_os_connections() -> Value {
+    #[cfg(windows)]
     let output = new_cmd("netstat").args(["-ano"]).output();
+    #[cfg(not(windows))]
+    let output = new_cmd("sh").args(["-c", "ss -tunapH 2>/dev/null || netstat -anp 2>/dev/null"]).output();
+    let Ok(out) = output else {
+        return json!({ "ok": false, "error": "Failed to execute OS socket inspection command" });
+    };
+    if !out.status.success() && out.stdout.is_empty() {
+        let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return json!({ "ok": false, "error": if msg.is_empty() { "Socket listing returned non-zero status".into() } else { msg } });
+    }
     let mut rows = Vec::new();
-    if let Ok(out) = output {
-        let text = String::from_utf8_lossy(&out.stdout);
-        for line in text.lines() {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.len() >= 4 && (parts[0] == "TCP" || parts[0] == "UDP") {
-                let local = parts[1];
-                let foreign = parts[2];
-                let state = if parts[0] == "TCP" && parts.len() >= 5 { parts[3] } else { "STATELESS" };
-                let pid = parts.last().copied().unwrap_or("0");
-                let (remote_ip, remote_port) = foreign.rsplit_once(':').unwrap_or((foreign, "0"));
-                rows.push(json!({
-                    "protocol": parts[0],
-                    "local_addr": local,
-                    "remote_ip": remote_ip,
-                    "remote_port": remote_port.parse::<i64>().unwrap_or(0),
-                    "status": state,
-                    "pid": pid
-                }));
-            }
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in text.lines() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.is_empty() {
+            continue;
+        }
+        let p0 = parts[0].to_ascii_uppercase();
+        if !(p0.starts_with("TCP") || p0.starts_with("UDP")) {
+            continue;
+        }
+        if cfg!(windows) && parts.len() >= 4 {
+            let local = parts[1];
+            let foreign = parts[2];
+            let state = if parts.len() >= 5 && !parts[3].chars().all(|c| c.is_ascii_digit()) { parts[3] } else { "ACTIVE" };
+            let pid = parts.last().copied().unwrap_or("0");
+            let (remote_ip, remote_port) = split_host_port(foreign);
+            rows.push(json!({
+                "protocol": p0,
+                "local_addr": local,
+                "remote_ip": remote_ip,
+                "remote_port": remote_port,
+                "status": state,
+                "pid": pid
+            }));
+        } else if !cfg!(windows) && parts.len() >= 6 && (parts[2].chars().all(|c| c.is_ascii_digit()) || parts[1].contains('-')) {
+            // Linux `ss -tunapH` format: Proto State Recv-Q Send-Q Local Peer [Process]
+            let local = parts[4];
+            let foreign = parts[5];
+            let (remote_ip, remote_port) = split_host_port(foreign);
+            let proc_info = if parts.len() >= 7 { parts[6] } else { "0" };
+            rows.push(json!({
+                "protocol": p0,
+                "local_addr": local,
+                "remote_ip": remote_ip,
+                "remote_port": remote_port,
+                "status": parts[1],
+                "pid": proc_info
+            }));
+        } else if !cfg!(windows) && parts.len() >= 5 {
+            // POSIX `netstat -anp` format: Proto Recv-Q Send-Q Local Foreign [State] [PID]
+            let local = parts[3];
+            let foreign = parts[4];
+            let state = if parts.len() >= 6 { parts[5] } else { "ACTIVE" };
+            let pid = parts.last().copied().unwrap_or("0");
+            let (remote_ip, remote_port) = split_host_port(foreign);
+            rows.push(json!({
+                "protocol": p0,
+                "local_addr": local,
+                "remote_ip": remote_ip,
+                "remote_port": remote_port,
+                "status": state,
+                "pid": pid
+            }));
         }
     }
     if let Ok(lock) = network_db_conn() {
         if let Ok(conn) = lock.lock() {
-            for row in rows.iter().take(40) {
+            for row in rows.iter().take(60) {
                 let ip = row["remote_ip"].as_str().unwrap_or("");
                 let rport = row["remote_port"].as_i64().unwrap_or(0);
                 let status = row["status"].as_str().unwrap_or("");
@@ -125,7 +178,7 @@ fn list_os_connections() -> Value {
 fn handle_native_network_or_sherlock(method: &str, params: &Value) -> Option<Value> {
     match method {
         "network_get_connections" | "get_network_connections" => Some(list_os_connections()),
-        "network_history" | "network_stats" | "network_apps" => {
+        "network_history" => {
             let Ok(lock) = network_db_conn() else {
                 return Some(json!({ "ok": false, "error": "Database unavailable" }));
             };
@@ -153,25 +206,67 @@ fn handle_native_network_or_sherlock(method: &str, params: &Value) -> Option<Val
                 .unwrap_or_default();
             Some(json!({ "ok": true, "history": items, "count": items.len() }))
         }
-        "network_set_process_trust" | "network_manage_destinations" | "network_destination_status" => {
-            let ip = params.get("ip").and_then(Value::as_str).unwrap_or("");
-            let known = params.get("known").and_then(Value::as_bool).unwrap_or(true);
-            if let Ok(lock) = network_db_conn() {
-                if let Ok(conn) = lock.lock() {
-                    let _ = conn.execute("UPDATE destinations SET known = ?1 WHERE ip = ?2", rusqlite::params![known, ip]);
-                }
+        "network_stats" => {
+            let Ok(lock) = network_db_conn() else { return Some(json!({ "ok": false, "error": "Database unavailable" })); };
+            let Ok(conn) = lock.lock() else { return Some(json!({ "ok": false, "error": "Database lock failed" })); };
+            let total_logs: i64 = conn.query_row("SELECT COUNT(*) FROM connection_log", [], |r| r.get(0)).unwrap_or(0);
+            let total_dest: i64 = conn.query_row("SELECT COUNT(*) FROM destinations", [], |r| r.get(0)).unwrap_or(0);
+            let trusted: i64 = conn.query_row("SELECT COUNT(*) FROM destinations WHERE known = 1", [], |r| r.get(0)).unwrap_or(0);
+            Some(json!({ "ok": true, "total_logs": total_logs, "total_destinations": total_dest, "trusted_destinations": trusted, "untrusted_destinations": (total_dest - trusted).max(0) }))
+        }
+        "network_apps" => {
+            let Ok(lock) = network_db_conn() else { return Some(json!({ "ok": false, "error": "Database unavailable" })); };
+            let Ok(conn) = lock.lock() else { return Some(json!({ "ok": false, "error": "Database lock failed" })); };
+            let mut stmt = match conn.prepare("SELECT process_name, COUNT(*) FROM connection_log GROUP BY process_name ORDER BY COUNT(*) DESC LIMIT 50") {
+                Ok(s) => s,
+                Err(e) => return Some(json!({ "ok": false, "error": e.to_string() })),
+            };
+            let apps: Vec<Value> = stmt.query_map([], |r| Ok(json!({ "process_name": r.get::<_, String>(0)?, "events": r.get::<_, i64>(1)? }))).ok().map(|rows| rows.filter_map(Result::ok).collect()).unwrap_or_default();
+            Some(json!({ "ok": true, "apps": apps, "count": apps.len() }))
+        }
+        "network_destination_status" => {
+            let ip = params.get("ip").and_then(Value::as_str).unwrap_or("").trim();
+            if ip.is_empty() {
+                return Some(json!({ "ok": false, "error": "Missing IP address" }));
             }
+            let Ok(lock) = network_db_conn() else { return Some(json!({ "ok": false, "error": "Database unavailable" })); };
+            let Ok(conn) = lock.lock() else { return Some(json!({ "ok": false, "error": "Database lock failed" })); };
+            let known: bool = conn
+                .query_row("SELECT known FROM destinations WHERE ip = ?1", [ip], |r| r.get::<_, bool>(0))
+                .unwrap_or(false);
             Some(json!({ "ok": true, "ip": ip, "known": known }))
+        }
+        "network_set_process_trust" | "network_manage_destinations" => {
+            let ip = params.get("ip").and_then(Value::as_str).unwrap_or("").trim();
+            if ip.is_empty() {
+                return Some(json!({ "ok": false, "error": "Missing IP address" }));
+            }
+            let known = params.get("known").and_then(Value::as_bool).unwrap_or(true);
+            let Ok(lock) = network_db_conn() else { return Some(json!({ "ok": false, "error": "Database unavailable" })); };
+            let Ok(conn) = lock.lock() else { return Some(json!({ "ok": false, "error": "Database lock failed" })); };
+            match conn.execute(
+                "INSERT INTO destinations (ip, domain, known) VALUES (?1, '', ?2) ON CONFLICT(ip) DO UPDATE SET known = ?2, last_seen = CURRENT_TIMESTAMP",
+                rusqlite::params![ip, known],
+            ) {
+                Ok(_) => Some(json!({ "ok": true, "ip": ip, "known": known })),
+                Err(e) => Some(json!({ "ok": false, "error": e.to_string() })),
+            }
         }
         "sherlock_search" => {
             let username = params.get("username").and_then(Value::as_str).unwrap_or("").trim();
-            if username.is_empty() {
-                return Some(json!({ "ok": false, "error": "Username is required" }));
+            let valid_user = !username.is_empty()
+                && username.len() <= 64
+                && username
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
+            if !valid_user {
+                return Some(json!({ "ok": false, "error": "Username must contain 1-64 ASCII letters, numbers, '_', '-', or '.'" }));
             }
             let sites_res = dispatch_core_method("sherlock_get_sites", params).ok()?;
-            let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(24) as usize;
+            let limit = (params.get("limit").and_then(Value::as_u64).unwrap_or(24) as usize).min(100);
             let client = reqwest::blocking::Client::builder()
                 .timeout(Duration::from_secs(4))
+                .redirect(reqwest::redirect::Policy::none())
                 .user_agent("FOSSEverything/2.0")
                 .build()
                 .ok()?;
@@ -180,13 +275,13 @@ fn handle_native_network_or_sherlock(method: &str, params: &Value) -> Option<Val
             if let Some(arr) = sites_res.get("sites").and_then(Value::as_array) {
                 for site in arr.iter().take(limit) {
                     let template = site["url"].as_str().unwrap_or("");
-                    if !template.contains("{}") {
+                    if !template.contains("{}") || !template.starts_with("https://") {
                         continue;
                     }
                     let target = template.replace("{}", username);
                     checked += 1;
                     let status = client.head(&target).send().map(|r| r.status().as_u16()).unwrap_or(0);
-                    if (200..400).contains(&status) {
+                    if (200..300).contains(&status) {
                         found.push(json!({ "site": site["name"], "url": target, "status": status }));
                     }
                 }
@@ -194,10 +289,15 @@ fn handle_native_network_or_sherlock(method: &str, params: &Value) -> Option<Val
             Some(json!({ "ok": true, "username": username, "checked": checked, "found": found }))
         }
         "ocr_recognize_image" | "ocr_image" => {
+            static OCR_SEQ: AtomicU64 = AtomicU64::new(1);
             let b64 = params.get("bytes_b64").and_then(Value::as_str)?;
             let lang = params.get("language").and_then(Value::as_str).unwrap_or("eng");
+            if !lang.is_empty() && !lang.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'-')) {
+                return Some(json!({ "ok": false, "error": "Invalid OCR language code" }));
+            }
             let raw = STANDARD.decode(b64.split(',').next_back().unwrap_or(b64).trim()).ok()?;
-            let tmp_in = env::temp_dir().join(format!("foss_ocr_{}.png", std::process::id()));
+            let seq = OCR_SEQ.fetch_add(1, Ordering::Relaxed);
+            let tmp_in = env::temp_dir().join(format!("foss_ocr_{}_{}.png", std::process::id(), seq));
             if fs::write(&tmp_in, &raw).is_err() {
                 return Some(json!({ "ok": false, "error": "Failed to stage OCR image" }));
             }
@@ -220,7 +320,7 @@ fn handle_native_network_or_sherlock(method: &str, params: &Value) -> Option<Val
     }
 }
 
-fn find_worker_command() -> (String, Vec<String>) {
+fn find_worker_command() -> Result<(String, Vec<String>, Option<PathBuf>), String> {
     if let Ok(exe) = env::current_exe() {
         if let Some(dir) = exe.parent() {
             let bundled = if cfg!(windows) {
@@ -229,30 +329,36 @@ fn find_worker_command() -> (String, Vec<String>) {
                 dir.join("foss-worker").join("foss-worker")
             };
             if bundled.is_file() {
-                return (bundled.to_string_lossy().into_owned(), vec!["--worker".to_string()]);
+                return Ok((bundled.to_string_lossy().into_owned(), vec!["--worker".to_string()], Some(dir.to_path_buf())));
+            }
+            let sibling_py = dir.join("app").join("worker.py");
+            if sibling_py.is_file() {
+                return Ok(("python".to_string(), vec![sibling_py.to_string_lossy().into_owned()], Some(dir.to_path_buf())));
             }
         }
     }
-    let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let mut search = Some(cwd.as_path());
-    while let Some(dir) = search {
-        let worker_py = dir.join("app").join("worker.py");
-        if worker_py.is_file() {
-            let venv_py = if cfg!(windows) {
-                dir.join(".venv").join("Scripts").join("python.exe")
-            } else {
-                dir.join(".venv").join("bin").join("python")
-            };
-            let py = if venv_py.is_file() {
-                venv_py.to_string_lossy().into_owned()
-            } else {
-                "python".to_string()
-            };
-            return (py, vec![worker_py.to_string_lossy().into_owned()]);
+    if cfg!(debug_assertions) {
+        let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let mut search = Some(cwd.as_path());
+        while let Some(dir) = search {
+            let worker_py = dir.join("app").join("worker.py");
+            if worker_py.is_file() {
+                let venv_py = if cfg!(windows) {
+                    dir.join(".venv").join("Scripts").join("python.exe")
+                } else {
+                    dir.join(".venv").join("bin").join("python")
+                };
+                let py = if venv_py.is_file() {
+                    venv_py.to_string_lossy().into_owned()
+                } else {
+                    "python".to_string()
+                };
+                return Ok((py, vec![worker_py.to_string_lossy().into_owned()], Some(dir.to_path_buf())));
+            }
+            search = dir.parent();
         }
-        search = dir.parent();
     }
-    ("python".to_string(), vec!["app/worker.py".to_string()])
+    Err("Bundled optional Python worker not found beside executable".to_string())
 }
 
 impl LazyWorkerState {
@@ -261,9 +367,15 @@ impl LazyWorkerState {
             return json!({ "ok": false, "code": "WorkerLock", "error": "Worker mutex poisoned" });
         };
         if guard.is_none() {
-            let (prog, args) = find_worker_command();
+            let (prog, args, work_dir) = match find_worker_command() {
+                Ok(cmd_spec) => cmd_spec,
+                Err(msg) => return json!({ "ok": false, "error": msg }),
+            };
             let mut cmd = new_cmd(&prog);
             cmd.args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+            if let Some(wd) = work_dir {
+                cmd.current_dir(&wd).env("PYTHONPATH", &wd);
+            }
             match cmd.spawn() {
                 Ok(mut child) => {
                     if let (Some(si), Some(so)) = (child.stdin.take(), child.stdout.take()) {
@@ -285,16 +397,30 @@ impl LazyWorkerState {
         handle.next_id += 1;
         let payload = json!({ "id": req_id, "method": method, "params": params }).to_string() + "\n";
         if handle.stdin.write_all(payload.as_bytes()).is_err() || handle.stdin.flush().is_err() {
+            let _ = handle.child.kill();
             *guard = None;
             return json!({ "ok": false, "error": "Failed to write to worker stdin" });
         }
         let mut line = String::new();
         match handle.stdout.read_line(&mut line) {
             Ok(0) | Err(_) => {
+                let _ = handle.child.kill();
                 *guard = None;
                 json!({ "ok": false, "error": "Worker closed unexpectedly" })
             }
-            Ok(_) => serde_json::from_str(&line).unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() })),
+            Ok(_) => match serde_json::from_str::<Value>(&line) {
+                Ok(parsed) if parsed.get("id").and_then(Value::as_u64) == Some(req_id) => parsed,
+                Ok(_) => {
+                    let _ = handle.child.kill();
+                    *guard = None;
+                    json!({ "ok": false, "error": "Worker protocol ID mismatch" })
+                }
+                Err(err) => {
+                    let _ = handle.child.kill();
+                    *guard = None;
+                    json!({ "ok": false, "error": err.to_string() })
+                }
+            },
         }
     }
 
@@ -374,11 +500,17 @@ fn main() {
     };
 
     let worker_state = LazyWorkerState::default();
-    let app = tauri::Builder::default()
+    let app = match tauri::Builder::default()
         .manage(worker_state)
         .invoke_handler(tauri::generate_handler![foss_call])
         .build(tauri::generate_context!())
-        .expect("Failed to build FOSSEverything Tauri shell");
+    {
+        Ok(built) => built,
+        Err(err) => {
+            let _ = writeln!(std::io::stderr(), "Failed to build FOSSEverything desktop shell: {err}");
+            std::process::exit(1);
+        }
+    };
 
     app.run(|handle, event| {
         if let tauri::RunEvent::Exit = event {

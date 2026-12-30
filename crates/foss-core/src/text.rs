@@ -282,6 +282,48 @@ pub fn diff_lines(left: &str, right: &str) -> Value {
     let b: Vec<&str> = right.lines().collect();
     let n = a.len();
     let m = b.len();
+    if (n + 1).saturating_mul(m + 1) > 2_500_000 {
+        let limit = n.max(m);
+        let mut rows = Vec::with_capacity(limit);
+        let mut unified = Vec::with_capacity(limit);
+        let (mut added, mut removed, mut unchanged) = (0usize, 0usize, 0usize);
+        for idx in 0..limit {
+            match (a.get(idx), b.get(idx)) {
+                (Some(la), Some(lb)) if la == lb => {
+                    rows.push(json!({ "kind": "equal", "left_line": idx + 1, "right_line": idx + 1, "left": la, "right": lb }));
+                    unified.push(format!("  {la}"));
+                    unchanged += 1;
+                }
+                (Some(la), Some(lb)) => {
+                    rows.push(json!({ "kind": "remove", "left_line": idx + 1, "right_line": null, "left": la, "right": "" }));
+                    rows.push(json!({ "kind": "add", "left_line": null, "right_line": idx + 1, "left": "", "right": lb }));
+                    unified.push(format!("- {la}"));
+                    unified.push(format!("+ {lb}"));
+                    removed += 1;
+                    added += 1;
+                }
+                (Some(la), None) => {
+                    rows.push(json!({ "kind": "remove", "left_line": idx + 1, "right_line": null, "left": la, "right": "" }));
+                    unified.push(format!("- {la}"));
+                    removed += 1;
+                }
+                (None, Some(lb)) => {
+                    rows.push(json!({ "kind": "add", "left_line": null, "right_line": idx + 1, "left": "", "right": lb }));
+                    unified.push(format!("+ {lb}"));
+                    added += 1;
+                }
+                (None, None) => {}
+            }
+        }
+        return json!({
+            "ok": true,
+            "added": added,
+            "removed": removed,
+            "unchanged": unchanged,
+            "unified": unified.join("\n"),
+            "rows": rows
+        });
+    }
     let mut dp = vec![vec![0usize; m + 1]; n + 1];
     for i in (0..n).rev() {
         for j in (0..m).rev() {
@@ -339,16 +381,19 @@ pub fn diff_lines(left: &str, right: &str) -> Value {
 
 fn grammar_lint(text: &str) -> Vec<Value> {
     let mut issues = Vec::new();
-    let double_word = Regex::new(r"(?i)\b([a-z]+)\s+\1\b").ok();
     for (idx, line) in text.lines().enumerate() {
         let ln = idx + 1;
         if line.contains("  ") && !line.trim_start().starts_with('-') {
             issues.push(json!({ "line": ln, "rule": "double_space", "message": "Multiple consecutive spaces detected." }));
         }
-        if let Some(re) = &double_word {
-            if let Some(m) = re.find(line) {
-                issues.push(json!({ "line": ln, "rule": "repeated_word", "message": format!("Repeated word '{}'.", m.as_str()) }));
+        let mut prev_word = "";
+        for raw in line.split_whitespace() {
+            let word = raw.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+            if !word.is_empty() && word.len() >= 2 && word.eq_ignore_ascii_case(prev_word) {
+                issues.push(json!({ "line": ln, "rule": "repeated_word", "message": format!("Repeated word '{word}'.") }));
+                break;
             }
+            prev_word = word;
         }
         let trimmed = line.trim();
         if trimmed.len() > 160 && !trimmed.contains('.') && !trimmed.contains(';') {
@@ -366,11 +411,19 @@ fn format_citation(params: &Value) -> String {
     let publisher = opt_str(params, "publisher", "Open Press");
     let url = opt_str(params, "url", "");
     let tail = if url.is_empty() { String::new() } else { format!(" {url}") };
+    let slug: String = title
+        .split_whitespace()
+        .next()
+        .unwrap_or("work")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
     match style.as_str() {
         "mla" => format!("{author} \"{title}.\" {publisher}, {year}.{tail}"),
         "chicago" => format!("{author} {year}. \"{title}.\" {publisher}.{tail}"),
         "ieee" => format!("{author}, \"{title},\" {publisher}, {year}.{tail}"),
-        "bibtex" => format!("@misc{{ref{year},\n  author = {{{author}}},\n  title = {{{title}}},\n  year = {{{year}}},\n  publisher = {{{publisher}}}\n}}"),
+        "bibtex" => format!("@misc{{{slug}{year},\n  author = {{{author}}},\n  title = {{{title}}},\n  year = {{{year}}},\n  publisher = {{{publisher}}}\n}}"),
         _ => format!("{author} ({year}). {title}. {publisher}.{tail}"),
     }
 }

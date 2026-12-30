@@ -89,7 +89,29 @@ export function deriveOutputName(inputName: string | undefined, suffix: string, 
   return `${stem}_${suffix}.${cleanExt}`;
 }
 
+interface AndroidBridgeWindow extends Window {
+  FOSSAndroid?: {
+    saveFile?: (filename: string, base64Data: string) => void;
+  };
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let idx = 0; idx < bytes.length; idx += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(idx, idx + chunk));
+  }
+  return btoa(binary);
+}
+
 function triggerBlobDownload(filename: string, blob: Blob): void {
+  const androidBridge = (window as AndroidBridgeWindow).FOSSAndroid;
+  if (androidBridge?.saveFile) {
+    void blob.arrayBuffer().then((buf) => {
+      androidBridge.saveFile?.(filename, bytesToBase64(new Uint8Array(buf)));
+    });
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -106,10 +128,40 @@ export function downloadTextFile(filename: string, content: string, mime: string
 }
 
 export function downloadBase64File(filename: string, b64: string, mime: string = 'application/octet-stream'): void {
+  const androidBridge = (window as AndroidBridgeWindow).FOSSAndroid;
+  if (androidBridge?.saveFile) {
+    androidBridge.saveFile(filename, b64);
+    return;
+  }
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let idx = 0; idx < bin.length; idx++) {
     bytes[idx] = bin.charCodeAt(idx);
   }
   triggerBlobDownload(filename, new Blob([bytes], { type: mime }));
+}
+
+export async function copyTextSafe(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback to temporary textarea copy when clipboard API permission is blocked.
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', 'true');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
 }

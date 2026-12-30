@@ -200,11 +200,51 @@ export const THEME_PRESETS: ThemePreset[] = [
       danger: '#f87171',
     },
   },
+  {
+    id: 'rose_paper',
+    name: 'Paper & Rose',
+    scheme: 'light',
+    tokens: {
+      bg: '#fdf7f8',
+      surface: '#ffffff',
+      surface2: '#fceef1',
+      border: '#e5cfd5',
+      text: '#1f1216',
+      muted: '#6b4f58',
+      accent: '#be123c',
+      accentText: '#ffffff',
+      success: '#15803d',
+      warning: '#b45309',
+      danger: '#991b1b',
+    },
+  },
+  {
+    id: 'cobalt_studio',
+    name: 'Cobalt Midnight',
+    scheme: 'dark',
+    tokens: {
+      bg: '#070d1f',
+      surface: '#0f1833',
+      surface2: '#172347',
+      border: '#293a6b',
+      text: '#eef4ff',
+      muted: '#93a7d1',
+      accent: '#38bdf8',
+      accentText: '#04131e',
+      success: '#22c55e',
+      warning: '#f59e0b',
+      danger: '#fb7185',
+    },
+  },
 ];
+
+export function isValidHex6(hex: string): boolean {
+  return /^#[0-9a-f]{6}$/i.test(hex.trim());
+}
 
 export function computeWcagContrast(hexA: string, hexB: string): number {
   const parse = (hex: string): [number, number, number] => {
-    const clean = hex.replace('#', '').padEnd(6, '0');
+    const clean = isValidHex6(hex) ? hex.trim().slice(1) : '000000';
     return [
       parseInt(clean.slice(0, 2), 16) || 0,
       parseInt(clean.slice(2, 4), 16) || 0,

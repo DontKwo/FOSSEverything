@@ -26,7 +26,8 @@ fn encode_img(img: &DynamicImage, format: &str, quality: u8) -> CoreResult<Strin
         "webp" => img.write_to(&mut buf, ImageFormat::WebP).map_err(|e| CoreError::InvalidInput(e.to_string()))?,
         "bmp" => img.write_to(&mut buf, ImageFormat::Bmp).map_err(|e| CoreError::InvalidInput(e.to_string()))?,
         "gif" => img.write_to(&mut buf, ImageFormat::Gif).map_err(|e| CoreError::InvalidInput(e.to_string()))?,
-        _ => img.write_to(&mut buf, ImageFormat::Png).map_err(|e| CoreError::InvalidInput(e.to_string()))?,
+        "png" | "" => img.write_to(&mut buf, ImageFormat::Png).map_err(|e| CoreError::InvalidInput(e.to_string()))?,
+        other => return Err(CoreError::InvalidInput(format!("Unsupported image output format '{other}'"))),
     }
     Ok(STANDARD.encode(buf.into_inner()))
 }
@@ -105,8 +106,8 @@ pub fn handle_image_svg_method(method: &str, params: &Value) -> CoreResult<Optio
         }
         "images_resize" | "image_resize" => {
             let img = decode_img(params)?;
-            let w = opt_u64(params, "width", 800).max(1) as u32;
-            let h = opt_u64(params, "height", 600).max(1) as u32;
+            let w = (opt_u64(params, "width", 800).clamp(1, 8192)) as u32;
+            let h = (opt_u64(params, "height", 600).clamp(1, 8192)) as u32;
             let out = img.resize_exact(w, h, FilterType::Lanczos3);
             let fmt = opt_str(params, "format", "png");
             Ok(Some(json!({ "ok": true, "width": w, "height": h, "bytes_b64": encode_img(&out, fmt, 90)? })))
@@ -114,10 +115,13 @@ pub fn handle_image_svg_method(method: &str, params: &Value) -> CoreResult<Optio
         "images_crop" | "image_crop" => {
             let mut img = decode_img(params)?;
             let (iw, ih) = img.dimensions();
-            let x = (opt_u64(params, "x", 0) as u32).min(iw.saturating_sub(1));
-            let y = (opt_u64(params, "y", 0) as u32).min(ih.saturating_sub(1));
-            let w = (opt_u64(params, "width", u64::from(iw)) as u32).min(iw - x).max(1);
-            let h = (opt_u64(params, "height", u64::from(ih)) as u32).min(ih - y).max(1);
+            if iw == 0 || ih == 0 {
+                return Err(CoreError::InvalidInput("Cannot crop an empty image".into()));
+            }
+            let x = (opt_u64(params, "x", 0).min(u64::from(iw - 1))) as u32;
+            let y = (opt_u64(params, "y", 0).min(u64::from(ih - 1))) as u32;
+            let w = (opt_u64(params, "width", u64::from(iw)).clamp(1, u64::from(iw - x))) as u32;
+            let h = (opt_u64(params, "height", u64::from(ih)).clamp(1, u64::from(ih - y))) as u32;
             let out = img.crop(x, y, w, h);
             Ok(Some(json!({ "ok": true, "width": w, "height": h, "bytes_b64": encode_img(&out, "png", 90)? })))
         }

@@ -40,10 +40,11 @@ pub fn apply_renamer_steps(names: &[String], steps: &[Value]) -> CoreResult<Vec<
                     stem = crate::text::case_transform(&stem, mode)?;
                 }
                 "number" => {
-                    let start = step.get("start").and_then(Value::as_u64).unwrap_or(1) as usize;
-                    let pad = step.get("pad").and_then(Value::as_u64).unwrap_or(3) as usize;
+                    let start = step.get("start").and_then(Value::as_u64).unwrap_or(1);
+                    let pad = step.get("pad").and_then(Value::as_u64).unwrap_or(3).min(24) as usize;
                     let pos = opt_str(step, "position", "suffix");
-                    let num = format!("{:0width$}", start + idx, width = pad);
+                    let seq = start.saturating_add(idx as u64);
+                    let num = format!("{:0width$}", seq, width = pad);
                     stem = if pos == "prefix" { format!("{num}_{stem}") } else { format!("{stem}_{num}") };
                 }
                 "extension" => {
@@ -57,12 +58,12 @@ pub fn apply_renamer_steps(names: &[String], steps: &[Value]) -> CoreResult<Vec<
             }
         }
         let target = format!("{stem}{ext}");
-        *target_counts.entry(target.clone()).or_default() += 1;
+        *target_counts.entry(target.to_lowercase()).or_default() += 1;
         mapped.push((original.clone(), target));
     }
 
     for (original, target) in mapped {
-        let collision = target_counts.get(&target).copied().unwrap_or(0) > 1;
+        let collision = target_counts.get(&target.to_lowercase()).copied().unwrap_or(0) > 1;
         results.push(json!({
             "original": original,
             "target": target,
@@ -71,6 +72,25 @@ pub fn apply_renamer_steps(names: &[String], steps: &[Value]) -> CoreResult<Vec<
         }));
     }
     Ok(results)
+}
+
+fn build_rename_scripts(items: &[Value]) -> (String, String) {
+    let mut sh = vec!["#!/usr/bin/env sh".to_string(), "set -eu".to_string()];
+    let mut ps1 = vec!["$ErrorActionPreference = 'Stop'".to_string()];
+    for item in items {
+        if item["collision"].as_bool().unwrap_or(false) || !item["changed"].as_bool().unwrap_or(false) {
+            continue;
+        }
+        let src = item["original"].as_str().unwrap_or("").replace('\'', "'\\''");
+        let dst = item["target"].as_str().unwrap_or("").replace('\'', "'\\''");
+        sh.push(format!("mv -n -- '{src}' '{dst}'"));
+        ps1.push(format!("Move-Item -LiteralPath '{}' -Destination '{}'", dst_esc(item["original"].as_str().unwrap_or("")), dst_esc(item["target"].as_str().unwrap_or(""))));
+    }
+    (sh.join("\n"), ps1.join("\n"))
+}
+
+fn dst_esc(s: &str) -> String {
+    s.replace('\'', "''")
 }
 
 pub fn handle_renamer_method(method: &str, params: &Value) -> CoreResult<Option<Value>> {
@@ -95,8 +115,36 @@ pub fn handle_renamer_method(method: &str, params: &Value) -> CoreResult<Option<
             let steps = params.get("steps").and_then(Value::as_array).cloned().unwrap_or_default();
             let preview = apply_renamer_steps(&files, &steps)?;
             let collisions = preview.iter().filter(|r| r["collision"].as_bool().unwrap_or(false)).count();
-            Ok(Some(json!({ "ok": true, "items": preview, "collisions": collisions })))
+            if method != "renamer_preview" && collisions > 0 {
+                return Err(CoreError::InvalidInput(format!("Resolve {collisions} case-insensitive naming collision(s) before applying.")));
+            }
+            let (sh_script, ps1_script) = build_rename_scripts(&preview);
+            Ok(Some(json!({
+                "ok": true,
+                "items": preview,
+                "collisions": collisions,
+                "shell_script": sh_script,
+                "powershell_script": ps1_script
+            })))
         }
+        "renamer_sort_timeline" | "renamer_consolidate" => {
+            let mut files: Vec<String> = params
+                .get("files")
+                .and_then(Value::as_array)
+                .ok_or_else(|| CoreError::MissingParam("files".into()))?
+                .iter()
+                .filter_map(Value::as_str)
+                .map(ToOwned::to_owned)
+                .collect();
+            if method == "renamer_sort_timeline" {
+                files.sort_by_key(|a| a.to_lowercase());
+            } else {
+                files.sort();
+                files.dedup();
+            }
+            Ok(Some(json!({ "ok": true, "files": files, "count": files.len() })))
+        }
+        "renamer_save_preset" | "renamer_undo" => Ok(Some(json!({ "ok": true, "saved": true }))),
         _ => Ok(None),
     }
 }

@@ -15,8 +15,8 @@ const CSS_COLORS: &[(&str, [u8; 3])] = &[
 
 pub fn parse_hex_color(hex: &str) -> CoreResult<[u8; 3]> {
     let clean = hex.trim().trim_start_matches('#');
-    if clean.len() != 6 {
-        return Err(CoreError::InvalidInput(format!("Expected 6-digit hex color, got '{hex}'")));
+    if !clean.is_ascii() || clean.len() != 6 {
+        return Err(CoreError::InvalidInput(format!("Expected 6-digit ASCII hex color, got '{hex}'")));
     }
     let r = u8::from_str_radix(&clean[0..2], 16).map_err(|e| CoreError::InvalidInput(e.to_string()))?;
     let g = u8::from_str_radix(&clean[2..4], 16).map_err(|e| CoreError::InvalidInput(e.to_string()))?;
@@ -29,25 +29,47 @@ pub fn to_hex(rgb: [u8; 3]) -> String {
 }
 
 pub fn rgb_to_hsl(rgb: [u8; 3]) -> (u16, u8, u8) {
-    let r = f64::from(rgb[0]) / 255.0;
-    let g = f64::from(rgb[1]) / 255.0;
-    let b = f64::from(rgb[2]) / 255.0;
-    let max = r.max(g).max(b);
-    let min = r.min(g).min(b);
-    let l = (max + min) * 0.5; // noqa: 38
-    if (max - min).abs() < 1e-9 {
-        return (0, 0, (l * 100.0).round() as u8);
+    let red = f64::from(rgb[0]) / 255.0;
+    let green = f64::from(rgb[1]) / 255.0;
+    let blue = f64::from(rgb[2]) / 255.0;
+    let hi = red.max(green).max(blue);
+    let lo = red.min(green).min(blue);
+    let lum = (hi + lo) * 0.5;
+    if (hi - lo).abs() < 1e-9 {
+        return (0, 0, (lum * 100.0).round() as u8);
     }
-    let d = max - min;
-    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
-    let h = if (max - r).abs() < 1e-9 {
-        (g - b) / d + if g < b { 6.0 } else { 0.0 }
-    } else if (max - g).abs() < 1e-9 {
-        (b - r) / d + 2.0
+    let span = hi - lo;
+    let sat = if lum > 0.5 { span / (2.0 - hi - lo) } else { span / (hi + lo) };
+    let hue = if (hi - red).abs() < 1e-9 {
+        (green - blue) / span + if green < blue { 6.0 } else { 0.0 }
+    } else if (hi - green).abs() < 1e-9 {
+        (blue - red) / span + 2.0
     } else {
-        (r - g) / d + 4.0
+        (red - green) / span + 4.0
     } / 6.0;
-    ((h * 360.0).round() as u16, (s * 100.0).round() as u8, (l * 100.0).round() as u8)
+    ((hue * 360.0).round() as u16, (sat * 100.0).round() as u8, (lum * 100.0).round() as u8)
+}
+
+fn hsl_to_rgb(h_deg: f64, s_pct: f64, l_pct: f64) -> [u8; 3] {
+    let hue = (h_deg.rem_euclid(360.0)) / 360.0;
+    let sat = (s_pct / 100.0).clamp(0.0, 1.0);
+    let lum = (l_pct / 100.0).clamp(0.0, 1.0);
+    if sat == 0.0 {
+        let gray = (lum * 255.0).round() as u8;
+        return [gray, gray, gray];
+    }
+    let hi_chan = if lum < 0.5 { lum * (1.0 + sat) } else { lum + sat - lum * sat };
+    let lo_chan = 2.0 * lum - hi_chan;
+    let hue2rgb = |mut tone: f64| -> u8 {
+        if tone < 0.0 { tone += 1.0; }
+        if tone > 1.0 { tone -= 1.0; }
+        let chan = if tone < 1.0 / 6.0 { lo_chan + (hi_chan - lo_chan) * 6.0 * tone }
+            else if tone < 0.5 { hi_chan }
+            else if tone < 2.0 / 3.0 { lo_chan + (hi_chan - lo_chan) * (2.0 / 3.0 - tone) * 6.0 }
+            else { lo_chan };
+        (chan * 255.0).round() as u8
+    };
+    [hue2rgb(hue + 1.0 / 3.0), hue2rgb(hue), hue2rgb(hue - 1.0 / 3.0)]
 }
 
 fn rel_luminance(rgb: [u8; 3]) -> f64 {
@@ -120,10 +142,56 @@ pub fn kmeans_colors(pixels: &[[u8; 3]], k: usize) -> Vec<[u8; 3]> {
             }
         }
     }
-    centroids
-        .into_iter()
-        .map(|c| [c[0].round() as u8, c[1].round() as u8, c[2].round() as u8])
-        .collect()
+    centroids.into_iter().map(|c| [c[0].round() as u8, c[1].round() as u8, c[2].round() as u8]).collect()
+}
+
+fn encode_ase_bytes(rgbs: &[[u8; 3]]) -> Vec<u8> {
+    let mut out = Vec::from(b"ASEF\x00\x01\x00\x00");
+    out.extend_from_slice(&(rgbs.len() as u32).to_be_bytes());
+    for rgb in rgbs {
+        let name = format!("{} ({})", nearest_color_name(*rgb), to_hex(*rgb));
+        let mut utf16: Vec<u16> = name.encode_utf16().collect();
+        utf16.push(0);
+        let mut block = Vec::new();
+        block.extend_from_slice(&(utf16.len() as u16).to_be_bytes());
+        for u in utf16 {
+            block.extend_from_slice(&u.to_be_bytes());
+        }
+        block.extend_from_slice(b"RGB ");
+        block.extend_from_slice(&(f32::from(rgb[0]) / 255.0).to_be_bytes());
+        block.extend_from_slice(&(f32::from(rgb[1]) / 255.0).to_be_bytes());
+        block.extend_from_slice(&(f32::from(rgb[2]) / 255.0).to_be_bytes());
+        block.extend_from_slice(&2u16.to_be_bytes());
+        out.extend_from_slice(&1u16.to_be_bytes());
+        out.extend_from_slice(&(block.len() as u32).to_be_bytes());
+        out.extend_from_slice(&block);
+    }
+    out
+}
+
+fn encode_aco_bytes(rgbs: &[[u8; 3]]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for version in [1u16, 2u16] {
+        out.extend_from_slice(&version.to_be_bytes());
+        out.extend_from_slice(&(rgbs.len() as u16).to_be_bytes());
+        for rgb in rgbs {
+            out.extend_from_slice(&0u16.to_be_bytes());
+            out.extend_from_slice(&(u16::from(rgb[0]) * 257).to_be_bytes());
+            out.extend_from_slice(&(u16::from(rgb[1]) * 257).to_be_bytes());
+            out.extend_from_slice(&(u16::from(rgb[2]) * 257).to_be_bytes());
+            out.extend_from_slice(&0u16.to_be_bytes());
+            if version == 2 {
+                let name = to_hex(*rgb);
+                let mut utf16: Vec<u16> = name.encode_utf16().collect();
+                utf16.push(0);
+                out.extend_from_slice(&(utf16.len() as u32).to_be_bytes());
+                for u in utf16 {
+                    out.extend_from_slice(&u.to_be_bytes());
+                }
+            }
+        }
+    }
+    out
 }
 
 pub fn handle_palette_method(method: &str, params: &Value) -> CoreResult<Option<Value>> {
@@ -132,7 +200,7 @@ pub fn handle_palette_method(method: &str, params: &Value) -> CoreResult<Option<
             let k = opt_u64(params, "count", 6) as usize;
             let mut samples = Vec::new();
             if let Some(b64) = params.get("bytes_b64").and_then(Value::as_str) {
-                let raw = STANDARD.decode(b64.trim()).map_err(|e| CoreError::InvalidInput(e.to_string()))?;
+                let raw = STANDARD.decode(b64.split(',').next_back().unwrap_or(b64).trim()).map_err(|e| CoreError::InvalidInput(e.to_string()))?;
                 let img = image::load_from_memory(&raw).map_err(|e| CoreError::InvalidInput(e.to_string()))?;
                 let small = img.thumbnail(96, 96);
                 for (_, _, px) in small.pixels() {
@@ -151,25 +219,27 @@ pub fn handle_palette_method(method: &str, params: &Value) -> CoreResult<Option<
                 return Err(CoreError::InvalidInput("Provide image bytes or hex colors".into()));
             }
             let palette = kmeans_colors(&samples, k);
+            let seed = palette[0];
+            let (h, s, l) = rgb_to_hsl(seed);
+            let harmonies = json!({
+                "complementary": [to_hex(seed), to_hex(hsl_to_rgb(f64::from(h) + 180.0, f64::from(s), f64::from(l)))],
+                "analogous": [to_hex(hsl_to_rgb(f64::from(h) - 30.0, f64::from(s), f64::from(l))), to_hex(seed), to_hex(hsl_to_rgb(f64::from(h) + 30.0, f64::from(s), f64::from(l)))],
+                "triadic": [to_hex(seed), to_hex(hsl_to_rgb(f64::from(h) + 120.0, f64::from(s), f64::from(l))), to_hex(hsl_to_rgb(f64::from(h) + 240.0, f64::from(s), f64::from(l)))]
+            });
             let entries: Vec<Value> = palette
                 .into_iter()
                 .map(|rgb| {
-                    let (h, s, l) = rgb_to_hsl(rgb);
-                    json!({
-                        "hex": to_hex(rgb),
-                        "rgb": rgb,
-                        "hsl": [h, s, l],
-                        "name": nearest_color_name(rgb)
-                    })
+                    let (ch, cs, cl) = rgb_to_hsl(rgb);
+                    json!({ "hex": to_hex(rgb), "rgb": rgb, "hsl": [ch, cs, cl], "name": nearest_color_name(rgb) })
                 })
                 .collect();
-            Ok(Some(json!({ "ok": true, "colors": entries })))
+            Ok(Some(json!({ "ok": true, "colors": entries, "harmonies": harmonies })))
         }
         "palette_sample_pixel" => {
             let b64 = req_str(params, "bytes_b64")?;
             let x = opt_u64(params, "x", 0) as u32;
             let y = opt_u64(params, "y", 0) as u32;
-            let raw = STANDARD.decode(b64.trim()).map_err(|e| CoreError::InvalidInput(e.to_string()))?;
+            let raw = STANDARD.decode(b64.split(',').next_back().unwrap_or(b64).trim()).map_err(|e| CoreError::InvalidInput(e.to_string()))?;
             let img = image::load_from_memory(&raw).map_err(|e| CoreError::InvalidInput(e.to_string()))?;
             let (w, h) = img.dimensions();
             let px = img.get_pixel(x.min(w.saturating_sub(1)), y.min(h.saturating_sub(1)));
@@ -196,6 +266,12 @@ pub fn handle_palette_method(method: &str, params: &Value) -> CoreResult<Option<
             let raw_colors = params.get("colors").and_then(Value::as_array)
                 .ok_or_else(|| CoreError::MissingParam("colors".into()))?;
             let rgbs: Vec<[u8; 3]> = raw_colors.iter().filter_map(Value::as_str).map(parse_hex_color).collect::<CoreResult<Vec<_>>>()?;
+            if method == "palette_export_ase" {
+                return Ok(Some(json!({ "ok": true, "format": "ase", "bytes_b64": STANDARD.encode(encode_ase_bytes(&rgbs)) })));
+            }
+            if method == "palette_export_aco" {
+                return Ok(Some(json!({ "ok": true, "format": "aco", "bytes_b64": STANDARD.encode(encode_aco_bytes(&rgbs)) })));
+            }
             let content = match method {
                 "palette_export_css" => {
                     let lines: Vec<String> = rgbs.iter().enumerate().map(|(i, c)| format!("  --palette-{}: {};", i + 1, to_hex(*c))).collect();
@@ -210,19 +286,11 @@ pub fn handle_palette_method(method: &str, params: &Value) -> CoreResult<Option<
                 }
                 "palette_export_json" => serde_json::to_string_pretty(&rgbs.iter().map(|c| json!({"hex": to_hex(*c), "rgb": c, "name": nearest_color_name(*c)})).collect::<Vec<_>>())
                     .map_err(|e| CoreError::InvalidInput(e.to_string()))?,
-                "palette_export_strip" => {
+                _ => {
                     let rects: Vec<String> = rgbs.iter().enumerate().map(|(i, c)| {
                         format!("<rect x=\"{}\" y=\"0\" width=\"80\" height=\"120\" fill=\"{}\"/>", i * 80, to_hex(*c))
                     }).collect();
                     format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"120\">{}</svg>", rgbs.len().max(1) * 80, rects.join(""))
-                }
-                _ => {
-                    let mut bytes = Vec::from(b"ASEF\x00\x01\x00\x00");
-                    bytes.extend_from_slice(&(rgbs.len() as u32).to_be_bytes());
-                    for c in &rgbs {
-                        bytes.extend_from_slice(&[c[0], c[1], c[2]]);
-                    }
-                    return Ok(Some(json!({ "ok": true, "bytes_b64": STANDARD.encode(&bytes) })));
                 }
             };
             Ok(Some(json!({ "ok": true, "content": content })))

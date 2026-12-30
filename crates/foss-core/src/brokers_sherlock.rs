@@ -113,20 +113,80 @@ fn sherlock_catalog() -> &'static Vec<Value> {
     })
 }
 
-fn parse_playlist_tracks(text: &str) -> Vec<Value> {
+fn esc_xml_str(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+fn parse_playlist_tracks(text: &str, format_hint: &str) -> Vec<Value> {
+    let lower = format_hint.to_lowercase();
+    let trimmed_all = text.trim_start();
+    if lower == "pls" || trimmed_all.starts_with("[playlist]") {
+        let mut files = BTreeMap::<String, String>::new();
+        let mut titles = BTreeMap::<String, String>::new();
+        let mut lengths = BTreeMap::<String, i64>::new();
+        for line in text.lines() {
+            if let Some((k, v)) = line.trim().split_once('=') {
+                let kl = k.to_lowercase();
+                if let Some(n) = kl.strip_prefix("file") { files.insert(n.into(), v.trim().into()); }
+                else if let Some(n) = kl.strip_prefix("title") { titles.insert(n.into(), v.trim().into()); }
+                else if let Some(n) = kl.strip_prefix("length") {
+                    if let Ok(sec) = v.trim().parse::<i64>() { lengths.insert(n.into(), sec); }
+                }
+            }
+        }
+        return files
+            .into_iter()
+            .map(|(n, uri)| json!({
+                "title": titles.get(&n).cloned().unwrap_or_else(|| uri.clone()),
+                "uri": uri,
+                "duration": lengths.get(&n).copied().unwrap_or(-1)
+            }))
+            .collect();
+    }
+    if lower == "xspf" || trimmed_all.contains("<trackList") {
+        let mut tracks = Vec::new();
+        for block in text.split("<track>").skip(1) {
+            let chunk = block.split("</track>").next().unwrap_or("");
+            let pick = |tag: &str| -> String {
+                let open = format!("<{tag}>");
+                let close = format!("</{tag}>");
+                chunk.split(&open).nth(1).and_then(|s| s.split(&close).next()).unwrap_or("").trim().to_string()
+            };
+            let uri = pick("location");
+            if !uri.is_empty() {
+                let title = pick("title");
+                let dur = pick("duration").parse::<i64>().unwrap_or(-1);
+                tracks.push(json!({
+                    "title": if title.is_empty() { uri.clone() } else { title },
+                    "uri": uri,
+                    "duration": dur
+                }));
+            }
+        }
+        return tracks;
+    }
     let mut tracks = Vec::new();
     let mut next_title = String::new();
+    let mut next_dur: i64 = -1;
     for line in text.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed == "#EXTM3U" {
             continue;
         }
         if let Some(info) = trimmed.strip_prefix("#EXTINF:") {
-            next_title = info.split_once(',').map(|(_, t)| t.trim().to_string()).unwrap_or_default();
+            if let Some((dur_s, title)) = info.split_once(',') {
+                next_dur = dur_s.trim().parse::<i64>().unwrap_or(-1);
+                next_title = title.trim().to_string();
+            }
         } else if !trimmed.starts_with('#') {
             tracks.push(json!({
                 "title": if next_title.is_empty() { trimmed.to_string() } else { std::mem::take(&mut next_title) },
-                "uri": trimmed
+                "uri": trimmed,
+                "duration": std::mem::replace(&mut next_dur, -1)
             }));
         }
     }
@@ -238,28 +298,67 @@ pub fn handle_brokers_sherlock_method(method: &str, params: &Value) -> CoreResul
                 "model3d": ["stl", "obj"]
             }
         }))),
+        "converter_import_playlist" => {
+            let text = req_str(params, "text")?;
+            let fmt = opt_str(params, "format", "m3u8");
+            let tracks = parse_playlist_tracks(text, fmt);
+            Ok(Some(json!({ "ok": true, "tracks": tracks, "count": tracks.len() })))
+        }
         "converter_convert_file" | "convert_file" => {
             let text = opt_str(params, "text", "");
             let from_fmt = opt_str(params, "from_format", "m3u8").to_lowercase();
             let to_fmt = opt_str(params, "to_format", "json").to_lowercase();
-            if matches!(from_fmt.as_str(), "m3u8" | "m3u") {
-                let tracks = parse_playlist_tracks(text);
+            if matches!(from_fmt.as_str(), "m3u8" | "m3u" | "pls" | "xspf") {
+                let tracks = parse_playlist_tracks(text, &from_fmt);
                 let out = match to_fmt.as_str() {
                     "pls" => {
                         let mut s = format!("[playlist]\nNumberOfEntries={}\n", tracks.len());
                         for (i, t) in tracks.iter().enumerate() {
-                            s.push_str(&format!("File{}={}\nTitle{}={}\n", i + 1, t["uri"].as_str().unwrap_or(""), i + 1, t["title"].as_str().unwrap_or("")));
+                            s.push_str(&format!(
+                                "File{}={}\nTitle{}={}\nLength{}={}\n",
+                                i + 1, t["uri"].as_str().unwrap_or(""),
+                                i + 1, t["title"].as_str().unwrap_or(""),
+                                i + 1, t["duration"].as_i64().unwrap_or(-1)
+                            ));
                         }
                         s.push_str("Version=2\n");
                         s
                     }
+                    "m3u8" | "m3u" => {
+                        let mut s = String::from("#EXTM3U\n");
+                        for t in &tracks {
+                            s.push_str(&format!(
+                                "#EXTINF:{},{}\n{}\n",
+                                t["duration"].as_i64().unwrap_or(-1),
+                                t["title"].as_str().unwrap_or(""),
+                                t["uri"].as_str().unwrap_or("")
+                            ));
+                        }
+                        s
+                    }
                     "xspf" => {
                         let nodes: String = tracks.iter().map(|t| {
-                            format!("<track><title>{}</title><location>{}</location></track>", t["title"].as_str().unwrap_or(""), t["uri"].as_str().unwrap_or(""))
+                            format!(
+                                "<track><title>{}</title><location>{}</location></track>",
+                                esc_xml_str(t["title"].as_str().unwrap_or("")),
+                                esc_xml_str(t["uri"].as_str().unwrap_or(""))
+                            )
                         }).collect();
                         format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><playlist version=\"1\" xmlns=\"http://xspf.org/ns/0/\"><trackList>{nodes}</trackList></playlist>")
                     }
-                    _ => serde_json::to_string_pretty(&tracks).unwrap_or_default(),
+                    "csv" => {
+                        let mut s = String::from("title,uri,duration\n");
+                        for t in &tracks {
+                            s.push_str(&format!("\"{}\",\"{}\",{}\n",
+                                t["title"].as_str().unwrap_or("").replace('"', "\"\""),
+                                t["uri"].as_str().unwrap_or("").replace('"', "\"\""),
+                                t["duration"].as_i64().unwrap_or(-1)
+                            ));
+                        }
+                        s
+                    }
+                    "json" => serde_json::to_string_pretty(&tracks).unwrap_or_default(),
+                    other => return Err(CoreError::InvalidInput(format!("Unsupported playlist target format '{other}'"))),
                 };
                 return Ok(Some(json!({ "ok": true, "result": out, "tracks": tracks.len() })));
             }
@@ -272,11 +371,31 @@ pub fn handle_brokers_sherlock_method(method: &str, params: &Value) -> CoreResul
             }
             Err(CoreError::DesktopRequired(method.to_string()))
         }
+        "converter_batch_convert" => {
+            let items = params.get("items").and_then(Value::as_array).ok_or_else(|| CoreError::MissingParam("items".into()))?;
+            let from_fmt = opt_str(params, "from_format", "json");
+            let to_fmt = opt_str(params, "to_format", "yaml");
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                let name = opt_str(item, "name", "item");
+                let text = opt_str(item, "text", "");
+                let converted = handle_brokers_sherlock_method("converter_convert_file", &json!({
+                    "text": text,
+                    "from_format": from_fmt,
+                    "to_format": to_fmt
+                }))?
+                .unwrap_or(Value::Null);
+                out.push(json!({ "name": name, "result": converted["result"] }));
+            }
+            Ok(Some(json!({ "ok": true, "count": out.len(), "items": out })))
+        }
         "converter_export_enex" => {
-            let title = opt_str(params, "title", "Exported Note");
-            let content = req_str(params, "text")?;
+            let title = esc_xml_str(opt_str(params, "title", "Exported Note"));
+            let raw_content = req_str(params, "text")?;
+            let safe_cdata = raw_content.replace("]]>", "]]]]><![CDATA[>");
+            let safe_body = esc_xml_str(safe_cdata.as_str()).replace('\n', "<br/>");
             let enex = format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><en-export><note><title>{title}</title><content><![CDATA[<?xml version=\"1.0\" encoding=\"UTF-8\"?><en-note>{content}</en-note>]]></content></note></en-export>"
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><en-export><note><title>{title}</title><content><![CDATA[<?xml version=\"1.0\" encoding=\"UTF-8\"?><en-note>{safe_body}</en-note>]]></content></note></en-export>"
             );
             Ok(Some(json!({ "ok": true, "enex": enex })))
         }

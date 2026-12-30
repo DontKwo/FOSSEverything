@@ -401,8 +401,8 @@ pub fn handle_encoding_method(method: &str, params: &Value) -> CoreResult<Option
                 }
                 "rot13" => caesar_cipher(text, 13),
                 "caesar" => {
-                    let shift = params.get("shift").and_then(Value::as_i64).unwrap_or(3) as i32;
-                    caesar_cipher(text, if decode { -shift } else { shift })
+                    let shift = params.get("shift").and_then(Value::as_i64).unwrap_or(3).rem_euclid(26) as i32;
+                    caesar_cipher(text, if decode { 26 - shift } else { shift })
                 }
                 "morse" => if decode { morse_decode(text) } else { morse_encode(text) },
                 "jwt" => return Ok(Some(jwt_decode(text)?)),
