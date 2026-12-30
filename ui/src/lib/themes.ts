@@ -35,7 +35,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       accentText: '#ffffff',
       success: '#22c55e',
       warning: '#f59e0b',
-      danger: '#ef4444',
+      danger: '#f87171',
     },
   },
   {
@@ -71,7 +71,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       accentText: '#0f172a',
       success: '#a3be8c',
       warning: '#ebcb8b',
-      danger: '#bf616a',
+      danger: '#f28b94',
     },
   },
   {
@@ -107,7 +107,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       accentText: '#00212b',
       success: '#859900',
       warning: '#b58900',
-      danger: '#dc322f',
+      danger: '#ff948e',
     },
   },
   {
@@ -161,7 +161,7 @@ export const THEME_PRESETS: ThemePreset[] = [
       accentText: '#0b0f17',
       success: '#4caf50',
       warning: '#f59e0b',
-      danger: '#ef4444',
+      danger: '#fb7185',
     },
   },
   {

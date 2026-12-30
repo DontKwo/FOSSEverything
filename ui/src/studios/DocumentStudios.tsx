@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ConfirmDialog, LabeledField, StyledFilePicker, WheelSafeNumberInput } from '../astryx/MotionPrimitives';
 import { ActionGlyph } from '../components/ToolIcons';
 import { callApi, copyTextSafe, deriveOutputName, downloadBase64File, downloadTextFile, fileToBase64 } from '../lib/bridge';
+import { THEME_PRESETS } from '../lib/themes';
 
 interface PdfThumb {
   page: number;
@@ -54,17 +55,33 @@ export function PdfStudio({ onStatus }: { onStatus: (msg: string, err?: boolean)
   };
 
   const loadSamplePdf = async (): Promise<void> => {
-    const res = await callApi('resume_export_pdf', {
-      resume: {
-        name: 'Sample Engineering Report',
-        contact: 'FOSSEverything Local PDF Core',
-        summary: 'Generated on device using pure-Rust lopdf stream authoring. Reorder, watermark, number, or extract pages.',
-        experience: [{ role: 'Local Pipeline', company: 'Rust Core', dates: '2026', bullets: 'Zero cloud uploads\nDeterministic page layout' }],
-        skills: 'PDF 1.7, Watermarks, Page Numbers, Split & Merge',
-      },
-    });
-    if (res.ok && typeof res.bytes_b64 === 'string') {
-      const item = await inspectPdf('sample_report.pdf', res.bytes_b64);
+    const [p1, p2] = await Promise.all([
+      callApi('resume_export_pdf', {
+        resume: {
+          name: 'Sample Engineering Report (Page 1)',
+          contact: 'FOSSEverything Local PDF Core',
+          summary: 'Generated on device using pure-Rust lopdf stream authoring. Reorder, watermark, number, or extract pages.',
+          experience: [{ role: 'Local Pipeline', company: 'Rust Core', dates: '2026', bullets: 'Zero cloud uploads\nDeterministic page layout' }],
+          skills: 'PDF 1.7, Watermarks, Page Numbers, Split & Merge',
+        },
+      }),
+      callApi('resume_export_pdf', {
+        resume: {
+          name: 'Sample Appendix (Page 2)',
+          contact: 'FOSSEverything Local PDF Core',
+          summary: 'Second page included so reorder, page deletion, and range split work immediately on sample.',
+          experience: [{ role: 'Verification', company: 'Rust Core', dates: '2026', bullets: 'Pure-Rust merge\nPage rotation & numbering' }],
+          skills: 'Split, Merge, Rotate, Delete, Watermark',
+        },
+      }),
+    ]);
+    let b64Out = typeof p1.bytes_b64 === 'string' ? p1.bytes_b64 : '';
+    if (b64Out && typeof p2.bytes_b64 === 'string') {
+      const merged = await callApi('pdf_merge', { files: [{ bytes_b64: b64Out }, { bytes_b64: p2.bytes_b64 }] });
+      if (merged.ok && typeof merged.bytes_b64 === 'string') b64Out = merged.bytes_b64;
+    }
+    if (b64Out) {
+      const item = await inspectPdf('sample_report.pdf', b64Out);
       setPdfs((prev) => {
         setSelectedIdx(prev.length);
         return [...prev, item];
@@ -72,7 +89,7 @@ export function PdfStudio({ onStatus }: { onStatus: (msg: string, err?: boolean)
       setPageNum(1);
       setSplitEnd(item.pages);
       setOrderList(Array.from({ length: item.pages }, (_, i) => i + 1));
-      onStatus('Loaded sample PDF document');
+      onStatus(`Loaded sample ${item.pages}-page PDF document`);
     }
   };
 
@@ -86,12 +103,12 @@ export function PdfStudio({ onStatus }: { onStatus: (msg: string, err?: boolean)
     }
   }, [selectedIdx, active?.pages]);
 
-  const runSingle = async (method: string, extra: Record<string, unknown>, suffix: string, ext: string = 'pdf'): Promise<void> => {
+  const runSingle = async (method: string, extra: Record<string, unknown>, suffix: string, ext: string = 'pdf', keepOriginal: boolean = false): Promise<void> => {
     if (!active) {
       onStatus('Load or generate a PDF file first.', true);
       return;
     }
-    const res = await callApi(method, { bytes_b64: active.b64, ...extra });
+    const res = await callApi(method, { bytes_b64: active.b64, filename: active.name, output_ext: ext, ...extra });
     if (!res.ok) {
       onStatus(String(res.error || 'PDF operation failed'), true);
       return;
@@ -102,7 +119,7 @@ export function PdfStudio({ onStatus }: { onStatus: (msg: string, err?: boolean)
       return;
     }
     if (typeof res.bytes_b64 === 'string') {
-      if (ext === 'pdf' && res.bytes_b64) {
+      if (ext === 'pdf' && res.bytes_b64 && !keepOriginal) {
         const refreshed = await inspectPdf(active.name, res.bytes_b64);
         setPdfs((prev) => prev.map((d, idx) => (idx === selectedIdx ? refreshed : d)));
       }
@@ -123,11 +140,11 @@ export function PdfStudio({ onStatus }: { onStatus: (msg: string, err?: boolean)
 
   return (
     <div className="foss-col-stack">
-      <div className="foss-row-wrap" style={{ justifyContent: 'space-between' }}>
+      <div className="foss-studio-tabbar">
         <div className="foss-row-wrap">
-          <button type="button" data-testid="pdf.tab.organize" className={tab === 'organize' ? 'ui-btn-primary' : ''} onClick={() => setTab('organize')}>Organize & Merge</button>
-          <button type="button" data-testid="pdf.tab.split" className={tab === 'split' ? 'ui-btn-primary' : ''} onClick={() => setTab('split')}>Split & Extract</button>
-          <button type="button" data-testid="pdf.tab.security" className={tab === 'security' ? 'ui-btn-primary' : ''} onClick={() => setTab('security')}>Watermark & Security</button>
+          <button type="button" data-testid="pdf.tab.organize" className={tab === 'organize' ? 'ui-btn-primary' : ''} onClick={() => { setTab('organize'); onStatus(''); }}>Organize & Merge</button>
+          <button type="button" data-testid="pdf.tab.split" className={tab === 'split' ? 'ui-btn-primary' : ''} onClick={() => { setTab('split'); onStatus(''); }}>Split & Extract</button>
+          <button type="button" data-testid="pdf.tab.security" className={tab === 'security' ? 'ui-btn-primary' : ''} onClick={() => { setTab('security'); onStatus(''); }}>Watermark & Security</button>
         </div>
         <button type="button" data-testid="pdf.sample_btn" onClick={() => void loadSamplePdf()}>
           <ActionGlyph name="sample" size={14} />
@@ -199,8 +216,8 @@ export function PdfStudio({ onStatus }: { onStatus: (msg: string, err?: boolean)
             <WheelSafeNumberInput ariaLabel="End page" value={splitEnd} min={1} max={Math.max(1, active?.pages ?? 999)} step={1} onChange={setSplitEnd} />
           </LabeledField>
           <button type="button" data-testid="pdf.extract_text_btn" className="ui-btn-primary" onClick={() => void runSingle('pdf_extract_text', {}, 'text')}>Extract Text</button>
-          <button type="button" data-testid="pdf.extract_page_btn" onClick={() => void runSingle('pdf_split', { start_page: pageNum, end_page: Math.max(pageNum, splitEnd) }, `p${pageNum}-${Math.max(pageNum, splitEnd)}`)}>Extract Range</button>
-          <button type="button" data-testid="pdf.to_docx_btn" onClick={() => void runSingle('pdf_to_docx', {}, 'document', 'docx')}>PDF to DOCX (Desktop)</button>
+          <button type="button" data-testid="pdf.extract_page_btn" onClick={() => void runSingle('pdf_split', { start_page: pageNum, end_page: Math.max(pageNum, splitEnd) }, `p${pageNum}-${Math.max(pageNum, splitEnd)}`, 'pdf', true)}>Extract Range</button>
+          <button type="button" data-testid="pdf.to_docx_btn" onClick={() => void runSingle('pdf_to_docx', {}, 'document', 'docx', true)}>PDF to DOCX (Desktop)</button>
         </div>
       ) : null}
 
@@ -225,28 +242,36 @@ export function PdfStudio({ onStatus }: { onStatus: (msg: string, err?: boolean)
           <LabeledField label="Password">
             <input type="password" aria-label="PDF encryption password" data-testid="pdf.password" placeholder="Desktop protect/unlock" value={pdfPassword} onChange={(ev) => setPdfPassword(ev.target.value)} />
           </LabeledField>
-          <button type="button" data-testid="pdf.protect_btn" onClick={() => void runSingle('pdf_protect', { password: pdfPassword }, 'protected')}>Protect (Desktop)</button>
+          <button type="button" data-testid="pdf.protect_btn" onClick={() => void runSingle('pdf_protect', { password: pdfPassword }, 'protected', 'pdf', true)}>Protect (Desktop)</button>
+          <button type="button" data-testid="pdf.unlock_btn" onClick={() => void runSingle('pdf_unlock', { password: pdfPassword }, 'unlocked')}>Unlock (Desktop)</button>
         </div>
       ) : null}
 
       {active && active.thumbs.length > 0 ? (
-        <div className="foss-preset-grid" data-testid="pdf.thumbnails" style={{ alignItems: 'start' }}>
+        <div className="foss-preset-grid" data-testid="pdf.thumbnails">
           {orderList.map((pnum, idx) => {
             const thumb = active.thumbs.find((t) => t.page === pnum) || active.thumbs[0];
             return (
               <div key={`${pnum}-${idx}`} className="foss-card" style={{ borderColor: pageNum === pnum ? 'var(--ui-accent)' : undefined }}>
-                <img
-                  src={thumb.svg_data_url}
-                  alt={`Page ${pnum}`}
-                  style={{ width: '100%', borderRadius: 'var(--ui-radius)', cursor: 'pointer' }}
+                <button
+                  type="button"
+                  data-testid={`pdf.thumb.${idx}`}
+                  className="foss-pdf-stage"
+                  aria-label={`Select page ${pnum}`}
                   onClick={() => setPageNum(pnum)}
-                />
-                <div className="foss-row-wrap" style={{ justifyContent: 'space-between' }}>
+                >
+                  <img
+                    src={thumb.svg_data_url}
+                    alt={`Page ${pnum}`}
+                    className="foss-pdf-thumb-img"
+                  />
+                </button>
+                <div className="foss-row-wrap" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                   <span className="foss-thumb-label">Slot {idx + 1} (P{pnum})</span>
                   {orderList.length > 1 ? (
                     <div className="foss-row-wrap">
-                      <button type="button" data-testid={`pdf.move_up.${idx}`} className="ui-btn-ghost" disabled={idx === 0} onClick={() => moveOrder(idx, -1)}>Up</button>
-                      <button type="button" data-testid={`pdf.move_down.${idx}`} className="ui-btn-ghost" disabled={idx === orderList.length - 1} onClick={() => moveOrder(idx, 1)}>Down</button>
+                      <button type="button" data-testid={`pdf.move_up.${idx}`} className="foss-mini-btn" disabled={idx === 0} onClick={() => moveOrder(idx, -1)}>Up</button>
+                      <button type="button" data-testid={`pdf.move_down.${idx}`} className="foss-mini-btn" disabled={idx === orderList.length - 1} onClick={() => moveOrder(idx, 1)}>Down</button>
                     </div>
                   ) : null}
                 </div>
@@ -254,7 +279,9 @@ export function PdfStudio({ onStatus }: { onStatus: (msg: string, err?: boolean)
             );
           })}
         </div>
-      ) : null}
+      ) : (
+        <div className="foss-empty-state">Load a PDF file or click Load Sample PDF above to inspect pages, reorder, split, or watermark.</div>
+      )}
 
       <ConfirmDialog
         open={confirmDeleteOpen}
@@ -289,6 +316,7 @@ export function OcrStudio({ onStatus }: { onStatus: (msg: string, err?: boolean)
   const [fileName, setFileName] = useState<string>('');
   const [fileB64, setFileB64] = useState<string>('');
   const [lang, setLang] = useState<string>('eng');
+  const [dpi, setDpi] = useState<number>(200);
   const [text, setText] = useState<string>('');
 
   const handlePick = async (files: File[]): Promise<void> => {
@@ -299,12 +327,32 @@ export function OcrStudio({ onStatus }: { onStatus: (msg: string, err?: boolean)
     onStatus(`Staged ${picked.name} for OCR`);
   };
 
+  const loadSampleScan = (): void => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = 140;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = THEME_PRESETS[1].tokens.surface;
+      ctx.fillRect(0, 0, 480, 140);
+      ctx.fillStyle = THEME_PRESETS[1].tokens.text;
+      ctx.font = 'bold 1.5rem sans-serif';
+      ctx.fillText('FOSSEverything OCR Sample', 28, 56);
+      ctx.font = '1.1rem monospace';
+      ctx.fillText('Local-first document scan 2026', 28, 96);
+    }
+    const raw = canvas.toDataURL('image/png').split(',')[1] || '';
+    setFileName('sample_scan.png');
+    setFileB64(raw);
+    onStatus('Loaded sample scan image for OCR');
+  };
+
   const recognize = async (): Promise<void> => {
     if (!fileB64) {
       onStatus('Select an image or scanned PDF first.', true);
       return;
     }
-    const res = await callApi('ocr_recognize_image', { bytes_b64: fileB64, filename: fileName, language: lang });
+    const res = await callApi('ocr_recognize_image', { bytes_b64: fileB64, filename: fileName, language: lang, dpi });
     if (!res.ok) {
       onStatus(String(res.error || 'OCR requires desktop Tesseract runtime'), true);
       return;
@@ -313,64 +361,90 @@ export function OcrStudio({ onStatus }: { onStatus: (msg: string, err?: boolean)
     onStatus(`OCR completed (${String(res.engine || 'tesseract')})`);
   };
 
+  const isImageInput = Boolean(fileB64) && !fileName.toLowerCase().endsWith('.pdf');
+
   return (
     <div className="foss-col-stack">
-      <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
-        <LabeledField label="Language">
-          <select aria-label="OCR language" data-testid="ocr.lang" value={lang} onChange={(ev) => setLang(ev.target.value)}>
-            <option value="eng">English (eng)</option>
-            <option value="spa">Spanish (spa)</option>
-            <option value="fra">French (fra)</option>
-            <option value="deu">German (deu)</option>
-            <option value="ita">Italian (ita)</option>
-            <option value="por">Portuguese (por)</option>
-            <option value="jpn">Japanese (jpn)</option>
-            <option value="chi_sim">Chinese Simplified</option>
-          </select>
-        </LabeledField>
-        <button type="button" data-testid="ocr.run_btn" className="ui-btn-primary ui-pulse-confirm" onClick={() => void recognize()}>
-          Run OCR
-        </button>
-        <button
-          type="button"
-          data-testid="ocr.searchable_btn"
-          disabled={!fileB64}
-          onClick={async () => {
-            const res = await callApi('ocr_create_searchable_pdf', { bytes_b64: fileB64, filename: fileName, language: lang });
-            if (res.ok && typeof res.bytes_b64 === 'string') {
-              downloadBase64File(deriveOutputName(fileName, 'searchable', 'pdf'), res.bytes_b64, 'application/pdf');
-              onStatus('Saved searchable OCR PDF');
-            } else {
-              onStatus(String(res.error || 'Searchable PDF requires desktop OCR engine'), true);
-            }
-          }}
-        >
-          Searchable PDF (Desktop)
-        </button>
-        <button type="button" data-testid="ocr.copy_btn" disabled={!text} onClick={() => { void copyTextSafe(text); onStatus('Copied OCR text'); }}>
-          Copy Text
-        </button>
-        <button type="button" data-testid="ocr.save_btn" disabled={!text} onClick={() => downloadTextFile(deriveOutputName(fileName, 'ocr', 'txt'), text)}>
-          Save Text
+      <div className="foss-row-wrap" style={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
+          <LabeledField label="Language">
+            <select aria-label="OCR language" data-testid="ocr.lang" value={lang} onChange={(ev) => setLang(ev.target.value)}>
+              <option value="eng">English (eng)</option>
+              <option value="spa">Spanish (spa)</option>
+              <option value="fra">French (fra)</option>
+              <option value="deu">German (deu)</option>
+              <option value="ita">Italian (ita)</option>
+              <option value="por">Portuguese (por)</option>
+              <option value="jpn">Japanese (jpn)</option>
+              <option value="chi_sim">Chinese Simplified</option>
+            </select>
+          </LabeledField>
+          <LabeledField label="DPI">
+            <select aria-label="OCR DPI" data-testid="ocr.dpi" value={String(dpi)} onChange={(ev) => setDpi(Number(ev.target.value))}>
+              <option value="150">150 DPI</option>
+              <option value="200">200 DPI</option>
+              <option value="300">300 DPI</option>
+            </select>
+          </LabeledField>
+          <button type="button" data-testid="ocr.run_btn" className="ui-btn-primary ui-pulse-confirm" onClick={() => void recognize()}>
+            Run OCR
+          </button>
+          <button
+            type="button"
+            data-testid="ocr.searchable_btn"
+            disabled={!fileB64}
+            onClick={async () => {
+              const res = await callApi('ocr_create_searchable_pdf', { bytes_b64: fileB64, filename: fileName, language: lang, dpi, output_ext: 'pdf' });
+              if (res.ok && typeof res.bytes_b64 === 'string') {
+                downloadBase64File(deriveOutputName(fileName, 'searchable', 'pdf'), res.bytes_b64, 'application/pdf');
+                onStatus('Saved searchable OCR PDF');
+              } else {
+                onStatus(String(res.error || 'Searchable PDF requires desktop OCR engine'), true);
+              }
+            }}
+          >
+            Searchable PDF (Desktop)
+          </button>
+          <button type="button" data-testid="ocr.copy_btn" disabled={!text} onClick={() => { void copyTextSafe(text); onStatus('Copied OCR text'); }}>
+            Copy Text
+          </button>
+          <button type="button" data-testid="ocr.save_btn" disabled={!text} onClick={() => downloadTextFile(deriveOutputName(fileName, 'ocr', 'txt'), text)}>
+            Save Text
+          </button>
+        </div>
+        <button type="button" data-testid="ocr.sample_btn" onClick={loadSampleScan}>
+          <ActionGlyph name="sample" size={14} /><span>Load Sample</span>
         </button>
       </div>
       <StyledFilePicker accept="image/*,.pdf" label="Drop scanned PNG, JPEG, TIFF, or PDF" fileName={fileName} onSelectFiles={(files) => void handlePick(files)} />
-      <textarea data-testid="ocr.output_text" aria-label="Recognized OCR text" value={text} onChange={(ev) => setText(ev.target.value)} placeholder="Recognized text appears here..." />
+      <div className={isImageInput ? 'foss-split-grid' : 'foss-col-stack'}>
+        {isImageInput ? (
+          <div className="foss-preview-surface">
+            <img
+              src={`data:image/${fileName.toLowerCase().endsWith('.jpg') || fileName.toLowerCase().endsWith('.jpeg') ? 'jpeg' : fileName.toLowerCase().endsWith('.webp') ? 'webp' : 'png'};base64,${fileB64}`}
+              alt={fileName || 'Staged scan'}
+              style={{ maxWidth: '100%', maxHeight: 280, objectFit: 'contain' }}
+            />
+          </div>
+        ) : null}
+        <textarea data-testid="ocr.output_text" aria-label="Recognized OCR text" className="foss-tall-textarea" value={text} onChange={(ev) => setText(ev.target.value)} placeholder="Recognized text appears here..." />
+      </div>
     </div>
   );
 }
 
 export function MarkdownStudio({ onStatus }: { onStatus: (msg: string, err?: boolean) => void }): React.ReactElement {
+  const [fileName, setFileName] = useState<string>('markdown_document.md');
   const [md, setMd] = useState<string>('# Project Notes\n\n- [x] Pure Rust parser\n- [ ] Export styled HTML\n\n| Metric | Value |\n| :--- | ---: |\n| Speed | < 1 ms |\n');
   const [flavor, setFlavor] = useState<string>('gfm');
   const [previewTheme, setPreviewTheme] = useState<'light' | 'dark'>('light');
   const [html, setHtml] = useState<string>('');
 
   useEffect(() => {
-    void callApi('markdown_to_html', { text: md, flavor }).then((res) => {
+    void callApi('markdown_export_html', { text: md, title: 'Markdown Preview', flavor, theme: previewTheme }).then((res) => {
       if (res.ok && typeof res.html === 'string') setHtml(res.html);
     });
-  }, [md, flavor]);
+  }, [md, flavor, previewTheme]);
 
   const insertSnippet = async (kind: string): Promise<void> => {
     const res = await callApi('markdown_format_snippet', { kind });
@@ -383,8 +457,11 @@ export function MarkdownStudio({ onStatus }: { onStatus: (msg: string, err?: boo
 
   return (
     <div className="foss-col-stack">
-      <StyledFilePicker accept=".md,.markdown,.txt" label="Drop a Markdown (.md) file to edit and export" onSelectFiles={async (files) => {
-        if (files[0]) setMd(await files[0].text());
+      <StyledFilePicker accept=".md,.markdown,.txt" label="Drop a Markdown (.md) file to edit and export" fileName={fileName === 'markdown_document.md' ? undefined : fileName} onSelectFiles={async (files) => {
+        if (files[0]) {
+          setFileName(files[0].name);
+          setMd(await files[0].text());
+        }
       }} />
       <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
         <LabeledField label="Flavor">
@@ -408,20 +485,40 @@ export function MarkdownStudio({ onStatus }: { onStatus: (msg: string, err?: boo
           data-testid="markdown.export_html_btn"
           className="ui-btn-primary"
           onClick={async () => {
-            const res = await callApi('markdown_export_html', { text: md, title: 'Markdown Export', theme: previewTheme });
+            const res = await callApi('markdown_export_html', { text: md, title: fileName, flavor, theme: previewTheme });
             if (res.ok && typeof res.html === 'string') {
-              downloadTextFile('markdown_document.html', res.html, 'text/html');
+              downloadTextFile(deriveOutputName(fileName, 'styled', 'html'), res.html, 'text/html');
               onStatus('Exported styled HTML document');
+            } else {
+              onStatus(String(res.error || 'HTML export failed'), true);
             }
           }}
         >
           Export HTML
         </button>
+        <button
+          type="button"
+          data-testid="markdown.export_pdf_btn"
+          onClick={async () => {
+            const res = await callApi('markdown_export_pdf', { text: md, title: fileName, flavor });
+            if (res.ok && typeof res.bytes_b64 === 'string') {
+              downloadBase64File(deriveOutputName(fileName, 'export', 'pdf'), res.bytes_b64, 'application/pdf');
+              onStatus('Exported Markdown PDF document');
+            } else {
+              onStatus(String(res.error || 'PDF export failed'), true);
+            }
+          }}
+        >
+          Export PDF
+        </button>
+        <button type="button" data-testid="markdown.copy_html_btn" onClick={() => { void copyTextSafe(html); onStatus('Copied rendered HTML'); }}>
+          Copy HTML
+        </button>
       </div>
       <div className="foss-split-grid">
-        <textarea aria-label="Markdown source" data-testid="markdown.input" className="ui-mono" value={md} onChange={(ev) => setMd(ev.target.value)} />
+        <textarea aria-label="Markdown source" data-testid="markdown.input" className="ui-mono foss-tall-textarea" style={{ minHeight: 420 }} value={md} onChange={(ev) => setMd(ev.target.value)} />
         <div className="foss-preview-surface" data-testid="markdown.preview">
-          <iframe aria-label="Markdown Preview" sandbox="" srcDoc={html} className="foss-preview-frame" />
+          <iframe aria-label="Markdown Preview" sandbox="" srcDoc={html} className="foss-preview-frame" style={{ minHeight: 400 }} />
         </div>
       </div>
     </div>
@@ -450,20 +547,25 @@ export function ResumeStudio({ onStatus }: { onStatus: (msg: string, err?: boole
   const [ats, setAts] = useState<{ score: number; matched: string[]; missing: string[] }>({ score: 100, matched: [], missing: [] });
 
   const payload = { name, contact, summary, education, skills, experience };
+  const reqSeqRef = React.useRef<number>(0);
 
   useEffect(() => {
-    void callApi('resume_render_html', { resume: payload, theme }).then((res) => {
-      if (res.ok && typeof res.html === 'string') setPreviewHtml(res.html);
-    });
-    void callApi('resume_analyze_ats', { resume: payload, job_description: jobDesc }).then((res) => {
-      if (res.ok) {
-        setAts({
-          score: Number(res.score ?? 100),
-          matched: (res.matched as string[]) || [],
-          missing: (res.missing as string[]) || [],
-        });
-      }
-    });
+    const seq = ++reqSeqRef.current;
+    const timer = window.setTimeout(() => {
+      void callApi('resume_render_html', { resume: payload, theme }).then((res) => {
+        if (seq === reqSeqRef.current && res.ok && typeof res.html === 'string') setPreviewHtml(res.html);
+      });
+      void callApi('resume_analyze_ats', { resume: payload, job_description: jobDesc }).then((res) => {
+        if (seq === reqSeqRef.current && res.ok) {
+          setAts({
+            score: Number(res.score ?? 100),
+            matched: (res.matched as string[]) || [],
+            missing: (res.missing as string[]) || [],
+          });
+        }
+      });
+    }, 90);
+    return () => window.clearTimeout(timer);
   }, [name, contact, summary, education, skills, jobDesc, experience, theme]);
 
   const updateExp = (idx: number, patch: Partial<ExpEntry>): void => {
@@ -535,17 +637,39 @@ export function ResumeStudio({ onStatus }: { onStatus: (msg: string, err?: boole
         </button>
       </div>
 
-      {ats.missing.length > 0 ? (
-        <div className="foss-status-banner">Missing JD keywords: {ats.missing.slice(0, 10).join(', ')}</div>
+      {(ats.matched.length > 0 || ats.missing.length > 0) ? (
+        <div className="foss-status-banner">
+          {ats.matched.length > 0 ? <span>Matched ({ats.matched.length}): {ats.matched.slice(0, 8).join(', ')} </span> : null}
+          {ats.missing.length > 0 ? <span>Missing: {ats.missing.slice(0, 10).join(', ')}</span> : null}
+        </div>
       ) : null}
 
       <div className="foss-split-grid">
         <div className="foss-col-stack">
-          <input type="text" data-testid="resume.name" aria-label="Full Name" value={name} onChange={(ev) => setName(ev.target.value)} />
-          <input type="text" data-testid="resume.contact" aria-label="Contact Line" value={contact} onChange={(ev) => setContact(ev.target.value)} />
-          <textarea data-testid="resume.summary" aria-label="Summary" value={summary} onChange={(ev) => setSummary(ev.target.value)} />
+          <LabeledField label="Full Name">
+            <input type="text" data-testid="resume.name" aria-label="Full Name" value={name} onChange={(ev) => setName(ev.target.value)} />
+          </LabeledField>
+          <LabeledField label="Contact">
+            <input type="text" data-testid="resume.contact" aria-label="Contact Line" value={contact} onChange={(ev) => setContact(ev.target.value)} />
+          </LabeledField>
+          <LabeledField label="Summary">
+            <textarea data-testid="resume.summary" aria-label="Summary" value={summary} onChange={(ev) => setSummary(ev.target.value)} />
+          </LabeledField>
           {experience.map((exp, idx) => (
-            <div key={idx} className="foss-card">
+            <div key={idx} className="foss-panel-section">
+              <div className="foss-row-wrap" style={{ justifyContent: 'space-between' }}>
+                <span className="foss-section-title">Experience {idx + 1}</span>
+                {experience.length > 1 ? (
+                  <button
+                    type="button"
+                    data-testid={`resume.remove_exp.${idx}`}
+                    className="foss-mini-btn ui-btn-danger"
+                    onClick={() => setExperience((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
               <div className="foss-row-wrap">
                 <input type="text" data-testid={`resume.exp_role.${idx}`} aria-label="Role" placeholder="Role" value={exp.role} onChange={(ev) => updateExp(idx, { role: ev.target.value })} className="foss-input-grow" />
                 <input type="text" data-testid={`resume.exp_company.${idx}`} aria-label="Company" placeholder="Company" value={exp.company} onChange={(ev) => updateExp(idx, { company: ev.target.value })} className="foss-input-grow" />
@@ -557,12 +681,18 @@ export function ResumeStudio({ onStatus }: { onStatus: (msg: string, err?: boole
           <button type="button" data-testid="resume.add_exp_btn" onClick={() => setExperience((prev) => [...prev, { role: 'Engineer', company: 'Company', dates: '2025', bullets: 'Delivered core feature.' }])}>
             <ActionGlyph name="plus" size={14} /><span>Add Experience Role</span>
           </button>
-          <input type="text" data-testid="resume.education" aria-label="Education" placeholder="Education" value={education} onChange={(ev) => setEducation(ev.target.value)} />
-          <input type="text" data-testid="resume.skills" aria-label="Skills" value={skills} onChange={(ev) => setSkills(ev.target.value)} />
-          <textarea data-testid="resume.job_desc" aria-label="Target Job Description" value={jobDesc} onChange={(ev) => setJobDesc(ev.target.value)} />
+          <LabeledField label="Education">
+            <input type="text" data-testid="resume.education" aria-label="Education" placeholder="Education" value={education} onChange={(ev) => setEducation(ev.target.value)} />
+          </LabeledField>
+          <LabeledField label="Skills">
+            <input type="text" data-testid="resume.skills" aria-label="Skills" value={skills} onChange={(ev) => setSkills(ev.target.value)} />
+          </LabeledField>
+          <LabeledField label="Target Job Description (for ATS)">
+            <textarea data-testid="resume.job_desc" aria-label="Target Job Description" value={jobDesc} onChange={(ev) => setJobDesc(ev.target.value)} />
+          </LabeledField>
         </div>
         <div className="foss-preview-surface" data-testid="resume.preview">
-          <iframe aria-label="Resume Preview" sandbox="" srcDoc={previewHtml} className="foss-preview-frame" style={{ minHeight: 540 }} />
+          <iframe aria-label="Resume Preview" sandbox="" srcDoc={previewHtml} className="foss-preview-frame" style={{ minHeight: 580 }} />
         </div>
       </div>
     </div>

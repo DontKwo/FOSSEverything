@@ -585,9 +585,14 @@ pub fn handle_data_method(method: &str, params: &Value) -> CoreResult<Option<Val
             Ok(Some(json!({ "ok": true, "fields": fields, "events": events, "count": events.len() })))
         }
         "data_random_value" | "make_hex" | "make_lorem" => {
+            static RANDOM_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
             let kind = if method == "make_hex" { "hex" } else if method == "make_lorem" { "lorem" } else { opt_str(params, "kind", "uuid") };
             let count = opt_u64(params, "count", 1).clamp(1, 100);
-            let mut seed: u64 = opt_u64(params, "seed", 0x9e3779b97f4a7c15);
+            let seq_mix = RANDOM_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed).wrapping_mul(0x9e3779b97f4a7c15);
+            let mut seed: u64 = params
+                .get("seed")
+                .and_then(Value::as_u64)
+                .unwrap_or_else(|| 0x517cc1b727220a95 ^ seq_mix);
             let mut next_u64 = || -> u64 {
                 seed ^= seed << 13;
                 seed ^= seed >> 7;

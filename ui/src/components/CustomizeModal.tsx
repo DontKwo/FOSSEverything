@@ -86,9 +86,9 @@ export function CustomizeModal({
                 key={preset.id}
                 type="button"
                 data-testid={`custom.preset.${preset.id}`}
-                className={active ? 'ui-btn-active' : ''}
+                data-active={active ? 'true' : 'false'}
+                className={`foss-preset-card ${active ? 'ui-btn-active' : ''}`}
                 style={{
-                  justifyContent: 'flex-start',
                   backgroundColor: preset.tokens.surface,
                   color: preset.tokens.text,
                   borderColor: active ? preset.tokens.accent : preset.tokens.border,
@@ -98,16 +98,17 @@ export function CustomizeModal({
                   triggerPulse();
                 }}
               >
-                <span
-                  aria-hidden="true"
-                  className="foss-color-swatch"
-                  style={{
-                    backgroundColor: preset.tokens.accent,
-                    border: `var(--ui-border-w) solid ${preset.tokens.border}`,
-                    flexShrink: 0,
-                  }}
-                />
-                <span>{preset.name}</span>
+                <span className="foss-preset-swatches" aria-hidden="true">
+                  <span className="foss-preset-swatch-bar" style={{ backgroundColor: preset.tokens.bg }} />
+                  <span className="foss-preset-swatch-bar" style={{ backgroundColor: preset.tokens.surface2 }} />
+                  <span className="foss-preset-swatch-bar" style={{ backgroundColor: preset.tokens.accent }} />
+                </span>
+                <span className="foss-row-wrap" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+                  <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{preset.name}</span>
+                  <span className="foss-preset-scheme" style={{ color: preset.tokens.muted }}>
+                    {preset.scheme === 'light' ? 'Light' : 'Dark'}
+                  </span>
+                </span>
               </button>
             );
           })}
@@ -140,7 +141,7 @@ export function CustomizeModal({
               return (
                 <label key={field.key} className="foss-color-row">
                   <span>{field.label}</span>
-                  <span className="foss-row-wrap">
+                  <span className="foss-color-controls">
                     <input
                       type="color"
                       data-testid={`custom.color.${field.key}`}

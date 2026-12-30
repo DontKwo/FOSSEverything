@@ -231,6 +231,9 @@ export function ThreeViewport({
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(verts, 3));
     geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    const boxCenter = new THREE.Vector3();
+    geometry.boundingBox?.getCenter(boxCenter);
     geometry.center();
     geometry.computeBoundingSphere();
     const scale = 1.45 / Math.max(geometry.boundingSphere?.radius || 1, 0.001);
@@ -261,7 +264,8 @@ export function ThreeViewport({
     state.cutHelper.visible = showCutPlane;
     state.cutHelper.rotation.set(0, 0, 0);
     state.cutHelper.position.set(0, 0, 0);
-    const clampedPos = Math.max(-1.4, Math.min(1.4, cutPosition * scale * 0.5));
+    const axisCenter = cutAxis === 'x' ? boxCenter.x : cutAxis === 'y' ? boxCenter.y : boxCenter.z;
+    const clampedPos = Math.max(-1.45, Math.min(1.45, (cutPosition - axisCenter) * scale));
     if (cutAxis === 'x') {
       state.cutHelper.rotation.y = Math.PI / 2;
       state.cutHelper.position.x = clampedPos;
@@ -278,14 +282,14 @@ export function ThreeViewport({
   return (
     <div className="foss-col-stack">
       <div className="foss-row-wrap" style={{ justifyContent: 'space-between' }}>
-        <div className="foss-row-wrap">
+        <div className="foss-segmented">
           <button type="button" data-testid="model3d.shade_solid" className={shadeMode === 'solid' ? 'ui-btn-primary' : ''} onClick={() => setShadeMode('solid')}>Shaded</button>
           <button type="button" data-testid="model3d.shade_edges" className={shadeMode === 'edges' ? 'ui-btn-primary' : ''} onClick={() => setShadeMode('edges')}>Shaded + Edges</button>
           <button type="button" data-testid="model3d.wireframe" className={shadeMode === 'wireframe' ? 'ui-btn-primary' : ''} onClick={() => setShadeMode('wireframe')}>Wireframe</button>
           <button type="button" data-testid="model3d.grid" className={showGrid ? 'ui-btn-active' : ''} onClick={() => setShowGrid((prev) => !prev)}>Grid</button>
           <button type="button" data-testid="model3d.axes" className={showAxes ? 'ui-btn-active' : ''} onClick={() => setShowAxes((prev) => !prev)}>Axes</button>
         </div>
-        <div className="foss-row-wrap">
+        <div className="foss-segmented" aria-label="Camera presets">
           <button type="button" data-testid="model3d.cam_iso" className="ui-btn-ghost" onClick={() => sceneRef.current?.setOrbit(0.72, 0.52, 4.8)}>Iso</button>
           <button type="button" data-testid="model3d.cam_top" className="ui-btn-ghost" onClick={() => sceneRef.current?.setOrbit(0, 1.42, 4.8)}>Top</button>
           <button type="button" data-testid="model3d.cam_front" className="ui-btn-ghost" onClick={() => sceneRef.current?.setOrbit(0, 0.05, 4.8)}>Front</button>
@@ -299,6 +303,7 @@ export function ThreeViewport({
           </span>
         ) : null}
       </div>
+      <div className="foss-hint-text">Drag to orbit, scroll to zoom. Select a camera preset above to snap orientation.</div>
       {parseWarning ? <div className="foss-status-banner foss-status-error">{parseWarning}</div> : null}
     </div>
   );

@@ -80,37 +80,28 @@ export function HomeHub({
     }
 
     return (
-      <div key={tool.id} data-testid={`home.tile.${tool.id}`} className={`foss-card foss-card-interactive ${densityClass}`}>
-        <div className="foss-row-wrap" style={{ justifyContent: 'space-between', flexWrap: 'nowrap', alignItems: 'center' }}>
-          <div className="foss-row-wrap" style={{ flexWrap: 'nowrap', minWidth: 0, flex: 1 }}>
+      <div
+        key={tool.id}
+        data-testid={`home.tile.${tool.id}`}
+        className={`foss-card foss-card-interactive ${densityClass}`}
+      >
+        <button
+          type="button"
+          data-testid={`home.open.${tool.id}`}
+          data-frequency="frequent"
+          className="ui-btn-ghost ui-pulse-confirm foss-card-main-btn"
+          onClick={() => onOpenTool(tool.id)}
+        >
+          <span className="foss-row-wrap" style={{ flexWrap: 'nowrap', minWidth: 0, width: '100%' }}>
             <span className="foss-icon-badge" data-tint={tint}>
               <StudioIcon id={tool.id} />
             </span>
-            <button
-              type="button"
-              data-testid={`home.open.${tool.id}`}
-              data-frequency="frequent"
-              className="ui-btn-ghost ui-pulse-confirm foss-card-title-btn"
-              onClick={() => onOpenTool(tool.id)}
-            >
-              {tool.name}
-            </button>
-          </div>
-          <button
-            type="button"
-            data-testid={`home.fav.${tool.id}`}
-            data-frequency="frequent"
-            className="ui-btn-ghost ui-pulse-confirm"
-            style={{ color: pinned ? 'var(--ui-accent)' : 'var(--ui-muted)' }}
-            aria-label={pinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`}
-            onClick={() => onToggleFavorite(tool.id)}
-          >
-            <ActionGlyph name="pin" size={14} />
-          </button>
-        </div>
-        <p className="ui-selectable-text" style={{ margin: 0, color: 'var(--ui-muted)', fontSize: '0.88rem' }}>
-          {tool.description}
-        </p>
+            <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{tool.name}</span>
+          </span>
+          <span className="ui-selectable-text" style={{ color: 'var(--ui-muted)', fontSize: '0.88rem', fontWeight: 400 }}>
+            {tool.description}
+          </span>
+        </button>
         <div className="foss-row-wrap" style={{ justifyContent: 'space-between' }}>
           <span style={{ color: 'var(--ui-muted)', fontSize: '0.8rem' }}>{tool.category}</span>
           <div className="foss-row-wrap">
@@ -118,6 +109,17 @@ export function HomeHub({
               {tool.runtime === 'wasm' ? 'Rust WASM' : tool.runtime === 'hybrid' ? 'Rust + Desktop' : 'Desktop Native'}
             </span>
             {tool.usesNetwork ? <span className="foss-badge foss-badge-warn">Network</span> : null}
+            <button
+              type="button"
+              data-testid={`home.fav.${tool.id}`}
+              data-frequency="frequent"
+              className="ui-btn-ghost ui-pulse-confirm"
+              style={{ color: pinned ? 'var(--ui-accent)' : 'var(--ui-muted)' }}
+              aria-label={pinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`}
+              onClick={() => onToggleFavorite(tool.id)}
+            >
+              <ActionGlyph name="pin" size={14} />
+            </button>
           </div>
         </div>
       </div>
@@ -136,14 +138,14 @@ export function HomeHub({
       </div>
 
       {quickTools.length > 0 && !query.trim() && category === 'All' ? (
-        <div className="foss-cat-pills foss-hide-mobile" aria-label="Recent and pinned quick launch">
-          <span style={{ color: 'var(--ui-muted)', fontSize: '0.82rem', fontWeight: 600, flexShrink: 0 }}>Quick launch:</span>
+        <div className="foss-quick-strip foss-hide-mobile" aria-label="Recent and pinned quick launch">
+          <span className="foss-quick-label">Quick launch</span>
           {quickTools.map((tool) => (
             <button
               key={`quick-${tool.id}`}
               type="button"
               data-testid={`home.quick.${tool.id}`}
-              className="foss-cat-pill ui-pulse-confirm"
+              className="foss-quick-chip ui-pulse-confirm"
               onClick={() => onOpenTool(tool.id)}
             >
               <StudioIcon id={tool.id} size={14} />
@@ -158,7 +160,7 @@ export function HomeHub({
           type="text"
           data-testid="home.search_input"
           aria-label="Search tools"
-          placeholder="Search studios, tools, or extensions (.pdf, .stl, .csv, aes)..."
+          placeholder="Search 23 studios or formats (.pdf, .stl, .csv)..."
           value={query}
           onChange={(ev) => setQuery(ev.target.value)}
           className="foss-input-grow"

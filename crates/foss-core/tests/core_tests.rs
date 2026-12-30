@@ -199,4 +199,34 @@ fn security_bounds_and_sanitization_hold() {
         "mesh_text": "ply\nformat ascii 1.0\nelement vertex 99999999\nelement face 1\nend_header\n",
         "format": "ply"
     })).is_err());
+
+    // Markdown PDF export returns real PDF bytes, CommonMark disables GFM tables, remote images stripped.
+    let md_pdf = dispatch_core_method("markdown_export_pdf", &json!({
+        "text": "# Heading\n\nBody text",
+        "title": "Test Doc",
+        "flavor": "gfm"
+    })).unwrap();
+    let md_pdf_bytes = STANDARD.decode(md_pdf["bytes_b64"].as_str().unwrap()).unwrap();
+    assert!(md_pdf_bytes.starts_with(b"%PDF-"));
+
+    let md_cm = dispatch_core_method("markdown_to_html", &json!({
+        "text": "| A | B |\n| - | - |\n| 1 | 2 |\n\n![tracker](https://tracker.invalid/px.png)",
+        "flavor": "commonmark"
+    })).unwrap();
+    let cm_html = md_cm["html"].as_str().unwrap();
+    assert!(!cm_html.contains("<table>"));
+    assert!(!cm_html.contains("tracker.invalid"));
+
+    // Page number overflow (> u32::MAX) must fail cleanly instead of wrapping to page 1.
+    let res_sample = dispatch_core_method("resume_sample", &json!({})).unwrap();
+    let sample_pdf = dispatch_core_method("resume_export_pdf", &json!({ "resume": res_sample["resume"] })).unwrap();
+    assert!(dispatch_core_method("pdf_extract_text", &json!({
+        "bytes_b64": sample_pdf["bytes_b64"],
+        "page": 4294967297_u64
+    })).is_err());
+
+    // Random generator produces distinct outputs across successive calls.
+    let r1 = dispatch_core_method("data_random_value", &json!({ "kind": "uuid", "count": 2 })).unwrap();
+    let r2 = dispatch_core_method("data_random_value", &json!({ "kind": "uuid", "count": 2 })).unwrap();
+    assert_ne!(r1["values"], r2["values"]);
 }

@@ -199,9 +199,11 @@ pub fn handle_image_svg_method(method: &str, params: &Value) -> CoreResult<Optio
             let img = decode_img(params)?;
             let pad = opt_u64(params, "border_px", 16).clamp(1, 200) as u32;
             let (w, h) = img.dimensions();
-            let mut canvas = RgbaImage::from_pixel(w + pad * 2, h + pad * 2, image::Rgba([255, 255, 255, 255]));
+            let next_w = w + pad * 2;
+            let next_h = h + pad * 2;
+            let mut canvas = RgbaImage::from_pixel(next_w, next_h, image::Rgba([255, 255, 255, 255]));
             image::imageops::overlay(&mut canvas, &img, i64::from(pad), i64::from(pad));
-            Ok(Some(json!({ "ok": true, "bytes_b64": encode_img(&DynamicImage::ImageRgba8(canvas), "png", 90)? })))
+            Ok(Some(json!({ "ok": true, "width": next_w, "height": next_h, "bytes_b64": encode_img(&DynamicImage::ImageRgba8(canvas), "png", 90)? })))
         }
         "images_blur_region" | "image_blur_region" => {
             let img = decode_img(params)?;

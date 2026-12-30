@@ -158,7 +158,7 @@ jobs:
           path: ui/dist
       - name: Build Windows Tauri Binary and Package Portable Archive
         run: |
-          cargo build --release -p fosseverything_desktop
+          cargo build --release --features custom-protocol -p fosseverything_desktop
           .\target\release\FOSSEverything.exe --self-test
           mkdir -Force release-assets, stage\FOSSEverything | Out-Null
           Copy-Item target\release\FOSSEverything.exe stage\FOSSEverything\FOSSEverything.exe
@@ -166,6 +166,16 @@ jobs:
           Get-ChildItem -Path stage\FOSSEverything\app -Include __pycache__,*.pyc -Recurse | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
           .\stage\FOSSEverything\FOSSEverything.exe --self-test
           Compress-Archive -Path stage\FOSSEverything\* -DestinationPath release-assets\FOSSEverything-Windows-Portable.zip -Force
+      - name: Verify Live Windows WebView2 Launch
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Run Native WebView2 Boot Test
+        env:
+          FOSS_REQUIRE_NATIVE: "1"
+        run: |
+          uv run --with playwright --with pytest python -m pytest tests/test_native_boot.py -m native -q
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v7
         with:
@@ -189,7 +199,7 @@ jobs:
           path: ui/dist
       - name: Build macOS Binary and Package Archive
         run: |
-          cargo build --release -p fosseverything_desktop
+          cargo build --release --features custom-protocol -p fosseverything_desktop
           ./target/release/FOSSEverything --self-test
           mkdir -p release-assets stage
           cp target/release/FOSSEverything stage/FOSSEverything
@@ -224,7 +234,7 @@ jobs:
           path: ui/dist
       - name: Build Linux Binary and Package Archive
         run: |
-          cargo build --release -p fosseverything_desktop
+          cargo build --release --features custom-protocol -p fosseverything_desktop
           ./target/release/FOSSEverything --self-test
           mkdir -p release-assets stage/FOSSEverything
           cp target/release/FOSSEverything stage/FOSSEverything/FOSSEverything

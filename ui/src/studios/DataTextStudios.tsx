@@ -58,42 +58,46 @@ export function DataStudio({ onStatus }: { onStatus: (msg: string, err?: boolean
 
   return (
     <div className="foss-col-stack">
-      <div className="foss-row-wrap">
-        {([
-          ['format', 'Format & Convert'],
-          ['query', 'JSONPath & Schema'],
-          ['table', 'Markdown / CSV Table'],
-          ['tools', 'Cron, ICS & Generators'],
-        ] as const).map(([id, label]) => (
-          <button key={id} type="button" data-testid={`data.tab.${id}`} className={tab === id ? 'ui-btn-primary' : ''} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
+      <div className="foss-studio-tabbar">
+        <div className="foss-row-wrap">
+          {([
+            ['format', 'Format & Convert'],
+            ['query', 'JSONPath & Schema'],
+            ['table', 'Markdown / CSV Table'],
+            ['tools', 'Cron, ICS & Generators'],
+          ] as const).map(([id, label]) => (
+            <button key={id} type="button" data-testid={`data.tab.${id}`} className={tab === id ? 'ui-btn-primary' : ''} onClick={() => { setTab(id); onStatus(''); }}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {tab === 'format' ? (
-        <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
-          <LabeledField label="Source">
-            <select aria-label="Source format" value={fromFmt} onChange={(ev) => setFromFmt(ev.target.value)} data-testid="data.from_fmt">
-              {['json', 'yaml', 'toml', 'csv', 'tsv', 'xml', 'sql', 'css', 'js'].map((fmt) => <option key={fmt} value={fmt}>{fmt.toUpperCase()}</option>)}
-            </select>
-          </LabeledField>
-          <button type="button" data-testid="data.swap_btn" className="ui-btn-ghost" aria-label="Swap formats" onClick={() => {
-            const nextFrom = toFmt;
-            setToFmt(['json', 'yaml', 'toml', 'csv', 'tsv', 'xml'].includes(fromFmt) ? fromFmt : 'json');
-            setFromFmt(nextFrom);
-          }}>
-            <ActionGlyph name="swap" />
-          </button>
-          <LabeledField label="Target">
-            <select aria-label="Target format" value={toFmt} onChange={(ev) => setToFmt(ev.target.value)} data-testid="data.to_fmt">
-              {['json', 'yaml', 'toml', 'csv', 'tsv', 'xml'].map((fmt) => <option key={fmt} value={fmt}>{fmt.toUpperCase()}</option>)}
-            </select>
-          </LabeledField>
-          <button type="button" data-testid="data.format_btn" className="ui-btn-primary ui-pulse-confirm" onClick={() => void runAction('data_format_code', { text: curInput, language: fromFmt }, 'Format')}>Format</button>
-          <button type="button" data-testid="data.convert_btn" className="ui-pulse-confirm" onClick={() => void runAction('data_convert_format', { text: curInput, from_format: fromFmt, to_format: toFmt }, 'Convert')}>Convert</button>
-          <button type="button" data-testid="data.minify_btn" onClick={() => void runAction('data_minify_code', { text: curInput, language: fromFmt }, 'Minify')}>Minify</button>
-          <button type="button" data-testid="data.validate_btn" onClick={() => void runAction('data_validate_syntax', { text: curInput, format: fromFmt }, 'Validate')}>Validate</button>
+        <div className="foss-col-stack">
+          <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
+            <LabeledField label="Source">
+              <select aria-label="Source format" value={fromFmt} onChange={(ev) => setFromFmt(ev.target.value)} data-testid="data.from_fmt">
+                {['json', 'yaml', 'toml', 'csv', 'tsv', 'xml', 'sql', 'css', 'js'].map((fmt) => <option key={fmt} value={fmt}>{fmt.toUpperCase()}</option>)}
+              </select>
+            </LabeledField>
+            <button type="button" data-testid="data.swap_btn" className="ui-btn-ghost" aria-label="Swap formats" onClick={() => {
+              const nextFrom = toFmt;
+              setToFmt(['json', 'yaml', 'toml', 'csv', 'tsv', 'xml'].includes(fromFmt) ? fromFmt : 'json');
+              setFromFmt(nextFrom);
+            }}>
+              <ActionGlyph name="swap" />
+            </button>
+            <LabeledField label="Target">
+              <select aria-label="Target format" value={toFmt} onChange={(ev) => setToFmt(ev.target.value)} data-testid="data.to_fmt">
+                {['json', 'yaml', 'toml', 'csv', 'tsv', 'xml'].map((fmt) => <option key={fmt} value={fmt}>{fmt.toUpperCase()}</option>)}
+              </select>
+            </LabeledField>
+            <button type="button" data-testid="data.format_btn" className="ui-btn-primary ui-pulse-confirm" onClick={() => void runAction('data_format_code', { text: curInput, language: fromFmt }, 'Format')}>Format</button>
+            <button type="button" data-testid="data.convert_btn" className="ui-pulse-confirm" onClick={() => void runAction('data_convert_format', { text: curInput, from_format: fromFmt, to_format: toFmt }, 'Convert')}>Convert</button>
+            <button type="button" data-testid="data.minify_btn" onClick={() => void runAction('data_minify_code', { text: curInput, language: fromFmt }, 'Minify')}>Minify</button>
+            <button type="button" data-testid="data.validate_btn" onClick={() => void runAction('data_validate_syntax', { text: curInput, format: fromFmt }, 'Validate')}>Validate</button>
+          </div>
           <MoreOptionsMenu label="More options">
             <div className="foss-row-wrap">
               <button type="button" data-testid="data.inspect_btn" onClick={() => void runAction('data_inspect_structure', { text: curInput, format: fromFmt }, 'Inspect')}>Inspect Structure</button>
@@ -111,7 +115,7 @@ export function DataStudio({ onStatus }: { onStatus: (msg: string, err?: boolean
           </LabeledField>
           <button type="button" data-testid="data.jsonpath_btn" className="ui-btn-primary" onClick={() => void runAction('data_query_jsonpath', { text: curInput, path: jsonPath }, 'JSONPath')}>Run Query</button>
           <button type="button" data-testid="data.infer_schema_btn" onClick={() => void runAction('data_infer_schema', { text: curInput }, 'Infer Schema')}>Infer Schema</button>
-          <button type="button" data-testid="data.validate_schema_btn" onClick={() => void runAction('data_validate_against_schema', { text: curInput, schema: schemaText || '{}' }, 'Validate Schema')}>Validate Schema</button>
+          <button type="button" data-testid="data.validate_schema_btn" onClick={() => void runAction('data_validate_against_schema', { text: curInput, schema: schemaText || rightSchemaText }, 'Validate Schema')}>Validate Schema</button>
           <button type="button" data-testid="data.diff_schema_btn" onClick={() => void runAction('data_diff_schema', { left: schemaText || '{"properties":{"project":{"type":"string"}}}', right: rightSchemaText }, 'Diff Schema')}>Diff Schemas</button>
         </div>
       ) : null}
@@ -147,7 +151,9 @@ export function DataStudio({ onStatus }: { onStatus: (msg: string, err?: boolean
       ) : null}
 
       {tab === 'query' ? (
-        <input type="text" aria-label="Target comparison schema JSON" data-testid="data.right_schema_input" className="ui-mono" value={rightSchemaText} onChange={(ev) => setRightSchemaText(ev.target.value)} />
+        <LabeledField label="Comparison Schema JSON">
+          <input type="text" aria-label="Target comparison schema JSON" data-testid="data.right_schema_input" className="ui-mono" value={rightSchemaText} onChange={(ev) => setRightSchemaText(ev.target.value)} />
+        </LabeledField>
       ) : null}
 
       <div className="foss-split-grid">
@@ -303,21 +309,30 @@ export function TextWordStudio({ onStatus }: { onStatus: (msg: string, err?: boo
         <span className="foss-badge">Read: <strong>{String(stats.reading_minutes ?? 0)} min</strong></span>
       </div>
 
-      <div className="foss-row-wrap">
-        <button type="button" data-testid="text.tab.transform" className={tab === 'transform' ? 'ui-btn-primary' : ''} onClick={() => setTab('transform')}>Case, Lines & Regex</button>
-        <button type="button" data-testid="text.tab.diff" className={tab === 'diff' ? 'ui-btn-primary' : ''} onClick={() => setTab('diff')}>Side-by-Side Diff</button>
-        <button type="button" data-testid="text.tab.cite" className={tab === 'cite' ? 'ui-btn-primary' : ''} onClick={() => setTab('cite')}>Citations & Grammar</button>
+      <div className="foss-studio-tabbar">
+        <div className="foss-row-wrap">
+          <button type="button" data-testid="text.tab.transform" className={tab === 'transform' ? 'ui-btn-primary' : ''} onClick={() => { setTab('transform'); onStatus(''); }}>Case, Lines & Regex</button>
+          <button type="button" data-testid="text.tab.diff" className={tab === 'diff' ? 'ui-btn-primary' : ''} onClick={() => { setTab('diff'); onStatus(''); }}>Side-by-Side Diff</button>
+          <button type="button" data-testid="text.tab.cite" className={tab === 'cite' ? 'ui-btn-primary' : ''} onClick={() => { setTab('cite'); onStatus(''); }}>Citations & Grammar</button>
+        </div>
       </div>
 
       {tab === 'transform' ? (
         <>
-          <div className="foss-row-wrap">
-            {(['upper', 'lower', 'title', 'snake', 'camel', 'kebab'] as const).map((mode) => (
-              <button key={mode} type="button" data-testid={`text.case.${mode}`} onClick={() => void apply('text_tools_case', { text, mode }, mode)}>
-                {mode}
-              </button>
-            ))}
-            <button type="button" data-testid="text.report_btn" onClick={() => void apply('word_counter_generate_report', { text }, 'Word Report')}>Export Stats Report</button>
+          <div className="foss-col-stack">
+            <div className="foss-row-wrap">
+              {(['upper', 'lower', 'title', 'snake', 'camel', 'kebab'] as const).map((mode) => (
+                <button key={mode} type="button" data-testid={`text.case.${mode}`} onClick={() => void apply('text_tools_case', { text, mode }, mode)}>
+                  {mode}
+                </button>
+              ))}
+              <button type="button" data-testid="text.report_btn" onClick={() => void apply('word_counter_generate_report', { text }, 'Word Report')}>Export Stats Report</button>
+              {output ? (
+                <button type="button" data-testid="text.copy_btn" onClick={() => { void copyTextSafe(output); onStatus('Copied transformed text'); }}>
+                  <ActionGlyph name="copy" size={14} /><span>Copy Output</span>
+                </button>
+              ) : null}
+            </div>
             <MoreOptionsMenu label="Line & Regex ops">
               <div className="foss-row-wrap">
                 {(['sort_natural', 'dedupe', 'reverse', 'trim', 'number', 'remove_blank'] as const).map((op) => (
@@ -428,6 +443,8 @@ export function UnitConverterStudio({ onStatus }: { onStatus: (msg: string, err?
     const tbl = await callApi('units_compatible_table', { value: val, from_unit: fromU });
     if (tbl.ok && Array.isArray(tbl.rows)) {
       setTable(tbl.rows as Array<{ unit: string; name: string; value: number }>);
+    } else {
+      setTable([]);
     }
     onStatus('Converted units');
   };

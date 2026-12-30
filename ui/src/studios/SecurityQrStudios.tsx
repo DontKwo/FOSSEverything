@@ -18,6 +18,9 @@ export function MetadataStudio({ onStatus }: { onStatus: (msg: string, err?: boo
     if (res.ok && res.tags && typeof res.tags === 'object') {
       setTags(res.tags as Record<string, string>);
       onStatus(`Inspected metadata for ${picked.name}`);
+    } else {
+      setTags({});
+      onStatus(String(res.error || 'Metadata inspection failed'), true);
     }
   };
 
@@ -65,31 +68,33 @@ export function MetadataStudio({ onStatus }: { onStatus: (msg: string, err?: boo
 }
 
 export function DataBrokersStudio({ onStatus }: { onStatus: (msg: string, err?: boolean) => void }): React.ReactElement {
-  const [summary, setSummary] = useState<{ total_brokers?: number; email_brokers?: number; major_brokers?: number }>({});
+  const [summary, setSummary] = useState<{ total_brokers?: number; email_brokers?: number; major_brokers?: number; laws?: Array<{ id: string; label: string }> }>({});
   const [brokers, setBrokers] = useState<Array<{ id: string; name: string; email: string; tier: string; rights_url: string }>>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [sentIds, setSentIds] = useState<string[]>([]);
   const [tierFilter, setTierFilter] = useState<'all' | 'Major' | 'Standard'>('all');
+  const [includeBusiness, setIncludeBusiness] = useState<boolean>(false);
+  const [showAllDrafts, setShowAllDrafts] = useState<boolean>(false);
   const [query, setQuery] = useState<string>('');
   const [jurisdiction, setJurisdiction] = useState<string>('ccpa');
   const [fullName, setFullName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [address, setAddress] = useState<string>('');
-  const [drafts, setDrafts] = useState<Array<{ broker_id: string; broker_name: string; to: string; body: string; eml: string }>>([]);
+  const [drafts, setDrafts] = useState<Array<{ broker_id: string; broker_name: string; to: string; rights_url?: string; body: string; eml: string }>>([]);
 
   useEffect(() => {
     void callApi('data_brokers_summary', {}).then((res) => {
-      if (res.ok) setSummary(res as { total_brokers?: number; email_brokers?: number; major_brokers?: number });
+      if (res.ok) setSummary(res as { total_brokers?: number; email_brokers?: number; major_brokers?: number; laws?: Array<{ id: string; label: string }> });
     });
   }, []);
 
   useEffect(() => {
-    void callApi('data_brokers_list_brokers', { query, limit: 80 }).then((res) => {
+    void callApi('data_brokers_list_brokers', { query, limit: tierFilter === 'all' ? 250 : 2000, include_business: includeBusiness }).then((res) => {
       if (res.ok && Array.isArray(res.items)) {
         setBrokers(res.items as Array<{ id: string; name: string; email: string; tier: string; rights_url: string }>);
       }
     });
-  }, [query]);
+  }, [query, tierFilter, includeBusiness]);
 
   const visibleBrokers = brokers.filter((b) => tierFilter === 'all' || b.tier === tierFilter);
 
@@ -110,9 +115,20 @@ export function DataBrokersStudio({ onStatus }: { onStatus: (msg: string, err?: 
       onStatus(String(res.error || 'Could not generate deletion notices'), true);
       return;
     }
-    setDrafts((res.drafts as Array<{ broker_id: string; broker_name: string; to: string; body: string; eml: string }>) || []);
+    setDrafts((res.drafts as Array<{ broker_id: string; broker_name: string; to: string; rights_url?: string; body: string; eml: string }>) || []);
+    setShowAllDrafts(false);
     onStatus(`Generated ${String(res.count)} statutory deletion notice(s)`);
   };
+
+  const lawOptions = Array.isArray(summary.laws) && summary.laws.length > 0
+    ? summary.laws
+    : [
+        { id: 'ccpa', label: 'California (CCPA / Delete Act)' },
+        { id: 'cpa', label: 'Colorado (CPA)' },
+        { id: 'ctdpa', label: 'Connecticut (CTDPA)' },
+        { id: 'vcdpa', label: 'Virginia (VCDPA)' },
+        { id: 'gdpr', label: 'EU / UK (GDPR Art. 17)' },
+      ];
 
   return (
     <div className="foss-col-stack">
@@ -130,11 +146,9 @@ export function DataBrokersStudio({ onStatus }: { onStatus: (msg: string, err?: 
       <div className="foss-form-grid">
         <LabeledField label="Jurisdiction">
           <select aria-label="Jurisdiction" data-testid="data_brokers.place_select" value={jurisdiction} onChange={(ev) => setJurisdiction(ev.target.value)}>
-            <option value="ccpa">California (CCPA / Delete Act)</option>
-            <option value="cpa">Colorado (CPA)</option>
-            <option value="ctdpa">Connecticut (CTDPA)</option>
-            <option value="vcdpa">Virginia (VCDPA)</option>
-            <option value="gdpr">EU / UK (GDPR Art. 17)</option>
+            {lawOptions.map((law) => (
+              <option key={law.id} value={law.id}>{law.label}</option>
+            ))}
           </select>
         </LabeledField>
         <LabeledField label="Full Legal Name">
@@ -149,7 +163,7 @@ export function DataBrokersStudio({ onStatus }: { onStatus: (msg: string, err?: 
       </div>
 
       <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
-        <input type="text" data-testid="data_brokers.search" aria-label="Filter brokers" placeholder="Search 600+ brokers..." value={query} onChange={(ev) => setQuery(ev.target.value)} className="foss-input-grow" />
+        <input type="text" data-testid="data_brokers.search" aria-label="Filter brokers" placeholder="Search 1,400+ brokers..." value={query} onChange={(ev) => setQuery(ev.target.value)} className="foss-input-grow" />
         <LabeledField label="Tier">
           <select aria-label="Broker tier filter" data-testid="data_brokers.tier_filter" value={tierFilter} onChange={(ev) => setTierFilter(ev.target.value as 'all' | 'Major' | 'Standard')}>
             <option value="all">All Tiers</option>
@@ -157,6 +171,10 @@ export function DataBrokersStudio({ onStatus }: { onStatus: (msg: string, err?: 
             <option value="Standard">Standard Only</option>
           </select>
         </LabeledField>
+        <label className="foss-row-wrap" style={{ minHeight: 'var(--ctl-min)' }}>
+          <input type="checkbox" data-testid="data_brokers.include_business" checked={includeBusiness} onChange={(ev) => setIncludeBusiness(ev.target.checked)} />
+          <span>B2B Brokers</span>
+        </label>
         <button type="button" data-testid="data_brokers.select_top_btn" onClick={() => setSelectedIds(visibleBrokers.slice(0, 15).map((b) => b.id))}>Select Top 15</button>
         <button type="button" data-testid="data_brokers.generate_btn" className="ui-btn-primary ui-pulse-confirm" onClick={() => void generateDrafts()}>
           Generate Deletion Drafts
@@ -166,10 +184,13 @@ export function DataBrokersStudio({ onStatus }: { onStatus: (msg: string, err?: 
 
       {drafts.length > 0 ? (
         <div className="foss-col-stack">
-          {drafts.slice(0, 8).map((draft, idx) => (
-            <div key={draft.broker_name} className="foss-card">
+          {(showAllDrafts ? drafts : drafts.slice(0, 8)).map((draft, idx) => (
+            <div key={draft.broker_id || `${draft.broker_name}-${idx}`} className="foss-card">
               <div className="foss-row-wrap" style={{ justifyContent: 'space-between' }}>
-                <strong>{draft.broker_name}</strong>
+                <div>
+                  <strong>{draft.broker_name}</strong>
+                  {draft.rights_url ? <div className="foss-hint-text" style={{ margin: 0 }}>Opt-out Portal: {draft.rights_url}</div> : null}
+                </div>
                 <div className="foss-row-wrap">
                   <button type="button" data-testid={`data_brokers.sent.${idx}`} onClick={() => {
                     setSentIds((prev) => (prev.includes(draft.broker_id) ? prev : [...prev, draft.broker_id]));
@@ -183,32 +204,39 @@ export function DataBrokersStudio({ onStatus }: { onStatus: (msg: string, err?: 
               <pre className="ui-selectable-text" style={{ margin: 0, whiteSpace: 'pre-wrap', color: 'var(--ui-muted)' }}>{draft.body}</pre>
             </div>
           ))}
+          {drafts.length > 8 ? (
+            <button type="button" data-testid="data_brokers.show_all" onClick={() => setShowAllDrafts((v) => !v)}>
+              {showAllDrafts ? 'Show Fewer Drafts' : `Show All ${drafts.length} Drafts`}
+            </button>
+          ) : null}
         </div>
       ) : (
-        <RubberBandScroll>
-          <table className="foss-table">
-            <thead>
-              <tr>
-                <th className="foss-cell" style={{ textAlign: 'left' }}>Pick</th>
-                <th className="foss-cell" style={{ textAlign: 'left' }}>Broker</th>
-                <th className="foss-cell" style={{ textAlign: 'left' }}>Tier</th>
-                <th className="foss-cell" style={{ textAlign: 'left' }}>Privacy Contact</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleBrokers.slice(0, 30).map((broker, idx) => (
-                <tr key={broker.id}>
-                  <td className="foss-cell">
-                    <input type="checkbox" data-testid={`data_brokers.pick.${idx}`} aria-label={`Select ${broker.name}`} checked={selectedIds.includes(broker.id)} onChange={() => toggleBroker(broker.id)} />
-                  </td>
-                  <td className="foss-cell">{broker.name}</td>
-                  <td className="foss-cell">{broker.tier}</td>
-                  <td className="foss-cell ui-mono">{broker.email || broker.rights_url}</td>
+        <div className="foss-scroll-table-wrap">
+          <RubberBandScroll>
+            <table className="foss-table">
+              <thead>
+                <tr>
+                  <th className="foss-cell" style={{ textAlign: 'left' }}>Pick</th>
+                  <th className="foss-cell" style={{ textAlign: 'left' }}>Broker</th>
+                  <th className="foss-cell" style={{ textAlign: 'left' }}>Tier</th>
+                  <th className="foss-cell" style={{ textAlign: 'left' }}>Privacy Contact</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </RubberBandScroll>
+              </thead>
+              <tbody>
+                {visibleBrokers.slice(0, 60).map((broker, idx) => (
+                  <tr key={broker.id}>
+                    <td className="foss-cell">
+                      <input type="checkbox" data-testid={`data_brokers.pick.${idx}`} aria-label={`Select ${broker.name}`} checked={selectedIds.includes(broker.id)} onChange={() => toggleBroker(broker.id)} />
+                    </td>
+                    <td className="foss-cell">{broker.name}</td>
+                    <td className="foss-cell">{broker.tier}</td>
+                    <td className="foss-cell ui-mono">{broker.email || broker.rights_url}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </RubberBandScroll>
+        </div>
       )}
     </div>
   );
@@ -219,6 +247,13 @@ export function NetworkMonitorStudio({ onStatus }: { onStatus: (msg: string, err
   const [stats, setStats] = useState<{ total_logs?: number; trusted_destinations?: number; untrusted_destinations?: number }>({});
   const [filterText, setFilterText] = useState<string>('');
   const [trustIp, setTrustIp] = useState<string>('127.0.0.1');
+
+  const loadStats = async (): Promise<void> => {
+    const statRes = await callApi('network_stats', {});
+    if (statRes.ok) {
+      setStats(statRes as { total_logs?: number; trusted_destinations?: number; untrusted_destinations?: number });
+    }
+  };
 
   const refresh = async (): Promise<void> => {
     const res = await callApi('network_get_connections', {});
@@ -236,10 +271,13 @@ export function NetworkMonitorStudio({ onStatus }: { onStatus: (msg: string, err
     } else {
       onStatus(String(res.error || 'OS socket audit requires the native desktop runtime'), true);
     }
-    const statRes = await callApi('network_stats', {});
-    if (statRes.ok) {
-      setStats(statRes as { total_logs?: number; trusted_destinations?: number; untrusted_destinations?: number });
-    }
+    await loadStats();
+  };
+
+  const setTrustState = async (known: boolean): Promise<void> => {
+    const r = await callApi('network_set_process_trust', { ip: trustIp, known });
+    onStatus(r.ok ? `${known ? 'Trusted' : 'Untrusted'} ${trustIp}` : String(r.error || 'Desktop runtime required'), !r.ok);
+    await loadStats();
   };
 
   const filtered = connections.filter((c) => !filterText.trim() || `${c.remote_ip}:${c.remote_port} ${c.status} ${c.pid}`.toLowerCase().includes(filterText.toLowerCase()));
@@ -250,9 +288,8 @@ export function NetworkMonitorStudio({ onStatus }: { onStatus: (msg: string, err
         <button type="button" data-testid="network.scan_btn" className="ui-btn-primary ui-pulse-confirm" onClick={() => void refresh()}>Scan Active Sockets</button>
         <input type="text" data-testid="network.filter" aria-label="Filter sockets" placeholder="Filter IP, state, or PID..." value={filterText} onChange={(ev) => setFilterText(ev.target.value)} className="foss-input-grow" />
         <input type="text" data-testid="network.trust_ip" aria-label="Trusted destination IP" placeholder="IP to mark trusted" value={trustIp} onChange={(ev) => setTrustIp(ev.target.value)} className="foss-input-short" />
-        <button type="button" data-testid="network.trust_btn" onClick={() => void callApi('network_set_process_trust', { ip: trustIp, known: true }).then((r) => onStatus(r.ok ? `Trusted ${trustIp}` : String(r.error || 'Desktop runtime required'), !r.ok))}>
-          Mark Trusted
-        </button>
+        <button type="button" data-testid="network.trust_btn" onClick={() => void setTrustState(true)}>Mark Trusted</button>
+        <button type="button" data-testid="network.untrust_btn" onClick={() => void setTrustState(false)}>Untrust</button>
         <button type="button" data-testid="network.export_btn" disabled={connections.length === 0} onClick={() => downloadTextFile('network_connections.json', JSON.stringify(connections, null, 2), 'application/json')}>
           Export Snapshot JSON
         </button>
@@ -265,31 +302,35 @@ export function NetworkMonitorStudio({ onStatus }: { onStatus: (msg: string, err
         </div>
       ) : null}
       {filtered.length > 0 ? (
-        <RubberBandScroll>
-          <table className="foss-table ui-mono">
-            <thead>
-              <tr>
-                <th className="foss-cell" style={{ textAlign: 'left' }}>Proto</th>
-                <th className="foss-cell" style={{ textAlign: 'left' }}>Local</th>
-                <th className="foss-cell" style={{ textAlign: 'left' }}>Remote IP</th>
-                <th className="foss-cell" style={{ textAlign: 'left' }}>State</th>
-                <th className="foss-cell" style={{ textAlign: 'left' }}>PID</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.slice(0, 50).map((conn, idx) => (
-                <tr key={`${conn.local_addr}-${idx}`}>
-                  <td className="foss-cell">{conn.protocol}</td>
-                  <td className="foss-cell">{conn.local_addr}</td>
-                  <td className="foss-cell">{conn.remote_ip}:{conn.remote_port}</td>
-                  <td className="foss-cell">{conn.status}</td>
-                  <td className="foss-cell">{conn.pid}</td>
+        <div className="foss-scroll-table-wrap">
+          <RubberBandScroll>
+            <table className="foss-table ui-mono">
+              <thead>
+                <tr>
+                  <th className="foss-cell" style={{ textAlign: 'left' }}>Proto</th>
+                  <th className="foss-cell" style={{ textAlign: 'left' }}>Local</th>
+                  <th className="foss-cell" style={{ textAlign: 'left' }}>Remote IP</th>
+                  <th className="foss-cell" style={{ textAlign: 'left' }}>State</th>
+                  <th className="foss-cell" style={{ textAlign: 'left' }}>PID</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </RubberBandScroll>
-      ) : null}
+              </thead>
+              <tbody>
+                {filtered.slice(0, 50).map((conn, idx) => (
+                  <tr key={`${conn.local_addr}-${idx}`}>
+                    <td className="foss-cell">{conn.protocol}</td>
+                    <td className="foss-cell">{conn.local_addr}</td>
+                    <td className="foss-cell">{conn.remote_ip}:{conn.remote_port}</td>
+                    <td className="foss-cell">{conn.status}</td>
+                    <td className="foss-cell">{conn.pid}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </RubberBandScroll>
+        </div>
+      ) : (
+        <div className="foss-empty-state">Click Scan Active Sockets to inspect host TCP and UDP endpoints using the native desktop core.</div>
+      )}
     </div>
   );
 }
@@ -331,7 +372,7 @@ export function SherlockStudio({ onStatus }: { onStatus: (msg: string, err?: boo
       </div>
       <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
         <input type="text" data-testid="sherlock.username" aria-label="Target username" placeholder="Username to check..." value={username} onChange={(ev) => setUsername(ev.target.value)} className="foss-input-grow" />
-        <LabeledField label="Site Limit"><WheelSafeNumberInput ariaLabel="Check limit" value={limit} min={5} max={400} step={10} onChange={setLimit} /></LabeledField>
+        <LabeledField label="Site Limit"><WheelSafeNumberInput ariaLabel="Check limit" value={limit} min={5} max={100} step={10} onChange={setLimit} /></LabeledField>
         <button
           type="button"
           data-testid="sherlock.search_btn"
@@ -393,7 +434,7 @@ export function QrStudio({ onStatus }: { onStatus: (msg: string, err?: boolean) 
     ssid,
     password: wifiPass,
     name: vcardName,
-    email: vcardEmail,
+    email: kind === 'email' ? text : vcardEmail,
     phone: vcardPhone,
     summary: icsSummary,
   });
@@ -402,8 +443,12 @@ export function QrStudio({ onStatus }: { onStatus: (msg: string, err?: boolean) 
     const payloadRes = await callApi('qr_build_payload', buildParams());
     const payload = typeof payloadRes.payload === 'string' ? payloadRes.payload : text;
     const res = await callApi('qr_generate_svg', { text: payload, foreground: fg, background: bg, error_correction: ecLevel, size });
-    if (res.ok && typeof res.svg === 'string') setSvg(res.svg);
-    const barcodeRes = await callApi('qr_generate_barcode', { text: text.slice(0, 24) || 'FOSS2026', foreground: fg, background: bg });
+    if (!res.ok) {
+      onStatus(String(res.error || 'QR generation failed'), true);
+      return;
+    }
+    if (typeof res.svg === 'string') setSvg(res.svg);
+    const barcodeRes = await callApi('qr_generate_barcode', { text: payload.slice(0, 24) || 'FOSS2026', foreground: fg, background: bg });
     if (barcodeRes.ok && typeof barcodeRes.svg === 'string') setBarcodeSvg(barcodeRes.svg);
     onStatus('Generated QR and Code 39 barcode SVGs');
   };
@@ -454,10 +499,22 @@ export function QrStudio({ onStatus }: { onStatus: (msg: string, err?: boolean) 
         <button type="button" data-testid="qr.generate_btn" className="ui-btn-primary ui-pulse-confirm" onClick={() => void generate()}>Generate</button>
         {svg ? <button type="button" data-testid="qr.save_svg_btn" onClick={() => downloadTextFile('qr_code.svg', svg, 'image/svg+xml')}>Save SVG</button> : null}
         <button type="button" data-testid="qr.labels_btn" onClick={async () => {
-          const res = await callApi('qr_label_sheet', { text, label: text.slice(0, 28), cols: 3, rows: 4 });
+          const payloadRes = await callApi('qr_build_payload', buildParams());
+          const payload = typeof payloadRes.payload === 'string' ? payloadRes.payload : text;
+          const res = await callApi('qr_label_sheet', {
+            text: payload,
+            label: payload.slice(0, 28),
+            foreground: fg,
+            background: bg,
+            error_correction: ecLevel,
+            cols: 3,
+            rows: 4,
+          });
           if (res.ok && typeof res.html === 'string') {
             downloadTextFile('qr_label_sheet.html', res.html, 'text/html');
             onStatus('Exported printable 3x4 QR label sheet');
+          } else {
+            onStatus(String(res.error || 'Label sheet export failed'), true);
           }
         }}>Export Label Sheet</button>
       </div>

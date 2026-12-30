@@ -9,8 +9,12 @@ description = "FOSSEverything v2 Tauri v2 desktop host backed by pure-Rust foss-
 name = "FOSSEverything"
 path = "src/main.rs"
 
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
 [dependencies]
-adt-tauri-host = { git = "https://github.com/DontKwo/ai-dev-tools.git", tag = "v0.5.0" }
+adt-tauri-host = { git = "https://github.com/DontKwo/ai-dev-tools.git", tag = "v0.5.1" }
 base64 = "0.22"
 foss-core = { path = "../crates/foss-core" }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::OnceLock;
 
 use serde_json::{json, Value};
@@ -81,6 +81,16 @@ fn brokers_catalog() -> &'static Vec<BrokerRecord> {
             }
         }
         list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        let mut seen = HashSet::new();
+        list.retain(|entry| {
+            let key = format!(
+                "{}|{}|{}",
+                entry.name.trim().to_lowercase(),
+                entry.email.trim().to_lowercase(),
+                entry.rights_url.trim().to_lowercase()
+            );
+            seen.insert(key)
+        });
         list
     })
 }

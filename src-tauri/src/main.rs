@@ -292,19 +292,25 @@ fn handle_native_network_or_sherlock(method: &str, params: &Value) -> Option<Val
             static OCR_SEQ: AtomicU64 = AtomicU64::new(1);
             let b64 = params.get("bytes_b64").and_then(Value::as_str)?;
             let lang = params.get("language").and_then(Value::as_str).unwrap_or("eng");
+            let dpi = params.get("dpi").and_then(Value::as_u64).unwrap_or(200).clamp(72, 600);
             if !lang.is_empty() && !lang.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'-')) {
                 return Some(json!({ "ok": false, "error": "Invalid OCR language code" }));
             }
             let raw = STANDARD.decode(b64.split(',').next_back().unwrap_or(b64).trim()).ok()?;
+            let fname = params.get("filename").and_then(Value::as_str).unwrap_or("");
+            if fname.to_ascii_lowercase().ends_with(".pdf") || raw.starts_with(b"%PDF-") {
+                return None;
+            }
             let seq = OCR_SEQ.fetch_add(1, Ordering::Relaxed);
             let tmp_in = env::temp_dir().join(format!("foss_ocr_{}_{}.png", std::process::id(), seq));
             if fs::write(&tmp_in, &raw).is_err() {
                 return Some(json!({ "ok": false, "error": "Failed to stage OCR image" }));
             }
+            let dpi_str = dpi.to_string();
             let out = new_cmd("tesseract")
                 .arg(&tmp_in)
                 .arg("stdout")
-                .args(["-l", lang])
+                .args(["-l", lang, "--dpi", &dpi_str])
                 .output();
             let _ = fs::remove_file(&tmp_in);
             match out {
@@ -337,12 +343,25 @@ fn find_worker_command() -> Result<(String, Vec<String>, Option<PathBuf>), Strin
             }
         }
     }
-    if cfg!(debug_assertions) {
-        let cwd = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        let mut search = Some(cwd.as_path());
+    let in_cargo_target = env::current_exe()
+        .ok()
+        .and_then(|exe| {
+            let dir = exe.parent()?;
+            let name = dir.file_name()?.to_str()?;
+            let parent = dir.parent()?.file_name()?.to_str()?;
+            Some((name == "release" || name == "debug") && parent == "target")
+        })
+        .unwrap_or(false);
+    if cfg!(debug_assertions) || in_cargo_target {
+        let start = env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(PathBuf::from))
+            .unwrap_or_else(|| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+        let mut search = Some(start.as_path());
         while let Some(dir) = search {
             let worker_py = dir.join("app").join("worker.py");
-            if worker_py.is_file() {
+            let workspace_marker = dir.join("crates").join("foss-core").join("Cargo.toml");
+            if worker_py.is_file() && workspace_marker.is_file() {
                 let venv_py = if cfg!(windows) {
                     dir.join(".venv").join("Scripts").join("python.exe")
                 } else {
@@ -436,16 +455,24 @@ impl LazyWorkerState {
 }
 
 #[tauri::command]
-fn foss_call(method: String, params: Value, worker: tauri::State<LazyWorkerState>) -> Value {
-    match dispatch_core_method(&method, &params) {
-        Ok(val) => val,
-        Err(CoreError::DesktopRequired(_)) => {
-            if let Some(native) = handle_native_network_or_sherlock(&method, &params) {
-                return native;
+async fn foss_call(method: String, params: Value, app: tauri::AppHandle) -> Value {
+    let join_res = tauri::async_runtime::spawn_blocking(move || {
+        match dispatch_core_method(&method, &params) {
+            Ok(val) => val,
+            Err(CoreError::DesktopRequired(_)) => {
+                if let Some(native) = handle_native_network_or_sherlock(&method, &params) {
+                    return native;
+                }
+                let worker = app.state::<LazyWorkerState>();
+                worker.invoke(&method, &params)
             }
-            worker.invoke(&method, &params)
+            Err(err) => json!({ "ok": false, "code": "CoreError", "error": err.to_string() }),
         }
-        Err(err) => json!({ "ok": false, "code": "CoreError", "error": err.to_string() }),
+    })
+    .await;
+    match join_res {
+        Ok(val) => val,
+        Err(err) => json!({ "ok": false, "code": "RuntimeJoinError", "error": err.to_string() }),
     }
 }
 
@@ -453,12 +480,41 @@ fn run_self_test() -> i32 {
     let start = Instant::now();
     let probe = dispatch_core_method("encoding_base64_encode_text", &json!({ "text": "foss" }));
     let units_probe = dispatch_core_method("units_convert", &json!({ "value": 1.0, "from_unit": "km", "to_unit": "m" }));
-    if probe.is_ok() && units_probe.is_ok() {
+    let ctx: tauri::Context<tauri::Wry> = tauri::generate_context!();
+    let assets = ctx.assets();
+    let mut has_index = false;
+    let mut has_wasm = false;
+    let mut asset_count = 0usize;
+    for (key, _) in assets.iter() {
+        asset_count += 1;
+        if key == "/index.html" || key == "index.html" {
+            has_index = true;
+        }
+        if key.ends_with(".wasm") {
+            has_wasm = true;
+        }
+    }
+    let embedded_ok = !tauri::is_dev() && has_index && has_wasm && asset_count > 1;
+    if probe.is_ok() && units_probe.is_ok() && embedded_ok {
         let elapsed_ms = start.elapsed().as_millis();
-        let report = json!({ "ok": true, "self_test": true, "engine": "foss-core-tauri", "elapsed_ms": elapsed_ms });
+        let report = json!({
+            "ok": true,
+            "self_test": true,
+            "engine": "foss-core-tauri",
+            "embedded_assets": asset_count,
+            "elapsed_ms": elapsed_ms
+        });
         let _ = writeln!(std::io::stdout(), "{report}");
         0
     } else {
+        let _ = writeln!(
+            std::io::stderr(),
+            "Self-test failed: dev_mode={}, has_index={}, has_wasm={}, asset_count={}",
+            tauri::is_dev(),
+            has_index,
+            has_wasm,
+            asset_count
+        );
         1
     }
 }
@@ -491,7 +547,7 @@ fn main() {
     if let Some(code) = handle_cli_flags(&opts) {
         std::process::exit(code);
     }
-    let _instance = match acquire_single_instance("org.dontkwo.fosseverything") {
+    let instance_guard = match acquire_single_instance("org.dontkwo.fosseverything") {
         Ok(guard) => guard,
         Err(err) => {
             let _ = writeln!(std::io::stderr(), "{err}");
@@ -501,6 +557,7 @@ fn main() {
 
     let worker_state = LazyWorkerState::default();
     let app = match tauri::Builder::default()
+        .manage(instance_guard)
         .manage(worker_state)
         .invoke_handler(tauri::generate_handler![foss_call])
         .build(tauri::generate_context!())

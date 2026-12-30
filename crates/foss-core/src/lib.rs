@@ -90,7 +90,6 @@ pub static DESKTOP_ONLY_PREFIXES: &[&str] = &[
     "pdf_sign",
     "pdf_verify_signatures",
     "pdf_create_searchable_pdf",
-    "data_hdf5_",
 ];
 
 pub fn is_desktop_only_method(method: &str) -> bool {

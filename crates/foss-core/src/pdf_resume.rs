@@ -568,13 +568,66 @@ fn build_resume_pdf(resume: &Value) -> CoreResult<Vec<u8>> {
     Ok(out)
 }
 
+pub(crate) fn build_simple_text_pdf(title: &str, body: &str) -> CoreResult<Vec<u8>> {
+    let mut ops: Vec<Operation> = Vec::new();
+    let mut y = 748.0_f32;
+    let emit = |ops: &mut Vec<Operation>, font: &str, size: f32, cur_y: f32, text: &str| {
+        ops.push(Operation::new("BT", vec![]));
+        ops.push(Operation::new("Tf", vec![font.into(), size.into()]));
+        ops.push(Operation::new("Td", vec![50.0_f32.into(), cur_y.into()]));
+        ops.push(Operation::new("Tj", vec![Object::string_literal(text)]));
+        ops.push(Operation::new("ET", vec![]));
+    };
+    emit(&mut ops, "F2", 16.0, y, title);
+    y -= 24.0;
+    for line in wrap_pdf_lines(body, 88) {
+        if y < 54.0 {
+            break;
+        }
+        emit(&mut ops, "F1", 10.5, y, &line);
+        y -= 14.0;
+    }
+    let mut doc = Document::with_version("1.5");
+    let pages_id = doc.new_object_id();
+    let f1_id = doc.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" });
+    let f2_id = doc.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica-Bold" });
+    let res_id = doc.add_object(dictionary! { "Font" => dictionary! { "F1" => f1_id, "F2" => f2_id } });
+    let content_bytes = Content { operations: ops }.encode().map_err(|e| CoreError::InvalidInput(e.to_string()))?;
+    let content_id = doc.add_object(Stream::new(dictionary! {}, content_bytes));
+    let page_id = doc.add_object(dictionary! {
+        "Type" => "Page",
+        "Parent" => pages_id,
+        "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        "Resources" => res_id,
+        "Contents" => content_id,
+    });
+    doc.objects.insert(pages_id, Object::Dictionary(dictionary! {
+        "Type" => "Pages",
+        "Kids" => vec![page_id.into()],
+        "Count" => 1,
+    }));
+    let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", catalog_id);
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(|e| CoreError::InvalidInput(e.to_string()))?;
+    Ok(out)
+}
+
+fn parse_page_u32(val: Option<&Value>, default: u32) -> CoreResult<u32> {
+    let Some(v) = val else {
+        return Ok(default);
+    };
+    let raw = v.as_u64().ok_or_else(|| CoreError::InvalidInput("Page number must be a positive integer".into()))?;
+    u32::try_from(raw).map_err(|_| CoreError::InvalidInput(format!("Page number {raw} is out of range")))
+}
+
 pub fn handle_pdf_resume_method(method: &str, params: &Value) -> CoreResult<Option<Value>> {
     match method {
         "pdf_open_doc" | "pdf_thumbnails" | "pdf_render_page" => {
             let doc = load_pdf_b64(req_str(params, "bytes_b64")?)?;
             let pages = doc.get_pages();
             if method == "pdf_render_page" {
-                let target = opt_u64(params, "page", 1) as u32;
+                let target = parse_page_u32(params.get("page"), 1)?;
                 let &pid = pages.get(&target).ok_or_else(|| CoreError::InvalidInput(format!("Page {target} not found")))?;
                 let mut rendered = render_page_svg(&doc, target, pid, 520.0);
                 rendered["ok"] = Value::Bool(true);
@@ -596,7 +649,11 @@ pub fn handle_pdf_resume_method(method: &str, params: &Value) -> CoreResult<Opti
         "pdf_extract_text" => {
             let doc = load_pdf_b64(req_str(params, "bytes_b64")?)?;
             let all_pages: Vec<u32> = doc.get_pages().keys().copied().collect();
-            let req_page = params.get("page").and_then(Value::as_u64).map(|p| p as u32);
+            let req_page = if params.get("page").is_some() {
+                Some(parse_page_u32(params.get("page"), 1)?)
+            } else {
+                None
+            };
             let page_nums = if let Some(p) = req_page {
                 if p == 0 || p > all_pages.len() as u32 {
                     return Err(CoreError::InvalidInput(format!("Page {p} is outside 1..={}", all_pages.len())));
@@ -623,7 +680,7 @@ pub fn handle_pdf_resume_method(method: &str, params: &Value) -> CoreResult<Opti
         "pdf_delete_page" | "pdf_extract_single_page" | "pdf_extract_page" | "pdf_split" => {
             let mut doc = load_pdf_b64(req_str(params, "bytes_b64")?)?;
             let total = doc.get_pages().len() as u32;
-            let page = opt_u64(params, "page", 1) as u32;
+            let page = parse_page_u32(params.get("page"), 1)?;
             if method == "pdf_delete_page" {
                 if total <= 1 {
                     return Err(CoreError::InvalidInput("Cannot delete the only page".into()));
@@ -633,8 +690,8 @@ pub fn handle_pdf_resume_method(method: &str, params: &Value) -> CoreResult<Opti
                 }
                 doc.delete_pages(&[page]);
             } else {
-                let keep_start = opt_u64(params, "start_page", u64::from(page)) as u32;
-                let keep_end = opt_u64(params, "end_page", u64::from(page)) as u32;
+                let keep_start = parse_page_u32(params.get("start_page"), page)?;
+                let keep_end = parse_page_u32(params.get("end_page"), page)?;
                 if keep_start == 0 || keep_end > total || keep_start > keep_end {
                     return Err(CoreError::InvalidInput(format!("Invalid page range {keep_start}..={keep_end} for {total}-page PDF")));
                 }
@@ -648,14 +705,14 @@ pub fn handle_pdf_resume_method(method: &str, params: &Value) -> CoreResult<Opti
         }
         "pdf_reorder_pages" | "pdf_reorganize" => {
             let doc = load_pdf_b64(req_str(params, "bytes_b64")?)?;
-            let order: Vec<u32> = params
+            let order_arr = params
                 .get("order")
                 .and_then(Value::as_array)
-                .ok_or_else(|| CoreError::MissingParam("order".into()))?
-                .iter()
-                .filter_map(Value::as_u64)
-                .map(|v| v as u32)
-                .collect();
+                .ok_or_else(|| CoreError::MissingParam("order".into()))?;
+            let mut order = Vec::with_capacity(order_arr.len());
+            for item in order_arr {
+                order.push(parse_page_u32(Some(item), 1)?);
+            }
             let mut reordered = reorder_pdf_pages(&doc, &order)?;
             Ok(Some(json!({ "ok": true, "pages": reordered.get_pages().len(), "bytes_b64": save_pdf_b64(&mut reordered)? })))
         }
@@ -664,7 +721,11 @@ pub fn handle_pdf_resume_method(method: &str, params: &Value) -> CoreResult<Opti
             let pages = doc.get_pages();
             let total = pages.len() as u32;
             let angle = params.get("degrees").and_then(Value::as_i64).unwrap_or(90);
-            let target_page = params.get("page").and_then(Value::as_u64).map(|p| p as u32);
+            let target_page = if params.get("page").is_some() {
+                Some(parse_page_u32(params.get("page"), 1)?)
+            } else {
+                None
+            };
             if let Some(tp) = target_page {
                 if tp == 0 || tp > total {
                     return Err(CoreError::InvalidInput(format!("Page {tp} is outside 1..={total}")));

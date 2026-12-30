@@ -8,7 +8,7 @@ import { THEME_PRESETS } from '../lib/themes';
 export function ImageStudio({ onStatus }: { onStatus: (msg: string, err?: boolean) => void }): React.ReactElement {
   const [fileName, setFileName] = useState<string>('');
   const [b64, setB64] = useState<string>('');
-  const [undoStack, setUndoStack] = useState<string[]>([]);
+  const [undoStack, setUndoStack] = useState<Array<{ b64: string; width: number; height: number }>>([]);
   const [width, setWidth] = useState<number>(640);
   const [height, setHeight] = useState<number>(480);
   const [cropX, setCropX] = useState<number>(0);
@@ -81,10 +81,15 @@ export function ImageStudio({ onStatus }: { onStatus: (msg: string, err?: boolea
     if (typeof res.ascii === 'string') {
       setAsciiOut(res.ascii);
     } else if (typeof res.bytes_b64 === 'string') {
-      setUndoStack((prev) => [...prev.slice(-9), b64]);
+      setUndoStack((prev) => [...prev.slice(-9), { b64, width, height }]);
       setB64(res.bytes_b64);
-      if (typeof res.width === 'number') setWidth(res.width);
-      if (typeof res.height === 'number') setHeight(res.height);
+      const nextW = typeof res.width === 'number' ? res.width : width;
+      const nextH = typeof res.height === 'number' ? res.height : height;
+      setWidth(nextW);
+      setHeight(nextH);
+      setCropW(nextW);
+      setCropH(nextH);
+      setAspectRatio(nextW / Math.max(1, nextH));
     }
     onStatus(`${label} applied`);
   };
@@ -100,7 +105,10 @@ export function ImageStudio({ onStatus }: { onStatus: (msg: string, err?: boolea
             <button type="button" data-testid="images.undo_btn" onClick={() => {
               const prev = undoStack[undoStack.length - 1];
               setUndoStack((s) => s.slice(0, -1));
-              setB64(prev);
+              setB64(prev.b64);
+              setWidth(prev.width);
+              setHeight(prev.height);
+              setAspectRatio(prev.width / Math.max(1, prev.height));
               onStatus('Reverted last image edit');
             }}>Undo</button>
           ) : null}
@@ -165,10 +173,12 @@ export function ImageStudio({ onStatus }: { onStatus: (msg: string, err?: boolea
                   type="button"
                   data-testid="images.export_btn"
                   onClick={async () => {
-                    const conv = exportFmt === 'png' ? { ok: true, bytes_b64: b64 } : await callApi('images_compress', { bytes_b64: b64, format: exportFmt, quality });
+                    const conv = await callApi('images_compress', { bytes_b64: b64, format: exportFmt, quality });
                     if (conv.ok && typeof conv.bytes_b64 === 'string') {
                       downloadBase64File(deriveOutputName(fileName, 'edited', exportFmt), conv.bytes_b64);
                       onStatus(`Exported ${exportFmt.toUpperCase()}`);
+                    } else {
+                      onStatus(String(conv.error || 'Image export failed'), true);
                     }
                   }}
                 >
@@ -180,30 +190,39 @@ export function ImageStudio({ onStatus }: { onStatus: (msg: string, err?: boolea
 
           <MoreOptionsMenu label="More options">
             <div className="foss-col-stack">
-              <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
-                <LabeledField label="Crop X"><WheelSafeNumberInput ariaLabel="Crop X" value={cropX} min={0} onChange={setCropX} /></LabeledField>
-                <LabeledField label="Crop Y"><WheelSafeNumberInput ariaLabel="Crop Y" value={cropY} min={0} onChange={setCropY} /></LabeledField>
-                <LabeledField label="Crop W"><WheelSafeNumberInput ariaLabel="Crop W" value={cropW} min={1} onChange={setCropW} /></LabeledField>
-                <LabeledField label="Crop H"><WheelSafeNumberInput ariaLabel="Crop H" value={cropH} min={1} onChange={setCropH} /></LabeledField>
-                <button type="button" data-testid="images.crop_btn" onClick={() => void runOp('images_crop', { x: cropX, y: cropY, width: cropW, height: cropH }, 'Crop')}>Apply Crop</button>
+              <div className="foss-panel-section">
+                <span className="foss-section-title">Crop Region</span>
+                <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
+                  <LabeledField label="Crop X"><WheelSafeNumberInput ariaLabel="Crop X" value={cropX} min={0} onChange={setCropX} /></LabeledField>
+                  <LabeledField label="Crop Y"><WheelSafeNumberInput ariaLabel="Crop Y" value={cropY} min={0} onChange={setCropY} /></LabeledField>
+                  <LabeledField label="Crop W"><WheelSafeNumberInput ariaLabel="Crop W" value={cropW} min={1} onChange={setCropW} /></LabeledField>
+                  <LabeledField label="Crop H"><WheelSafeNumberInput ariaLabel="Crop H" value={cropH} min={1} onChange={setCropH} /></LabeledField>
+                  <button type="button" data-testid="images.crop_btn" onClick={() => void runOp('images_crop', { x: cropX, y: cropY, width: cropW, height: cropH }, 'Crop')}>Apply Crop</button>
+                </div>
               </div>
-              <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
-                <button type="button" data-testid="images.circle_btn" onClick={() => void runOp('images_circle_crop', {}, 'Circle Crop')}>Circle Crop</button>
-                <button type="button" data-testid="images.gray_btn" onClick={() => void runOp('images_apply_filter', { preset: 'grayscale' }, 'Grayscale')}>Grayscale</button>
-                <button type="button" data-testid="images.sepia_btn" onClick={() => void runOp('images_apply_filter', { preset: 'sepia' }, 'Sepia')}>Sepia</button>
-                <button type="button" data-testid="images.invert_btn" onClick={() => void runOp('images_apply_filter', { preset: 'invert' }, 'Invert')}>Invert</button>
-                <button type="button" data-testid="images.border_btn" onClick={() => void runOp('images_add_border', { border_px: 20 }, 'Border')}>Add Border</button>
-                <button type="button" data-testid="images.blur_btn" onClick={() => void runOp('images_blur_region', { sigma: 4 }, 'Blur')}>Blur</button>
-                <button type="button" data-testid="images.pixelate_btn" onClick={() => void runOp('images_pixelate_region', { block_size: 12 }, 'Pixelate')}>Pixelate</button>
-                <button type="button" data-testid="images.ascii_btn" onClick={() => void runOp('images_to_ascii', { width: 72 }, 'ASCII Art')}>ASCII Art</button>
-                <button type="button" data-testid="images.rembg_btn" onClick={() => setConfirmCutout(true)}>AI Cutout (Desktop)</button>
+              <div className="foss-panel-section">
+                <span className="foss-section-title">Filters & Effects</span>
+                <div className="foss-row-wrap">
+                  <button type="button" data-testid="images.circle_btn" onClick={() => void runOp('images_circle_crop', {}, 'Circle Crop')}>Circle Crop</button>
+                  <button type="button" data-testid="images.gray_btn" onClick={() => void runOp('images_apply_filter', { preset: 'grayscale' }, 'Grayscale')}>Grayscale</button>
+                  <button type="button" data-testid="images.sepia_btn" onClick={() => void runOp('images_apply_filter', { preset: 'sepia' }, 'Sepia')}>Sepia</button>
+                  <button type="button" data-testid="images.invert_btn" onClick={() => void runOp('images_apply_filter', { preset: 'invert' }, 'Invert')}>Invert</button>
+                  <button type="button" data-testid="images.border_btn" onClick={() => void runOp('images_add_border', { border_px: 20 }, 'Border')}>Add Border</button>
+                  <button type="button" data-testid="images.blur_btn" onClick={() => void runOp('images_blur_region', { sigma: 4 }, 'Blur')}>Blur</button>
+                  <button type="button" data-testid="images.pixelate_btn" onClick={() => void runOp('images_pixelate_region', { block_size: 12 }, 'Pixelate')}>Pixelate</button>
+                  <button type="button" data-testid="images.ascii_btn" onClick={() => void runOp('images_to_ascii', { width: 72 }, 'ASCII Art')}>ASCII Art</button>
+                  <button type="button" data-testid="images.rembg_btn" onClick={() => setConfirmCutout(true)}>AI Cutout (Desktop)</button>
+                </div>
               </div>
-              <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
-                <LabeledField label="Brightness"><WheelSafeNumberInput ariaLabel="Brightness" value={brightness} min={-100} max={100} step={5} onChange={setBrightness} /></LabeledField>
-                <LabeledField label="Contrast"><WheelSafeNumberInput ariaLabel="Contrast" value={contrast} min={-100} max={100} step={5} onChange={setContrast} /></LabeledField>
-                <button type="button" data-testid="images.adjust_btn" onClick={() => void runOp('images_adjust', { brightness, contrast }, 'Adjust')}>Apply Tone</button>
-                <LabeledField label="JPEG Quality"><WheelSafeNumberInput ariaLabel="JPEG Quality" value={quality} min={10} max={100} step={5} onChange={setQuality} /></LabeledField>
-                <button type="button" data-testid="images.compress_btn" onClick={() => void runOp('images_compress', { format: 'jpeg', quality }, 'Compress')}>Compress JPEG</button>
+              <div className="foss-panel-section">
+                <span className="foss-section-title">Tone & Compression</span>
+                <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
+                  <LabeledField label="Brightness"><WheelSafeNumberInput ariaLabel="Brightness" value={brightness} min={-100} max={100} step={5} onChange={setBrightness} /></LabeledField>
+                  <LabeledField label="Contrast"><WheelSafeNumberInput ariaLabel="Contrast" value={contrast} min={-100} max={100} step={5} onChange={setContrast} /></LabeledField>
+                  <button type="button" data-testid="images.adjust_btn" onClick={() => void runOp('images_adjust', { brightness, contrast }, 'Adjust')}>Apply Tone</button>
+                  <LabeledField label="JPEG Quality"><WheelSafeNumberInput ariaLabel="JPEG Quality" value={quality} min={10} max={100} step={5} onChange={setQuality} /></LabeledField>
+                  <button type="button" data-testid="images.compress_btn" onClick={() => void runOp('images_compress', { format: 'jpeg', quality }, 'Compress')}>Compress JPEG</button>
+                </div>
               </div>
             </div>
           </MoreOptionsMenu>
@@ -214,7 +233,17 @@ export function ImageStudio({ onStatus }: { onStatus: (msg: string, err?: boolea
             <div className="foss-preview-surface ui-checkerboard">
               <img src={`data:image/png;base64,${b64}`} alt={fileName || 'Edited preview'} style={{ maxWidth: '100%', maxHeight: 420, objectFit: 'contain' }} />
             </div>
-            {asciiOut ? <textarea readOnly data-testid="images.ascii_output" aria-label="ASCII output" className="ui-mono" value={asciiOut} /> : null}
+            {asciiOut ? (
+              <div className="foss-col-stack">
+                <div className="foss-row-wrap" style={{ justifyContent: 'space-between' }}>
+                  <span className="foss-section-title">ASCII Output</span>
+                  <button type="button" data-testid="images.copy_ascii_btn" onClick={() => { void copyTextSafe(asciiOut); onStatus('Copied ASCII art'); }}>
+                    <ActionGlyph name="copy" size={14} /><span>Copy ASCII</span>
+                  </button>
+                </div>
+                <textarea readOnly data-testid="images.ascii_output" aria-label="ASCII output" className="ui-mono foss-ascii-output" value={asciiOut} />
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -225,7 +254,7 @@ export function ImageStudio({ onStatus }: { onStatus: (msg: string, err?: boolea
         confirmLabel="Run Cutout"
         onConfirm={() => {
           setConfirmCutout(false);
-          void runOp('images_remove_background', {}, 'AI Cutout');
+          void runOp('images_remove_background', { filename: fileName || 'image.png', output_ext: 'png' }, 'AI Cutout');
         }}
         onCancel={() => setConfirmCutout(false)}
       />
@@ -362,8 +391,49 @@ export function CollageStudio({ onStatus }: { onStatus: (msg: string, err?: bool
     onStatus(`Removed layer ${active.label}`);
   };
 
+  const loadSampleLayers = async (): Promise<void> => {
+    const makeLayer = async (label: string, color: string, x: number, y: number): Promise<LayerItem> => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 220;
+      canvas.height = 140;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 220, 140);
+        ctx.fillStyle = THEME_PRESETS[1].tokens.surface;
+        ctx.font = 'bold 1.25rem sans-serif';
+        ctx.fillText(label, 24, 78);
+      }
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const url = blob ? URL.createObjectURL(blob) : '';
+      const img = new Image();
+      if (url) {
+        await new Promise<void>((resolve) => {
+          img.onload = (): void => resolve();
+          img.onerror = (): void => resolve();
+          img.src = url;
+        });
+      }
+      return { id: `${Date.now()}-${label}`, label: `${label}.png`, src: url, x, y, scale: 0.9, rotation: 0, opacity: 1, img };
+    };
+    const l1 = await makeLayer('Layer A', THEME_PRESETS[0].tokens.accent, 36, 40);
+    const l2 = await makeLayer('Layer B', THEME_PRESETS[0].tokens.success, 240, 130);
+    setLayers((prev) => {
+      prev.forEach((layer) => URL.revokeObjectURL(layer.src));
+      return [l1, l2];
+    });
+    setSelectedId(l1.id);
+    onStatus('Loaded 2 sample canvas layers');
+  };
+
   return (
     <div className="foss-col-stack">
+      <div className="foss-row-wrap" style={{ justifyContent: 'space-between' }}>
+        <span className="foss-hint-text" style={{ margin: 0 }}>Arrange layers, apply grid presets, or export a composite PNG.</span>
+        <button type="button" data-testid="collage.sample_btn" onClick={() => void loadSampleLayers()}>
+          <ActionGlyph name="sample" size={14} /><span>Load Sample Layers</span>
+        </button>
+      </div>
       <StyledFilePicker accept="image/*" multiple label="Drop images to place onto the layered collage canvas" onSelectFiles={(files) => void addLayers(files)} />
       <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
         <LabeledField label="Width"><WheelSafeNumberInput ariaLabel="Canvas Width" value={canvasW} min={200} max={2400} step={20} onChange={setCanvasW} /></LabeledField>
@@ -378,13 +448,12 @@ export function CollageStudio({ onStatus }: { onStatus: (msg: string, err?: bool
           type="button"
           data-testid="collage.export_btn"
           className="ui-btn-primary"
+          disabled={layers.length === 0}
           onClick={() => {
             const url = canvasRef.current?.toDataURL('image/png');
-            if (url) {
-              const link = document.createElement('a');
-              link.href = url;
-              link.download = 'collage_composition.png';
-              link.click();
+            const b64Png = url?.split(',')[1];
+            if (b64Png) {
+              downloadBase64File('collage_composition.png', b64Png, 'image/png');
               onStatus('Exported layered PNG composition');
             }
           }}
@@ -484,6 +553,28 @@ export function PaletteStudio({ onStatus }: { onStatus: (msg: string, err?: bool
     }
   };
 
+  const loadSamplePaletteImg = async (): Promise<void> => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 240;
+    canvas.height = 120;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const stops = [THEME_PRESETS[0].tokens.accent, THEME_PRESETS[0].tokens.success, THEME_PRESETS[0].tokens.warning, THEME_PRESETS[0].tokens.danger];
+      stops.forEach((col, i) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(i * 60, 0, 60, 120);
+      });
+    }
+    const raw = canvas.toDataURL('image/png').split(',')[1] || '';
+    setImgB64(raw);
+    const res = await callApi('palette_extract', { bytes_b64: raw, count: swatchCount });
+    if (res.ok && Array.isArray(res.colors)) {
+      setColors(res.colors as Array<{ hex: string; name: string }>);
+      if (res.harmonies && typeof res.harmonies === 'object') setHarmonies(res.harmonies as Record<string, string[]>);
+      onStatus('Extracted sample palette and harmonies');
+    }
+  };
+
   return (
     <div className="foss-col-stack">
       <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
@@ -493,6 +584,9 @@ export function PaletteStudio({ onStatus }: { onStatus: (msg: string, err?: bool
         <div className="foss-input-grow">
           <StyledFilePicker accept="image/*" label="Drop an image to extract K-means palette & sample pixels" onSelectFiles={(files) => void extractFromFile(files)} />
         </div>
+        <button type="button" data-testid="palette.sample_btn" onClick={() => void loadSamplePaletteImg()}>
+          <ActionGlyph name="sample" size={14} /><span>Load Sample</span>
+        </button>
       </div>
 
       {imgB64 ? (
@@ -534,18 +628,25 @@ export function PaletteStudio({ onStatus }: { onStatus: (msg: string, err?: bool
         </div>
       ) : null}
 
-      <div className="foss-row-wrap">
-        <label className="foss-row-wrap">
-          <span>Foreground</span>
-          <input type="color" data-testid="palette.fg_color" value={fg} onChange={(ev) => setFg(ev.target.value)} />
-        </label>
-        <label className="foss-row-wrap">
-          <span>Background</span>
-          <input type="color" data-testid="palette.bg_color" value={bg} onChange={(ev) => setBg(ev.target.value)} />
-        </label>
-        <span className="ui-tabular ui-selectable-text">
-          WCAG Ratio: <strong>{contrast.ratio ?? '--'}:1</strong> ({contrast.aaa_normal ? 'AAA' : contrast.aa_normal ? 'AA' : 'Fail'})
-        </span>
+      <div className="foss-panel-section">
+        <div className="foss-row-wrap" style={{ justifyContent: 'space-between' }}>
+          <div className="foss-row-wrap">
+            <label className="foss-row-wrap">
+              <span>Foreground</span>
+              <input type="color" data-testid="palette.fg_color" value={fg} onChange={(ev) => setFg(ev.target.value)} />
+            </label>
+            <label className="foss-row-wrap">
+              <span>Background</span>
+              <input type="color" data-testid="palette.bg_color" value={bg} onChange={(ev) => setBg(ev.target.value)} />
+            </label>
+            <span className="ui-tabular ui-selectable-text">
+              WCAG Ratio: <strong>{contrast.ratio ?? '--'}:1</strong> ({contrast.aaa_normal ? 'AAA' : contrast.aa_normal ? 'AA' : 'Fail'})
+            </span>
+          </div>
+          <div className="foss-contrast-sample" style={{ backgroundColor: bg, color: fg }}>
+            Sample body text contrast preview
+          </div>
+        </div>
       </div>
       <div className="foss-row-wrap">
         <button type="button" data-testid="palette.export_css" onClick={() => void exportFormat('palette_export_css', 'CSS', 'css')}>CSS Variables</button>
@@ -693,9 +794,15 @@ export function Model3dStudio({ onStatus }: { onStatus: (msg: string, err?: bool
           setFileName(picked.name);
           const ext = picked.name.split('.').pop()?.toLowerCase();
           if (ext === 'obj' || ext === 'ply') {
-            setMeshFmt(ext);
-            setMeshText(await picked.text());
-            onStatus(`Loaded ${picked.name}`);
+            const rawText = await picked.text();
+            const info = await callApi('model3d_info', { mesh_text: rawText, format: ext });
+            if (info.ok) {
+              setMeshFmt(ext);
+              setMeshText(rawText);
+              onStatus(`Loaded ${picked.name} (${String(info.triangles)} triangles)`);
+            } else {
+              onStatus(String(info.error || 'Could not parse mesh'), true);
+            }
             return;
           }
           const b64 = await fileToBase64(picked);
@@ -712,79 +819,103 @@ export function Model3dStudio({ onStatus }: { onStatus: (msg: string, err?: bool
       <div className="foss-split-grid">
         <ThreeViewport meshText={meshText} cutAxis={cutAxis} cutPosition={cutPos} showCutPlane={showPlane} />
         <div className="foss-col-stack">
-          <div className="foss-row-wrap ui-tabular">
-            <span className="foss-badge">Tris: <strong>{String(stats.triangles ?? 0)}</strong></span>
-            <span className="foss-badge">Verts: <strong>{String(stats.vertices ?? 0)}</strong></span>
-            <span className="foss-badge">Size: <strong>{dims}</strong></span>
-            <span className="foss-badge">Vol: <strong>{String(stats.volume ?? 0)}</strong></span>
-            <span className="foss-badge">Manifold: <strong>{stats.watertight ? 'Watertight' : `${String(stats.boundary_edges ?? 0)} open edges`}</strong></span>
-            {measureDist ? <span className="foss-badge">{measureDist}</span> : null}
+          <div className="foss-panel-section">
+            <span className="foss-section-title">Mesh Telemetry</span>
+            <div className="foss-metric-grid ui-tabular">
+              <div className="foss-metric-cell"><span className="foss-metric-label">Triangles</span><span className="foss-metric-value">{String(stats.triangles ?? 0)}</span></div>
+              <div className="foss-metric-cell"><span className="foss-metric-label">Vertices</span><span className="foss-metric-value">{String(stats.vertices ?? 0)}</span></div>
+              <div className="foss-metric-cell"><span className="foss-metric-label">Dimensions</span><span className="foss-metric-value">{dims}</span></div>
+              <div className="foss-metric-cell"><span className="foss-metric-label">Volume</span><span className="foss-metric-value">{String(stats.volume ?? 0)}</span></div>
+              <div className="foss-metric-cell"><span className="foss-metric-label">Surface Area</span><span className="foss-metric-value">{String(stats.surface_area ?? 0)}</span></div>
+              <div className="foss-metric-cell"><span className="foss-metric-label">Manifold</span><span className="foss-metric-value">{stats.watertight ? 'Watertight' : `${String(stats.boundary_edges ?? 0)} open`}</span></div>
+              {measureDist ? <div className="foss-metric-cell"><span className="foss-metric-label">Bounds</span><span className="foss-metric-value">{measureDist}</span></div> : null}
+            </div>
           </div>
-          <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
-            <LabeledField label="Scale Factor">
-              <WheelSafeNumberInput ariaLabel="Scale factor" value={scaleFactor} min={0.1} max={100} step={0.25} onChange={setScaleFactor} />
-            </LabeledField>
-            <button type="button" data-testid="model3d.scale_btn" className="ui-btn-primary" onClick={() => void runMeshOp('model3d_scale', { factor: scaleFactor }, 'Scale Mesh')}>Scale</button>
-            <button type="button" data-testid="model3d.center_btn" onClick={() => void runMeshOp('model3d_center_origin', {}, 'Center Origin')}>Center</button>
-            <button type="button" data-testid="model3d.repair_btn" onClick={() => void runMeshOp('model3d_make_watertight', {}, 'Watertight Repair')}>Repair</button>
-            <button
-              type="button"
-              data-testid="model3d.measure_btn"
-              onClick={async () => {
-                const minP = Array.isArray(stats.bounds_min) ? stats.bounds_min : [0, 0, 0];
-                const maxP = Array.isArray(stats.bounds_max) ? stats.bounds_max : [1, 1, 1];
-                const res = await callApi('model3d_measure', { point_a: minP, point_b: maxP });
-                if (res.ok) {
-                  setMeasureDist(`Diagonal: ${Number(res.distance).toFixed(3)}`);
-                  onStatus(`Measured bounding diagonal: ${Number(res.distance).toFixed(3)}`);
-                }
-              }}
-            >
-              Measure Bounds
-            </button>
+
+          <div className="foss-panel-section">
+            <span className="foss-section-title">Transform & Repair</span>
+            <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
+              <LabeledField label="Scale Factor">
+                <WheelSafeNumberInput ariaLabel="Scale factor" value={scaleFactor} min={0.1} max={100} step={0.25} onChange={setScaleFactor} />
+              </LabeledField>
+              <button type="button" data-testid="model3d.scale_btn" className="ui-btn-primary" onClick={() => void runMeshOp('model3d_scale', { factor: scaleFactor }, 'Scale Mesh')}>Scale</button>
+              <button type="button" data-testid="model3d.center_btn" onClick={() => void runMeshOp('model3d_center_origin', {}, 'Center Origin')}>Center</button>
+              <button type="button" data-testid="model3d.repair_btn" onClick={() => void runMeshOp('model3d_make_watertight', {}, 'Watertight Repair')}>Repair</button>
+              <button
+                type="button"
+                data-testid="model3d.measure_btn"
+                onClick={async () => {
+                  const minP = Array.isArray(stats.bounds_min) ? stats.bounds_min : [0, 0, 0];
+                  const maxP = Array.isArray(stats.bounds_max) ? stats.bounds_max : [1, 1, 1];
+                  const res = await callApi('model3d_measure', { point_a: minP, point_b: maxP });
+                  if (res.ok) {
+                    setMeasureDist(`Diagonal: ${Number(res.distance).toFixed(3)}`);
+                    onStatus(`Measured bounding diagonal: ${Number(res.distance).toFixed(3)}`);
+                  } else {
+                    onStatus(String(res.error || 'Measure failed'), true);
+                  }
+                }}
+              >
+                Measure Bounds
+              </button>
+            </div>
           </div>
-          <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
-            <LabeledField label="Cut Axis">
-              <select aria-label="Cut Axis" data-testid="model3d.cut_axis" value={cutAxis} onChange={(ev) => setCutAxis(ev.target.value as 'x' | 'y' | 'z')}>
-                <option value="z">Z Axis</option>
-                <option value="y">Y Axis</option>
-                <option value="x">X Axis</option>
-              </select>
-            </LabeledField>
-            <LabeledField label="Cut Plane">
-              <WheelSafeNumberInput ariaLabel="Cut plane coordinate" value={cutPos} step={0.1} onChange={setCutPos} />
-            </LabeledField>
-            <LabeledField label="Keep Side">
-              <select aria-label="Keep Side" data-testid="model3d.cut_keep" value={cutKeep} onChange={(ev) => setCutKeep(ev.target.value as 'above' | 'below')}>
-                <option value="below">Below Plane</option>
-                <option value="above">Above Plane</option>
-              </select>
-            </LabeledField>
-            <label className="foss-row-wrap" style={{ minHeight: 'var(--ctl-min)' }}>
-              <input type="checkbox" data-testid="model3d.show_plane" checked={showPlane} onChange={(ev) => setShowPlane(ev.target.checked)} />
-              <span>Show Plane</span>
-            </label>
-            <button type="button" data-testid="model3d.cut_btn" onClick={() => void runMeshOp('model3d_cut', { axis: cutAxis, position: cutPos, keep: cutKeep, cap: true }, 'Plane Slice')}>Slice & Cap</button>
-            <LabeledField label="Export Format">
-              <select aria-label="Export mesh format" data-testid="model3d.export_fmt" value={targetExport} onChange={(ev) => setTargetExport(ev.target.value as 'obj' | 'stl' | 'ply')}>
-                <option value="obj">OBJ</option>
-                <option value="stl">STL</option>
-                <option value="ply">PLY</option>
-              </select>
-            </LabeledField>
-            <button
-              type="button"
-              data-testid="model3d.export_obj_btn"
-              onClick={async () => {
-                const res = await callApi('model3d_export', { mesh_text: meshText, from_format: meshFmt, to_format: targetExport });
-                if (res.ok && typeof res.mesh_text === 'string') {
-                  downloadTextFile(deriveOutputName(fileName, targetExport, targetExport), res.mesh_text);
-                  onStatus(`Exported ${targetExport.toUpperCase()} mesh`);
-                }
-              }}
-            >
-              Export Mesh
-            </button>
+
+          <div className="foss-panel-section">
+            <span className="foss-section-title">Plane Slice & Cap</span>
+            <div className="foss-form-grid">
+              <LabeledField label="Cut Axis">
+                <select aria-label="Cut Axis" data-testid="model3d.cut_axis" value={cutAxis} onChange={(ev) => setCutAxis(ev.target.value as 'x' | 'y' | 'z')}>
+                  <option value="z">Z Axis</option>
+                  <option value="y">Y Axis</option>
+                  <option value="x">X Axis</option>
+                </select>
+              </LabeledField>
+              <LabeledField label="Cut Plane">
+                <WheelSafeNumberInput ariaLabel="Cut plane coordinate" value={cutPos} step={0.1} onChange={setCutPos} />
+              </LabeledField>
+              <LabeledField label="Keep Side">
+                <select aria-label="Keep Side" data-testid="model3d.cut_keep" value={cutKeep} onChange={(ev) => setCutKeep(ev.target.value as 'above' | 'below')}>
+                  <option value="below">Below Plane</option>
+                  <option value="above">Above Plane</option>
+                </select>
+              </LabeledField>
+            </div>
+            <div className="foss-row-wrap" style={{ justifyContent: 'space-between' }}>
+              <label className="foss-row-wrap" style={{ minHeight: 'var(--ctl-min)' }}>
+                <input type="checkbox" data-testid="model3d.show_plane" checked={showPlane} onChange={(ev) => setShowPlane(ev.target.checked)} />
+                <span>Show Plane</span>
+              </label>
+              <button type="button" data-testid="model3d.cut_btn" onClick={() => void runMeshOp('model3d_cut', { axis: cutAxis, position: cutPos, keep: cutKeep, cap: true }, 'Plane Slice')}>Slice & Cap</button>
+            </div>
+          </div>
+
+          <div className="foss-panel-section">
+            <span className="foss-section-title">Export Mesh</span>
+            <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
+              <LabeledField label="Export Format">
+                <select aria-label="Export mesh format" data-testid="model3d.export_fmt" value={targetExport} onChange={(ev) => setTargetExport(ev.target.value as 'obj' | 'stl' | 'ply')}>
+                  <option value="obj">OBJ</option>
+                  <option value="stl">STL</option>
+                  <option value="ply">PLY</option>
+                </select>
+              </LabeledField>
+              <button
+                type="button"
+                data-testid="model3d.export_obj_btn"
+                onClick={async () => {
+                  const res = await callApi('model3d_export', { mesh_text: meshText, format: meshFmt, from_format: meshFmt, to_format: targetExport });
+                  if (res.ok && typeof res.mesh_text === 'string') {
+                    downloadTextFile(deriveOutputName(fileName, targetExport, targetExport), res.mesh_text);
+                    onStatus(`Exported ${targetExport.toUpperCase()} mesh`);
+                  } else {
+                    onStatus(String(res.error || 'Mesh export failed'), true);
+                  }
+                }}
+              >
+                Export Mesh
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -816,6 +947,27 @@ export function SvgVectorizerStudio({ onStatus }: { onStatus: (msg: string, err?
     }
   };
 
+  const loadSampleGraphic = async (): Promise<void> => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = THEME_PRESETS[0].tokens.bg;
+      ctx.fillRect(0, 0, 96, 96);
+      ctx.fillStyle = THEME_PRESETS[0].tokens.accent;
+      ctx.fillRect(14, 14, 68, 68);
+      ctx.fillStyle = THEME_PRESETS[0].tokens.success;
+      ctx.beginPath();
+      ctx.arc(48, 48, 22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const raw = canvas.toDataURL('image/png').split(',')[1] || '';
+    setFileName('sample_icon.png');
+    setB64(raw);
+    await vectorize(raw);
+  };
+
   return (
     <div className="foss-col-stack">
       <StyledFilePicker
@@ -831,24 +983,37 @@ export function SvgVectorizerStudio({ onStatus }: { onStatus: (msg: string, err?
           await vectorize(data);
         }}
       />
-      <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
-        <LabeledField label="Palette Colors"><WheelSafeNumberInput ariaLabel="Palette Colors" value={colors} min={2} max={16} step={1} onChange={setColors} /></LabeledField>
-        <LabeledField label="Output Scale"><WheelSafeNumberInput ariaLabel="Output Scale" value={scale} min={1} max={10} step={1} onChange={setScale} /></LabeledField>
-        <button type="button" data-testid="svg.trace_btn" className="ui-btn-primary ui-pulse-confirm" onClick={() => void vectorize()}>Trace SVG</button>
-        {dims ? <span className="foss-badge ui-tabular">{dims}</span> : null}
-        {svgOut ? (
-          <>
-            <button type="button" data-testid="svg.copy_btn" onClick={() => { void copyTextSafe(svgOut); onStatus('Copied SVG markup'); }}>Copy SVG</button>
-            <button type="button" data-testid="svg.export_btn" onClick={() => downloadTextFile(deriveOutputName(fileName, 'vector', 'svg'), svgOut, 'image/svg+xml')}>Download SVG</button>
-          </>
-        ) : null}
+      <div className="foss-row-wrap" style={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <div className="foss-row-wrap" style={{ alignItems: 'flex-end' }}>
+          <LabeledField label="Palette Colors"><WheelSafeNumberInput ariaLabel="Palette Colors" value={colors} min={2} max={16} step={1} onChange={setColors} /></LabeledField>
+          <LabeledField label="Output Scale"><WheelSafeNumberInput ariaLabel="Output Scale" value={scale} min={1} max={10} step={1} onChange={setScale} /></LabeledField>
+          <button type="button" data-testid="svg.trace_btn" className="ui-btn-primary ui-pulse-confirm" onClick={() => void vectorize()}>Trace SVG</button>
+          {dims ? <span className="foss-badge ui-tabular">{dims}</span> : null}
+          {svgOut ? (
+            <>
+              <button type="button" data-testid="svg.copy_btn" onClick={() => { void copyTextSafe(svgOut); onStatus('Copied SVG markup'); }}>Copy SVG</button>
+              <button type="button" data-testid="svg.export_btn" onClick={() => downloadTextFile(deriveOutputName(fileName, 'vector', 'svg'), svgOut, 'image/svg+xml')}>Download SVG</button>
+            </>
+          ) : null}
+        </div>
+        <button type="button" data-testid="svg.sample_btn" onClick={() => void loadSampleGraphic()}>
+          <ActionGlyph name="sample" size={14} /><span>Load Sample</span>
+        </button>
       </div>
       {svgOut && b64 ? (
         <div className="foss-split-grid">
-          <div className="foss-preview-surface"><img src={`data:image/png;base64,${b64}`} alt="Original raster" style={{ maxWidth: '100%' }} /></div>
-          <div className="foss-preview-surface"><img src={`data:image/svg+xml;utf8,${encodeURIComponent(svgOut)}`} alt="Vectorized SVG" style={{ maxWidth: '100%' }} /></div>
+          <div className="foss-preview-surface">
+            <div className="foss-hint-text">Original Raster</div>
+            <img src={`data:image/png;base64,${b64}`} alt="Original raster" style={{ maxWidth: '100%' }} />
+          </div>
+          <div className="foss-preview-surface">
+            <div className="foss-hint-text">Traced Vector SVG ({svgOut.length} bytes)</div>
+            <img src={`data:image/svg+xml;utf8,${encodeURIComponent(svgOut)}`} alt="Vectorized SVG" style={{ maxWidth: '100%' }} />
+          </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="foss-empty-state">Drop a PNG/JPEG image or click Load Sample to trace crisp SVG paths.</div>
+      )}
     </div>
   );
 }

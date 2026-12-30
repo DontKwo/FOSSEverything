@@ -77,6 +77,7 @@ select {
   font-family: inherit;
   border-radius: var(--ui-radius);
   transition:
+    color var(--motion-frequent) ease,
     border-color var(--motion-frequent) ease,
     background-color var(--motion-frequent) ease,
     transform var(--motion-frequent) var(--motion-spring);
@@ -655,6 +656,16 @@ button:disabled {
   }
 }
 
+@media (max-width: 640px) {
+  .foss-cat-pills {
+    gap: 6px;
+  }
+  .foss-cat-pill {
+    padding: 0 11px !important;
+    font-size: 0.82rem;
+  }
+}
+
 .foss-badge {
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--ui-radius);
@@ -670,12 +681,25 @@ button:disabled {
 }
 
 .foss-status-banner {
-  padding: var(--sp-2) var(--sp-3);
+  padding: 4px var(--sp-3);
+  min-height: 44px;
   border-radius: var(--ui-radius);
   border: var(--ui-border-w) solid var(--ui-border);
-  background-color: var(--ui-surface-2);
+  background-color: var(--ui-surface);
   color: var(--ui-text);
   font-size: 13px;
+}
+
+.foss-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--ui-success);
+  flex-shrink: 0;
+}
+
+.foss-status-error .foss-status-dot {
+  background-color: var(--ui-danger);
 }
 
 .foss-status-error {
@@ -691,7 +715,7 @@ button:disabled {
 
 .foss-token-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: var(--sp-2);
 }
 
@@ -710,6 +734,14 @@ button:disabled {
   border-radius: var(--ui-radius);
   border: var(--ui-border-w) solid var(--ui-border);
   background-color: var(--ui-bg);
+}
+
+.foss-color-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .foss-color-swatch {
@@ -745,6 +777,32 @@ button:disabled {
   cursor: pointer;
 }
 
+.foss-card-main-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: var(--sp-2);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  white-space: normal;
+  width: 100%;
+}
+
+.foss-card-main-btn:hover:not(:disabled) {
+  background-color: transparent;
+}
+
+.foss-preset-card[data-active="true"] {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 1px;
+}
+
+.foss-preset-scheme {
+  font-size: 11px;
+}
+
 .foss-card-interactive:hover {
   border-color: var(--ui-accent);
   transform: translateY(-1px);
@@ -769,6 +827,13 @@ button:disabled {
   border: var(--ui-border-w) solid var(--ui-border);
   background-color: var(--ui-surface);
   text-align: center;
+  overflow: hidden;
+}
+
+.foss-preview-surface img,
+.foss-preview-surface svg {
+  max-width: 100%;
+  height: auto;
 }
 
 .foss-viewport-3d {
@@ -805,6 +870,12 @@ button:disabled {
   min-width: 0;
 }
 
+.foss-field-group > .foss-input-grow {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 240px;
+}
+
 .foss-preview-frame {
   width: 100%;
   min-height: 360px;
@@ -815,4 +886,188 @@ button:disabled {
 
 .foss-tall-textarea {
   min-height: 280px;
+}
+
+.foss-ascii-output {
+  min-height: 220px;
+  font-size: 11px;
+  line-height: 1.15;
+}
+
+.foss-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--ui-radius-lg);
+  border: var(--ui-border-w) solid var(--ui-border);
+  background-color: var(--ui-surface);
+}
+
+.foss-section-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ui-muted);
+  margin: 0;
+}
+
+.foss-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: var(--sp-2);
+}
+
+.foss-metric-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--ui-radius);
+  border: var(--ui-border-w) solid var(--ui-border);
+  background-color: var(--ui-bg);
+}
+
+.foss-metric-label {
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+
+.foss-metric-value {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ui-text);
+}
+
+.foss-pdf-stage {
+  width: 100%;
+  height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-2);
+  border-radius: var(--ui-radius);
+  border: var(--ui-border-w) solid var(--ui-border);
+  background-color: var(--ui-bg);
+}
+
+.foss-pdf-thumb-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.foss-mini-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--sp-3);
+  background-color: var(--ui-surface-2);
+  border: var(--ui-border-w) solid var(--ui-border);
+  color: var(--ui-text);
+}
+
+.foss-scroll-table-wrap {
+  max-height: 380px;
+  overflow-y: auto;
+  border: var(--ui-border-w) solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background-color: var(--ui-surface);
+}
+
+.foss-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--ui-radius);
+  border: var(--ui-border-w) solid var(--ui-border);
+  background-color: var(--ui-bg);
+}
+
+.foss-segmented > button {
+  border-color: transparent;
+}
+
+.foss-quick-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.foss-quick-label {
+  color: var(--ui-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-right: var(--sp-1);
+}
+
+.foss-quick-chip {
+  border-radius: var(--ui-radius);
+  padding: 0 var(--sp-3);
+  background-color: var(--ui-surface);
+  border: var(--ui-border-w) solid var(--ui-border);
+}
+
+.foss-empty-state {
+  padding: var(--sp-5);
+  border-radius: var(--ui-radius-lg);
+  border: var(--ui-border-w) dashed var(--ui-border);
+  background-color: var(--ui-surface);
+  color: var(--ui-muted);
+  text-align: center;
+}
+
+.foss-more-drawer {
+  margin-top: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--ui-radius-lg);
+  border: var(--ui-border-w) solid var(--ui-border);
+  background-color: var(--ui-surface);
+}
+
+.foss-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  height: auto;
+  text-align: left;
+  border-radius: var(--ui-radius-lg);
+}
+
+.foss-preset-swatches {
+  display: flex;
+  gap: 4px;
+  height: 18px;
+}
+
+.foss-preset-swatch-bar {
+  flex: 1;
+  border-radius: 4px;
+}
+
+.foss-contrast-sample {
+  padding: var(--sp-3);
+  border-radius: var(--ui-radius);
+  border: var(--ui-border-w) solid var(--ui-border);
+}
+
+.foss-status-dismiss {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--sp-2);
+}
+
+.foss-studio-tabbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-2);
+  border-bottom: var(--ui-border-w) solid var(--ui-border);
 }

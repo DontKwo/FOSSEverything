@@ -208,7 +208,11 @@ fn parse_mesh(params: &Value) -> CoreResult<Vec<Tri>> {
         return parse_binary_stl(&raw);
     }
     let text = req_str(params, "mesh_text")?;
-    let fmt = opt_str(params, "format", "stl");
+    let fmt = params
+        .get("from_format")
+        .or_else(|| params.get("format"))
+        .and_then(Value::as_str)
+        .unwrap_or("stl");
     if fmt.eq_ignore_ascii_case("ply") || text.trim_start().starts_with("ply") {
         parse_ply(text)
     } else if fmt.eq_ignore_ascii_case("obj") || (!text.trim_start().starts_with("solid") && text.contains("\nv ")) {

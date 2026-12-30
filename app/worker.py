@@ -1,11 +1,71 @@
 from __future__ import annotations
 
 import base64
-from pathlib import Path
 import json
+from pathlib import Path
 import sys
 import tempfile
 from typing import Any
+
+
+_ALLOWED_METHODS: frozenset[str] = frozenset(
+    {
+        "ping",
+        "ocr_recognize_image",
+        "ocr_image",
+        "ocr_recognize_pdf",
+        "ocr_recognize_file",
+        "ocr_inspect_file",
+        "ocr_languages",
+        "ocr_create_searchable_pdf",
+        "images_remove_background",
+        "media_get_info",
+        "media_info",
+        "media_trim",
+        "media_extract_audio",
+        "media_convert",
+        "media_compress",
+        "media_mute_video",
+        "media_mute",
+        "media_extract_frame",
+        "media_capture_frame",
+        "media_speed_reverse",
+        "media_video_to_gif",
+        "media_transcribe",
+        "pdf_protect",
+        "pdf_unlock",
+        "pdf_to_docx",
+        "pdf_verify_signatures",
+        "data_hdf5_open",
+        "data_hdf5_children",
+        "data_hdf5_node",
+        "data_hdf5_preview",
+        "data_hdf5_search",
+        "data_hdf5_export_slice",
+        "converter_convert_file",
+        "encoding_base64_encode_text",
+        "encoding_base64_decode_text",
+    }
+)
+
+_CALLER_PATH_KEYS: frozenset[str] = frozenset(
+    {
+        "file_path",
+        "input_path",
+        "output_path",
+        "output_dir",
+        "video_path",
+        "audio_path",
+        "pfx_path",
+        "image_path",
+        "paths",
+        "file_paths",
+    }
+)
+
+_TEXT_ONLY_OCR_METHODS: frozenset[str] = frozenset(
+    {"ocr_recognize_image", "ocr_image", "ocr_recognize_pdf", "ocr_recognize_file", "ocr_inspect_file"}
+)
 
 
 class _WorkerSession:
@@ -21,21 +81,15 @@ class _WorkerSession:
     def dispatch(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         if method == "ping":
             return {"ok": True, "pong": True}
-        allowed_prefixes = (
-            "ocr_",
-            "network_",
-            "images_remove_background",
-            "audio_",
-            "video_",
-            "compressor_",
-            "converter_",
-            "model3d_step",
-            "pdf_protect",
-            "pdf_unlock",
-            "encoding_base64_",
-        )
-        if method.startswith("_") or not any(method.startswith(p) for p in allowed_prefixes):
+        if method not in _ALLOWED_METHODS:
             return {"ok": False, "error": f"Method not permitted in worker: {method}"}
+
+        # Reject caller-supplied filesystem paths from the renderer to enforce staging confinement.
+        for bad_key in _CALLER_PATH_KEYS:
+            if bad_key in params:
+                return {"ok": False, "error": f"Direct filesystem parameter '{bad_key}' is not permitted"}
+        if "path" in params and not method.startswith("data_hdf5_"):
+            return {"ok": False, "error": "Direct filesystem parameter 'path' is not permitted"}
 
         api = self._get_api()
         handler = getattr(api, method, None)
@@ -61,19 +115,36 @@ class _WorkerSession:
             staged = dict(params)
             staged["file_path"] = str(in_path)
             staged["input_path"] = str(in_path)
-            staged["path"] = str(in_path)
-            staged["output_path"] = str(out_path)
+            if not method.startswith("data_hdf5_"):
+                staged["path"] = str(in_path)
+            if method not in _TEXT_ONLY_OCR_METHODS:
+                staged["output_path"] = str(out_path)
             if "start" in staged and "start_time" not in staged:
                 staged["start_time"] = staged["start"]
             if "end" in staged and "end_time" not in staged:
                 staged["end_time"] = staged["end"]
+            if method == "media_video_to_gif" and "duration" not in staged:
+                start_val = float(staged.get("start_time") or 0.0)
+                end_val = float(staged.get("end_time") or 10.0)
+                staged["duration"] = max(0.5, end_val - start_val)
+            if method == "media_extract_audio" and "audio_format" not in staged:
+                staged["audio_format"] = safe_ext
 
-            result = handler(staged)
+            target_handler = handler
+            if method in ("ocr_recognize_image", "ocr_image") and (
+                in_path.suffix.lower() == ".pdf" or raw_bytes.startswith(b"%PDF-")
+            ):
+                target_handler = getattr(api, "ocr_recognize_pdf", handler)
+
+            result = target_handler(staged)
             if isinstance(result, dict):
-                produced = Path(str(result.get("output_path") or out_path)).resolve()
-                if produced.is_relative_to(stage_dir) and produced.is_file() and "bytes_b64" not in result:
-                    result = dict(result)
-                    result["bytes_b64"] = base64.b64encode(produced.read_bytes()).decode("ascii")
+                result = dict(result)
+                if method == "media_transcribe" and "text" in result and "transcript" not in result:
+                    result["transcript"] = result["text"]
+                if method not in _TEXT_ONLY_OCR_METHODS:
+                    produced = Path(str(result.get("output_path") or out_path)).resolve()
+                    if produced.is_relative_to(stage_dir) and produced.is_file() and "bytes_b64" not in result:
+                        result["bytes_b64"] = base64.b64encode(produced.read_bytes()).decode("ascii")
             return result
 
 

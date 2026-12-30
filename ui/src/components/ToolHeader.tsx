@@ -84,11 +84,14 @@ export function ToolHeader({
           aria-live="polite"
           data-testid="tool.status"
           className={`ui-selectable-text foss-status-banner foss-row-wrap ${isError ? 'foss-status-error' : ''}`}
-          style={{ justifyContent: 'space-between' }}
+          style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}
         >
-          <span>{status}</span>
+          <span className="foss-row-wrap" style={{ flexWrap: 'nowrap', minWidth: 0 }}>
+            <span className="foss-status-dot" aria-hidden="true" />
+            <span>{status}</span>
+          </span>
           {onClearStatus ? (
-            <button type="button" data-testid="tool.status_dismiss" className="ui-btn-ghost" aria-label="Dismiss status" onClick={onClearStatus}>
+            <button type="button" data-testid="tool.status_dismiss" className="ui-btn-ghost foss-status-dismiss" aria-label="Dismiss status" onClick={onClearStatus}>
               <ActionGlyph name="x" size={14} />
             </button>
           ) : null}
