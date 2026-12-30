@@ -17,8 +17,8 @@ Small file jobs often end with uploading a private file to a website you know no
 | Platform | Download | How to Install |
 | :--- | :--- | :--- |
 | **Live Web App** | [Launch Online (No Install)](https://dontkwo.github.io/FOSSEverything/) | Browser client session (no upload) |
-| **Windows** | [FOSSEverything-Windows-Installer.exe](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Windows-Installer.exe) | [Windows Install Steps](docs/INSTALLATION.md#windows) |
-| **macOS** (Apple Silicon) | [FOSSEverything-macOS.dmg](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-macOS.dmg) | [macOS Install Steps](docs/INSTALLATION.md#macos) |
+| **Windows** | [FOSSEverything-Windows-Portable.zip](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Windows-Portable.zip) | [Windows Install Steps](docs/INSTALLATION.md#windows) |
+| **macOS** (Apple Silicon) | [FOSSEverything-macOS.tar.gz](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-macOS.tar.gz) | [macOS Install Steps](docs/INSTALLATION.md#macos) |
 | **Linux** | [FOSSEverything-Linux.tar.gz](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Linux.tar.gz) | [Linux Install Steps](docs/INSTALLATION.md#linux) |
 | **Android** | [FOSSEverything-Android.apk](https://github.com/DontKwo/FOSSEverything/releases/latest/download/FOSSEverything-Android.apk) | [Android APK Guide](docs/APK_INSTALLATION.md) |
 
@@ -58,9 +58,9 @@ Browse release notes on [All Releases](https://github.com/DontKwo/FOSSEverything
 | Data & Text | Data Studio, Text & Word Studio, Encoding & Decoding, Unit Converter |
 | Utilities | QR & Barcode Studio |
 
-- **Architecture**: Desktop application built with Python and pywebview (`main.py`), plus a client-side browser offline bridge (`app/web/`) for GitHub Pages and Android APK.
+- **Architecture**: Native Tauri v2 desktop application (`src-tauri/`) backed by a pure-Rust engine (`crates/foss-core/`), compiled to WebAssembly (`crates/foss-wasm/`) for Live Web and Android, paired with a React 19 + TypeScript workspace (`ui/`) and an optional lazy Python worker (`app/worker.py`).
 - Local files are processed on your device across desktop, browser WebAssembly, and Android, while optional features marked "Uses network" (such as Sherlock, Network Monitor, optional AI model downloads, Playlist sync, Update Check, and Data Broker Remover's registry refresh, SMTP/IMAP mail sync, form checks, and external links) connect only on explicit user action.
-- Seven WCAG AA color themes and interface scaling from 50% to 250%.
+- Ten WCAG AA+ color themes, live color token overrides, selectable navigation/home layouts, and interface scaling from 50% to 250%.
 - The Windows installer optionally adds Explorer context-menu entries, and the uninstaller removes them cleanly.
 
 ## How It Compares

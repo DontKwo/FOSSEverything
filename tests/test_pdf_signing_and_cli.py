@@ -7,7 +7,6 @@ import io
 import json
 from pathlib import Path
 import threading
-import types
 import urllib.request
 
 from cryptography import x509
@@ -18,7 +17,6 @@ from cryptography.x509.oid import NameOID
 import pymupdf
 import pytest
 
-import main as app_main
 from app.core.cli_batch import run_cli_batch
 from app.features.media.stream_server import MediaStreamServer
 from app.features.pdf.ops import sign_pdf_with_pkcs12, verify_pdf_signatures
@@ -119,46 +117,11 @@ def test_cli_batch_mode_merge_split_and_errors(tmp_path: Path) -> None:
     assert run_cli_batch(["--help"]) is None
 
 
-def test_webview2_detection_and_prompt(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(app_main.sys, "platform", "win32")
-
-    class _Key:
-        def __init__(self, pv: str) -> None:
-            self.pv = pv
-
-        def __enter__(self) -> "_Key":
-            return self
-
-        def __exit__(self, *_args: object) -> None:
-            return None
-
-    fake_winreg = types.SimpleNamespace(  # noqa: 32 (mocked winreg API namespace)
-        HKEY_LOCAL_MACHINE=1,  # noqa: 32 (mocked Windows registry constant)
-        HKEY_CURRENT_USER=2,  # noqa: 32 (mocked Windows registry constant)
-        OpenKey=lambda *_a: _Key("120.0.1.0"),  # noqa: 32 (mocked winreg API)
-        QueryValueEx=lambda k, _n: (k.pv, 1),  # noqa: 32 (mocked winreg API)
-    )
-    monkeypatch.setitem(app_main.sys.modules, "winreg", fake_winreg)  # noqa: 32 (mocked winreg module)
-    assert app_main.has_windows_webview2_runtime() is True
-
-    def _missing(*_a: object) -> None:
-        raise OSError("missing")
-
-    fake_winreg_missing = types.SimpleNamespace(  # noqa: 32 (mocked winreg API namespace)
-        HKEY_LOCAL_MACHINE=1,  # noqa: 32 (mocked Windows registry constant)
-        HKEY_CURRENT_USER=2,  # noqa: 32 (mocked Windows registry constant)
-        OpenKey=_missing,  # noqa: 32 (mocked winreg API)
-        QueryValueEx=lambda *_a: ("", 1),  # noqa: 32 (mocked winreg API)
-    )
-    monkeypatch.setitem(app_main.sys.modules, "winreg", fake_winreg_missing)  # noqa: 32 (mocked winreg module)
-    assert app_main.has_windows_webview2_runtime() is False
-
-    shown: list[str] = []
-    fake_user32 = types.SimpleNamespace(MessageBoxW=lambda _h, msg, _t, _f: shown.append(msg))
-    monkeypatch.setattr(app_main.ctypes, "windll", types.SimpleNamespace(user32=fake_user32), raising=False)  # noqa: 32 (mocked windll dialog)
-    app_main.prompt_missing_webview2()
-    assert len(shown) == 1
-    assert "webview2" in capsys.readouterr().err.lower()
+def test_tauri_host_and_worker_config_present() -> None:
+    tauri_conf = json.loads(Path("src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+    assert tauri_conf["productName"] == "FOSSEverything"
+    assert Path("src-tauri/src/main.rs").is_file()
+    assert Path("app/worker.py").is_file()
 
 
 def test_media_stream_server_resolves_only_registered_canonical_paths(tmp_path: Path) -> None:
@@ -193,9 +156,9 @@ def test_bundle_size_breakdown_and_appdir_staging(tmp_path: Path) -> None:
 
 
 def test_js_i18n_and_theme_system_default_catalog() -> None:
-    i18n_text = Path("app/web/js/core/i18n.js").read_text(encoding="utf-8")
-    theme_text = Path("app/web/js/core/theme.js").read_text(encoding="utf-8")
-    assert "prefers-color-scheme: light" in theme_text
-    assert "resolveInitialTheme" in theme_text
-    assert "registerCatalog" in i18n_text
-    assert "window.FOSS.t = t" in i18n_text
+    store_text = Path("ui/src/lib/store.ts").read_text(encoding="utf-8")
+    catalog_text = Path("ui/src/lib/catalog.ts").read_text(encoding="utf-8")
+    themes_text = Path("ui/src/lib/themes.ts").read_text(encoding="utf-8")
+    assert "DEFAULT_PREFERENCES" in store_text
+    assert "TOOL_CATALOG" in catalog_text
+    assert "THEME_PRESETS" in themes_text

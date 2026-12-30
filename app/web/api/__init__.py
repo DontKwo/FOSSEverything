@@ -146,6 +146,7 @@ setattr(WebApi, "encoding_hex_decode_text", LazyMethod("encoding_hex_decode_text
 setattr(WebApi, "encoding_hex_decode_to_file", LazyMethod("encoding_hex_decode_to_file", "app.web.api.tool_encoding", "EncodingApiMixin"))
 setattr(WebApi, "encoding_hex_encode_file", LazyMethod("encoding_hex_encode_file", "app.web.api.tool_encoding", "EncodingApiMixin"))
 setattr(WebApi, "encoding_hex_encode_text", LazyMethod("encoding_hex_encode_text", "app.web.api.tool_encoding", "EncodingApiMixin"))
+setattr(WebApi, "encoding_hash", LazyMethod("encoding_hash", "app.web.api.tool_encoding", "EncodingApiMixin"))
 setattr(WebApi, "encoding_html_decode", LazyMethod("encoding_html_decode", "app.web.api.tool_encoding", "EncodingApiMixin"))
 setattr(WebApi, "encoding_html_encode", LazyMethod("encoding_html_encode", "app.web.api.tool_encoding", "EncodingApiMixin"))
 setattr(WebApi, "encoding_html_encode_numeric", LazyMethod("encoding_html_encode_numeric", "app.web.api.tool_encoding", "EncodingApiMixin"))

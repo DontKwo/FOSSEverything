@@ -37,7 +37,11 @@ selftest_result.json
 .DS_Store
 Thumbs.db
 
-# Test outputs
+# Build and generated artifacts
+target/
+ui/node_modules/
+ui/dist/
+ui/build/
 tests/ui/_out/
 tests/parity/_cache/
 lint_report*.txt

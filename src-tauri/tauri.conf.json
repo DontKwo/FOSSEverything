@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "FOSSEverything",
+  "version": "2.0.0",
+  "identifier": "org.dontkwo.fosseverything",
+  "build": {
+    "beforeDevCommand": "npm --prefix ui run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm --prefix ui run build",
+    "frontendDist": "../ui/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "FOSSEverything",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 360,
+        "minHeight": 540,
+        "resizable": true,
+        "visible": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "assets/icon.png",
+      "assets/icon.ico"
+    ]
+  }
+}

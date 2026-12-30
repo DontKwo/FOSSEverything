@@ -314,7 +314,8 @@ def test_inspect_install_location_and_auto_detect(tmp_path: Path) -> None:
 
     git_dir = tmp_path / "git_install"
     (git_dir / ".git").mkdir(parents=True)
-    (git_dir / "main.py").write_text("# entry", encoding="utf-8")
+    (git_dir / "src-tauri").mkdir(parents=True)
+    (git_dir / "src-tauri" / "Cargo.toml").write_text("[package]\nname = 'fosseverything_desktop'\n", encoding="utf-8")
     (git_dir / "app").mkdir()
     (git_dir / "app" / "_version.py").write_text('APP_VERSION = "0.2.5"\n', encoding="utf-8")
     git_info = updater.inspect_install_location(str(git_dir))

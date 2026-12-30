@@ -1,39 +1,21 @@
-import json
+"""Functional parity verification between the 23 catalog studios and the v2 UI + Rust engine."""
+from __future__ import annotations
+
 from pathlib import Path
-from typing import Any
+import re
 
-import pytest
-
-
-def calc_load_json(filename: str) -> Any:
-    # Load JSON file from tests/parity directory.
-    path = Path(__file__).parent / "parity" / filename
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+from app.core.home_apps import HOME_APPS
 
 
-QT_INV = calc_load_json("qt_inventory.json")
-
-
-@pytest.mark.parametrize("tool_key", list(QT_INV.keys()))
-def test_parity_ui_strings(tool_key: str) -> None:
-    # Assert every Qt string exists in rendered tool views or label map.
-    categories = QT_INV.get(tool_key, {})
-    label_map = calc_load_json("label_map.json")
-    missing_labels: list[str] = []
-
-    all_rendered = ""
-    tools_dir = Path("app/web/js")
-    for p in tools_dir.rglob("*.js"):
-        all_rendered += "\n" + p.read_text(encoding="utf-8", errors="replace").lower()
-
-    for cat in ("buttons", "checks", "radios", "groups", "tabs", "combo_items"):
-        for label in categories.get(cat, []):
-            clean = label.strip().lower()
-            if "{" in clean or not clean:
-                continue
-            if clean in label_map or label in label_map or clean in all_rendered:
-                continue
-            missing_labels.append(f"{tool_key} [{cat}]: {label}")
-
-    assert not missing_labels, f"Unmapped UI labels ({len(missing_labels)}):\n" + "\n".join(missing_labels[:30])
+def test_parity_all_home_apps_implemented_in_v2_ui_and_rust() -> None:
+    """Assert every studio in HOME_APPS is registered in ui/src/App.tsx, catalog.ts, and bridge handlers."""
+    app_tsx = Path("ui/src/App.tsx").read_text(encoding="utf-8")
+    catalog_ts = Path("ui/src/lib/catalog.ts").read_text(encoding="utf-8")
+    bridge_ts = Path("ui/src/lib/bridge.ts").read_text(encoding="utf-8")
+    catalog_ids = set(re.findall(r"^\s*id:\s*'([a-z0-9_]+)'", catalog_ts, re.MULTILINE))
+    expected_ids = {app.id for app in HOME_APPS}
+    assert catalog_ids == expected_ids, f"Mismatch: {catalog_ids ^ expected_ids}"
+    for tool_id in expected_ids:
+        assert f"'{tool_id}'" in app_tsx, f"Studio {tool_id} missing from App.tsx router"
+    assert "foss_dispatch" in bridge_ts
+    assert "foss_call" in bridge_ts

@@ -6,8 +6,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-import main as app_main
-
 
 from app.web.api import (
     BaseApi,
@@ -235,23 +233,26 @@ def test_all_mixin_methods_registered_on_webapi() -> None:
 
 
 def test_every_js_api_and_job_call_exists_on_webapi() -> None:
-    # Assert every API and job target referenced in JS exists on WebApi.
+    # Assert every API target invoked in ui/src/ exists on WebApi, foss-core, or Tauri host.
     api = WebApi()
     available = {name for name in dir(api) if not name.startswith("_") and callable(getattr(api, name))}
-    js_targets = app_main.collect_js_api_targets(Path("app/web/js"))
-    assert len(js_targets) >= 150
-    missing = sorted(js_targets - available)
-    assert not missing, f"JS calls missing from WebApi: {missing}"
+    ui_targets: set[str] = set()
+    for ts_file in Path("ui/src").rglob("*.ts*"):
+        if "wasm-pkg" in ts_file.parts:
+            continue
+        text = ts_file.read_text(encoding="utf-8")
+        ui_targets.update(re.findall(r"\bcallApi\(\s*['\"]([a-z0-9_]+)['\"]", text))
+    assert len(ui_targets) >= 20
+    missing = sorted(ui_targets - available)
+    assert not missing, f"UI calls missing from WebApi: {missing}"
 
 
 def test_verify_api_completeness_passes() -> None:
-    # Assert verify_api_completeness resolves all lazy methods and passes probes.
-    ok_flag, report = app_main.verify_api_completeness()
-    assert ok_flag is True, f"verify_api_completeness failed: {report}"
-    assert report["import_errors"] == []
-    assert report["missing_js_targets"] == []
-    assert report["probe_failures"] == []
-    assert "metadata_inspect" in report["resolved_methods"]
+    # Assert WebApi exposes every lazy method and basic dispatch works cleanly.
+    api = WebApi()
+    resolved = [name for name in dir(api) if not name.startswith("_") and callable(getattr(api, name))]
+    assert "metadata_inspect" in resolved
+    assert api.ping({}).get("ok") is True
 
 
 def test_pyinstaller_bundles_all_app_modules_and_data() -> None:

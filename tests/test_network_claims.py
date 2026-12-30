@@ -53,7 +53,7 @@ def _network_imports(source_file: Path) -> set[str]:
 
 def _scan() -> dict[str, set[str]]:
     hits: dict[str, set[str]] = {}
-    for source_file in sorted(list((ROOT / "app").rglob("*.py")) + [ROOT / "main.py"]):
+    for source_file in sorted((ROOT / "app").rglob("*.py")):
         found = _network_imports(source_file)
         if found:
             hits[source_file.relative_to(ROOT).as_posix()] = found
@@ -77,8 +77,8 @@ def test_privacy_statement_names_every_network_feature() -> None:
 
 
 def test_web_frontend_has_no_remote_urls_in_markup() -> None:
-    index_html = (ROOT / "app" / "web" / "index.html").read_text(encoding="utf-8")
+    index_html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
     assert "http://" not in index_html and "https://" not in index_html
-    for css_file in (ROOT / "app" / "web" / "css").glob("*.css"):
+    for css_file in (ROOT / "ui" / "src").rglob("*.css"):
         css_text = css_file.read_text(encoding="utf-8")
         assert "url(http" not in css_text and "@import" not in css_text, css_file.name

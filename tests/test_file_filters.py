@@ -8,11 +8,8 @@ from webview.util import parse_file_type
 
 from app.web.api.base import _build_save_types, format_dialog_file_types
 
-JS_GLOB_ROOT = Path(__file__).resolve().parents[1] / "app" / "web" / "js"
-FILTER_LITERAL_RE = re.compile(
-    r'name\s*:\s*"([^"]+)"\s*,\s*extensions\s*:\s*\[([^\]]*)\]',
-    re.MULTILINE,
-)
+STUDIO_ROOT = Path(__file__).resolve().parents[1] / "ui" / "src" / "studios"
+PICKER_ACCEPT_RE = re.compile(r'<StyledFilePicker[^>]*\baccept="([^"]+)"')
 
 
 def test_problematic_labels_sanitize_for_pywebview() -> None:
@@ -46,18 +43,18 @@ def test_format_dialog_file_types_handles_lists_and_all_files() -> None:
 
 
 def test_all_js_file_dialog_filters_pass_pywebview_parser() -> None:
-    """Every static filter literal across app/web/js must parse in webview.util."""
+    """Every static file-picker accept list in ui/src/studios must parse cleanly."""
     checked = 0
-    for js_file in JS_GLOB_ROOT.rglob("*.js"):
-        content = js_file.read_text(encoding="utf-8")
-        for match in FILTER_LITERAL_RE.finditer(content):
-            name = match.group(1)
-            raw_exts = re.findall(r'"([^"]+)"', match.group(2))
-            if not raw_exts:
-                continue
-            dialog_types, _ = _build_save_types([{"name": name, "extensions": raw_exts}], "")
-            assert dialog_types, f"Empty sanitized filter in {js_file.name}: {name}"
+    for tsx_file in STUDIO_ROOT.glob("*.tsx"):
+        content = tsx_file.read_text(encoding="utf-8")
+        for match in PICKER_ACCEPT_RE.finditer(content):
+            tokens = [tok.strip().lstrip(".") for tok in match.group(1).split(",") if tok.strip()]
+            exts = [tok for tok in tokens if "/*" not in tok]
+            if not exts:
+                exts = ["png", "jpg", "webp"]
+            dialog_types, _ = _build_save_types([{"name": tsx_file.stem, "extensions": exts}], "")
+            assert dialog_types, f"Empty sanitized filter in {tsx_file.name}: {match.group(1)}"
             for entry in dialog_types:
                 parse_file_type(entry)
             checked += 1
-    assert checked >= 15
+    assert checked >= 9

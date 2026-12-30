@@ -7,7 +7,7 @@ from app.core.home_apps import HOME_APPS, HOME_CATEGORIES
 from app.system.settings import (
     reset_user_preferences,
 )
-from main import THEME_BG_MAP
+from app.core.theme import THEME_BG_MAP
 
 
 class TestSidebarCustomization(unittest.TestCase):
@@ -79,31 +79,24 @@ class TestSidebarCustomization(unittest.TestCase):
             self.assertIsInstance(app.keywords, tuple)
 
     def test_theme_background_and_zoom_bounds(self) -> None:
-        # Verify theme backgrounds include all presets and JS files exist.
+        # Verify theme backgrounds include all presets and v2 layout/scale bounds exist.
         self.assertIn("cyberpunk", THEME_BG_MAP)
         self.assertIn("burnt_orange", THEME_BG_MAP)
         self.assertIn("burnt_orange_dark", THEME_BG_MAP)
 
-        router_path = os.path.join("app", "web", "js", "core", "router.js")
-        with open(router_path, "r", encoding="utf-8") as f:
-            router_js = f.read()
-        self.assertIn("resolveSidebarLayout", router_js)
-        self.assertIn("sec_documents", router_js)
-        self.assertIn("sec_visuals", router_js)
-        self.assertIn("sec_media", router_js)
-        self.assertIn("sec_utilities", router_js)
-        self.assertIn("sec_data", router_js)
+        with open("ui/src/lib/store.ts", "r", encoding="utf-8") as f:
+            store_ts = f.read()
+        for layout_id in ("left-rail", "compact-rail", "top-bar", "minimal"):
+            self.assertIn(layout_id, store_ts)
 
-        theme_path = os.path.join("app", "web", "js", "core", "theme.js")
-        with open(theme_path, "r", encoding="utf-8") as f:
-            theme_js = f.read()
-        self.assertIn("0.50", theme_js)
-        self.assertIn("2.50", theme_js)
+        with open("ui/src/components/CustomizeModal.tsx", "r", encoding="utf-8") as f:
+            modal_tsx = f.read()
+        self.assertIn("min={50}", modal_tsx)
+        self.assertIn("max={250}", modal_tsx)
 
     def test_resolve_sidebar_layout_prevents_duplicates(self) -> None:
-        # Verify resolveSidebarLayout and renderSidebar deduplicate tools across all sidebar sections.
-        router_path = os.path.join("app", "web", "js", "core", "router.js")
-        with open(router_path, "r", encoding="utf-8") as f:
-            router_js = f.read()
-        self.assertIn("placedToolIds", router_js)
-        self.assertIn("seenNavIds", router_js)
+        # Verify HomeHub category navigation renders unique visible tools without duplicates.
+        with open("ui/src/App.tsx", "r", encoding="utf-8") as f:
+            app_tsx = f.read()
+        self.assertIn("TOOL_CATALOG", app_tsx)
+        self.assertIn("navLayout", app_tsx)

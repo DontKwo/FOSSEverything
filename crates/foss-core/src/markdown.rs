@@ -1,0 +1,78 @@
+use pulldown_cmark::{html, Options, Parser};
+use serde_json::{json, Value};
+
+use crate::{opt_str, req_str, CoreResult};
+
+pub fn render_markdown_html(markdown: &str, flavor: &str) -> String {
+    let mut opts = Options::empty();
+    opts.insert(Options::ENABLE_STRIKETHROUGH);
+    opts.insert(Options::ENABLE_TABLES);
+    opts.insert(Options::ENABLE_FOOTNOTES);
+    if flavor != "commonmark" {
+        opts.insert(Options::ENABLE_TASKLISTS);
+        opts.insert(Options::ENABLE_HEADING_ATTRIBUTES);
+    }
+    let parser = Parser::new_ext(markdown, opts);
+    let mut body = String::new();
+    html::push_html(&mut body, parser);
+    body
+}
+
+pub fn build_document_html(markdown: &str, title: &str, theme: &str) -> String {
+    let body = render_markdown_html(markdown, "gfm");
+    let (bg, fg, code_bg, border) = if theme == "dark" {
+        ("#0b0f17", "#e6edf3", "#161b22", "#2a364d")
+    } else {
+        ("#ffffff", "#1f2328", "#f6f8fa", "#d0d7de")
+    };
+    format!(
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{title}</title>\
+        <style>body{{background:{bg};color:{fg};font-family:system-ui,sans-serif;max-width:860px;margin:40px auto;padding:0 24px;line-height:1.65}}\
+        pre,code{{background:{code_bg};border:1px solid {border};border-radius:6px;padding:2px 6px}}pre{{padding:14px;overflow:auto}}\
+        table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid {border};padding:8px 12px;text-align:left}}\
+        blockquote{{border-left:3px solid {border};margin:12px 0;padding:4px 16px;opacity:.85}}</style></head><body>{body}</body></html>"
+    )
+}
+
+pub fn handle_markdown_method(method: &str, params: &Value) -> CoreResult<Option<Value>> {
+    match method {
+        "markdown_to_html" | "render_markdown" => {
+            let text = req_str(params, "text")?;
+            let flavor = opt_str(params, "flavor", "gfm");
+            let html_out = render_markdown_html(text, flavor);
+            Ok(Some(json!({ "ok": true, "html": html_out })))
+        }
+        "markdown_export_html" => {
+            let text = req_str(params, "text")?;
+            let title = opt_str(params, "title", "Markdown Document");
+            let theme = opt_str(params, "theme", "light");
+            let doc = build_document_html(text, title, theme);
+            Ok(Some(json!({ "ok": true, "html": doc })))
+        }
+        "markdown_export_pdf" => {
+            let text = req_str(params, "text")?;
+            let title = opt_str(params, "title", "Markdown Document");
+            let doc = build_document_html(text, title, "light");
+            Ok(Some(json!({ "ok": true, "html": doc, "printable": true })))
+        }
+        "markdown_flavors" => Ok(Some(json!({
+            "ok": true,
+            "flavors": [
+                { "id": "gfm", "label": "GitHub Flavored Markdown (GFM)" },
+                { "id": "commonmark", "label": "CommonMark Strict" }
+            ]
+        }))),
+        "markdown_format_snippet" => {
+            let kind = opt_str(params, "kind", "table");
+            let snippet = match kind {
+                "table" => "| Column A | Column B | Column C |\n| :--- | :---: | ---: |\n| Value 1 | Value 2 | 100 |\n",
+                "task" => "- [x] Completed step\n- [ ] Next step\n",
+                "callout" => "> [!NOTE]\n> Key note for readers.\n",
+                "code" => "```rust\nfn main() {\n    println!(\"hello\");\n}\n```\n",
+                _ => "## Section Heading\n\nBody paragraph.\n",
+            };
+            Ok(Some(json!({ "ok": true, "snippet": snippet })))
+        }
+        _ => Ok(None),
+    }
+}

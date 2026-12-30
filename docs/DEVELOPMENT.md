@@ -4,8 +4,9 @@ Setup, test, lint, and package FOSSEverything from source across Windows, macOS,
 
 ## Prerequisites
 
-- **Python 3.11+**
-- **[Astral `uv`](UV_INSTALLATION.md)**
+- **Rust & Cargo** (`wasm32-unknown-unknown` target + `wasm-pack`)
+- **Node.js 22+**
+- **Python 3.11+** & **[Astral `uv`](UV_INSTALLATION.md)** (for optional worker and Playwright verification)
 - **Git**
 
 ---
@@ -13,66 +14,64 @@ Setup, test, lint, and package FOSSEverything from source across Windows, macOS,
 ### Windows
 
 ```powershell
-uv sync --dev
-uv run python main.py
-uv run pytest --ignore=tests/ui -q
-uv run python scripts/build_executable.py
-.\dist\FOSSEverything\FOSSEverything.exe --self-test
+cargo test -p foss-core
+wasm-pack build crates\foss-wasm --target web --out-dir ..\..\ui\build\wasm-pkg
+npm --prefix ui ci
+npm --prefix ui run build
+cargo build --release -p fosseverything_desktop
+.\target\release\FOSSEverything.exe --self-test
 ```
-
-For Windows installer builds, install Inno Setup 6 and run `uv run python scripts/build_installer.py`.
 
 ---
 
 ### macOS
 
 ```bash
-uv sync --dev
-uv run python main.py
-uv run pytest --ignore=tests/ui -q
-uv run python scripts/build_executable.py
+cargo test -p foss-core
+wasm-pack build crates/foss-wasm --target web --out-dir ../../ui/build/wasm-pkg
+npm --prefix ui ci
+npm --prefix ui run build
+cargo build --release -p fosseverything_desktop
+./target/release/FOSSEverything --self-test
 ```
-
-Output bundle: `dist/FOSSEverything.app`.
 
 ---
 
 ### Linux
 
 ```bash
-uv sync --dev
-uv run python main.py
-uv run pytest --ignore=tests/ui -q
-uv run python scripts/build_executable.py
+cargo test -p foss-core
+wasm-pack build crates/foss-wasm --target web --out-dir ../../ui/build/wasm-pkg
+npm --prefix ui ci
+npm --prefix ui run build
+cargo build --release -p fosseverything_desktop
+./target/release/FOSSEverything --self-test
 ```
-
-Output directory: `dist/FOSSEverything/`.
 
 ---
 
 ## Architecture Overview
 
-1. **Python Domain Layer (`app/features/`)**: Headless pure-Python processing modules with zero GUI dependencies.
-2. **Frontend Container (`main.py` + `pywebview`)**: Native OS webview host with drag-and-drop routing, single-instance IPC (`127.0.0.1:47891`), and `--self-test` / `--configure` flags.
-3. **Web Interface (`app/web/`)**: Vanilla HTML5, CSS3, and JavaScript loaded locally.
-4. **RPC Bridge (`app/web/api/`)**: Mixin-based `WebApi` methods exposed via `@api_method` returning `ok()` or `fail()`.
+1. **Pure-Rust Engine (`crates/foss-core/` + `crates/foss-wasm/`)**: Fast zero-server execution for encoding, text, markdown, units, data/schemas, palettes, QR/barcodes, images/SVG tracing, 3D meshes, archives, metadata, PDFs, resumes, renamer, and broker/site catalogs.
+2. **Tauri v2 Native Host (`src-tauri/`)**: Lightweight desktop container with native OS sockets/SQLite Network Monitor, concurrent Sherlock HTTP checks, direct `tesseract` / `ffmpeg` invocation, and `--self-test`.
+3. **Astryx React 19 UI (`ui/`)**: Shared customizable interface across Desktop, GitHub Pages, and Android.
+4. **Optional Lazy Worker (`app/worker.py`)**: Spawned on demand only for Python-exclusive desktop extras (`rembg`, `whisper`, `cadquery-ocp` STEP/IGES, `PyMuPDF` signing, HDF5, SMTP/IMAP).
 
 ---
 
 ## Verification, Strict Linting & Releases
 
-> **Test isolation:** The pytest suite automatically overrides `FOSS_SETTINGS_DIR` to a temporary directory via `tests/conftest.py` so local user settings under `~/.fosseverything` are never modified. Override `FOSS_SETTINGS_DIR` manually when launching `main.py` against a scratch profile.
+> **Test isolation:** The pytest suite automatically overrides `FOSS_SETTINGS_DIR` to a temporary directory via `tests/conftest.py` so local user settings under `~/.fosseverything` are never modified. Override `FOSS_SETTINGS_DIR` manually when launching `FOSSEverything` against a scratch profile.
 
 ```bash
 uv run pytest
-uv run pytest tests/ui -q # full Playwright UI suite across viewports (~1 hour)
-uv run pytest tests/test_api_contract.py tests/test_web_static.py tests/ui/test_ui_shell.py tests/ui/test_ui_tools.py
-uv run python scripts/capture_screenshots.py --width 1440 --height 900 --theme dark
-uv run --no-project python ../ai-dev-tools/scripts/ai_linter.py . --level strict
+uv run pytest tests/ui/test_v2_ui.py tests/test_web_static.py tests/test_api_contract.py -q
+cargo test -p foss-core
+uv run --no-project python ../ai-dev-tools/scripts/ai_linter.py . --level strict --full
 uv run --no-project python ../ai-dev-tools/scripts/link_checker.py .
 ```
 
-The consolidated CI workflow publishes single-platform assets (`FOSSEverything-Windows-Installer.exe`, `FOSSEverything-macOS.dmg`, `FOSSEverything-Linux.tar.gz`) under monotonic `vX.Y.Z` tags.
+The consolidated CI workflow publishes single-platform assets (`FOSSEverything-Windows-Portable.zip`, `FOSSEverything-macOS.tar.gz`, `FOSSEverything-Linux.tar.gz`, `FOSSEverything-Android.apk`) under monotonic `vX.Y.Z` tags.
 
 ---
 

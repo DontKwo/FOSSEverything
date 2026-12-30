@@ -759,9 +759,9 @@ def test_phase10_docs_honesty_license_consistency_and_disclaimer() -> None:
     for term in ("registry refresh", "smtp", "imap", "form", "links"):
         assert term in low_priv, f"PRIVACY.md missing network disclosure term: {term}"
 
-    js_src = Path("app/web/js/tools/data_brokers.js").read_text(encoding="utf-8").lower()
-    assert "not legal advice" in js_src
-    assert "results are not guaranteed" in js_src
+    ui_src = Path("ui/src/studios/SecurityQrStudios.tsx").read_text(encoding="utf-8").lower()
+    assert "not legal advice" in ui_src
+    assert "results are not guaranteed" in ui_src
 
 
 def test_phase11_safe_form_analyzer_captcha_and_per_form_guardrails(

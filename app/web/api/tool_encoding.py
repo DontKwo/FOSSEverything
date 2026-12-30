@@ -1,3 +1,4 @@
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -196,3 +197,10 @@ class EncodingApiMixin:
         if direction == "decode":
             return self.encoding_binary_decode_text(params)
         return self.encoding_binary_encode_text(params)
+
+    @api_method
+    def encoding_hash(self, params: dict[str, Any]) -> dict[str, Any]:
+        # Compute SHA-256 and SHA-512 digests for text.
+        require(params, "text")
+        data = str(params["text"]).encode("utf-8")
+        return ok(sha256=hashlib.sha256(data).hexdigest(), sha512=hashlib.sha512(data).hexdigest())

@@ -49,12 +49,11 @@ jobs:
                   m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)$", t.strip())
                   if m:
                       semvers.append(tuple(int(x) for x in m.groups()))
-              base = max(semvers) if semvers else (0, 1, 28)
+              base = max(semvers) if semvers else (2, 0, 0)
               next_ver = (base[0], base[1], base[2] + 1) if f"v{base[0]}.{base[1]}.{base[2]}" in raw_tags else base
               ver_str = f"{next_ver[0]}.{next_ver[1]}.{next_ver[2]}"
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
               f.write(f"version={ver_str}\ntag=v{ver_str}\n")
-          print(f"Resolved version v{ver_str}")
 
   lint-and-test:
     runs-on: ubuntu-latest
@@ -70,6 +69,34 @@ jobs:
         with:
           python-version: "3.13"
           enable-cache: true
+
+      - name: Setup Rust & WASM Target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo Build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          tool: wasm-pack
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Rust Core, WASM, and React UI
+        run: |
+          cargo test -p foss-core
+          wasm-pack build crates/foss-wasm --target web --out-dir ../../ui/build/wasm-pkg
+          npm --prefix ui ci
+          npm --prefix ui run build
+          npm --prefix ui test
 
       - name: Clone ai-dev-tools
         shell: bash
@@ -89,331 +116,135 @@ jobs:
           fi
           uv run --no-project python "${{ runner.temp }}/_aitools/scripts/link_checker.py" .
 
-      - name: Run Unit Test Suite
-        run: uv run pytest --ignore=tests/ui -q
+      - name: Run Playwright Multi-Viewport Audit & Python Worker Tests
+        run: |
+          uv run python -m playwright install --with-deps chromium
+          uv run pytest tests/ui/test_v2_ui.py tests/test_web_static.py tests/test_api_contract.py -q
+
+      - name: Upload Web Dist Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          path: ui/dist
 
   build-windows:
-    needs: version
+    needs: [version, lint-and-test]
     runs-on: windows-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v7
+      - name: Setup Rust & WASM
+        uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: "3.13"
-          enable-cache: true
-
-      - name: Install Dependencies
-        run: uv sync --locked --dev
-
-      - name: Run Unit Tests
-        run: uv run pytest --ignore=tests/ui -q
-
-      - name: Build Executable and Windows Setup
+          targets: wasm32-unknown-unknown
+      - name: Cache Cargo Build
+        uses: Swatinem/rust-cache@v2
+      - name: Download Web Dist
+        uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: ui/dist
+      - name: Build Windows Tauri Binary and Self-Test
         run: |
-          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.version.outputs.version }}
-          .\dist\FOSSEverything\FOSSEverything.exe --verify-api
-          .\dist\FOSSEverything\FOSSEverything.exe --self-test
-          uv run python scripts/build_installer.py --skip-exe --version=${{ needs.version.outputs.version }}
+          cargo build --release -p fosseverything_desktop
+          .\target\release\FOSSEverything.exe --self-test
           mkdir -Force release-assets | Out-Null
-          Copy-Item installer\Output\FOSSEverything-Windows-Installer.exe release-assets\FOSSEverything-Windows-Installer.exe
-          Compress-Archive -Path dist\FOSSEverything\* -DestinationPath release-assets\FOSSEverything-Windows-Portable.zip -Force
-
-      - name: Verify Windows Install and Complete Uninstall
-        timeout-minutes: 5
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $installDir = Join-Path $env:RUNNER_TEMP "foss-install-test"
-          $uninsLog = Join-Path $env:RUNNER_TEMP "foss-uninstall.log"
-          if (Test-Path -LiteralPath $installDir) {
-            Remove-Item -LiteralPath $installDir -Recurse -Force
-          }
-          Remove-Item -LiteralPath $uninsLog -ErrorAction SilentlyContinue
-
-          function Write-UninstallDiagnostics([string]$LogPath) {
-            Write-Output "--- Active uninstaller/app processes ---"
-            Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'unins|FOSS|taskkill' } | Format-Table Id, ProcessName, StartTime -AutoSize
-            if (Test-Path -LiteralPath $LogPath) {
-              Write-Output "--- Uninstall log ($LogPath) ---"
-              Get-Content -LiteralPath $LogPath
-            } else {
-              Write-Output "No log file at $LogPath"
-            }
-            $tempLogs = Get-ChildItem -LiteralPath $env:TEMP -Filter "Uninstall Log*.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 3
-            foreach ($tl in $tempLogs) {
-              Write-Output "--- TEMP log ($($tl.FullName)) ---"
-              Get-Content -LiteralPath $tl.FullName
-            }
-          }
-
-          Write-Output "[$(Get-Date -Format o)] Starting silent install into $installDir"
-          $instProc = Start-Process -FilePath "release-assets\FOSSEverything-Windows-Installer.exe" -ArgumentList @(
-            "/VERYSILENT",
-            "/SUPPRESSMSGBOXES",
-            "/NORESTART",
-            "/CURRENTUSER",
-            "/DIR=$installDir"
-          ) -Wait -PassThru
-          if ($instProc.ExitCode -ne 0) {
-            throw "Windows installer failed with exit code $($instProc.ExitCode)"
-          }
-          Write-Output "[$(Get-Date -Format o)] Silent install finished; verifying installed artifacts"
-
-          $exePath = Join-Path $installDir "FOSSEverything.exe"
-          $uninsPath = Join-Path $installDir "unins000.exe"
-          $startMenuLnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\FOSSEverything.lnk"
-          $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{E4A1B8F2-6C3D-4F9A-8E7B-2D5C9A1F3B60}_is1"
-          $appPathsKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\FOSSEverything.exe"
-          $starShellKey = "HKCU:\Software\Classes\*\shell\FOSSEverything"
-          $dirShellKey = "HKCU:\Software\Classes\Directory\shell\FOSSEverything"
-
-          foreach ($requiredPath in @($exePath, $uninsPath, $startMenuLnk, $uninstallKey, $appPathsKey, $starShellKey, $dirShellKey)) {
-            if (-not (Test-Path -LiteralPath $requiredPath)) {
-              throw "Missing expected post-install path: $requiredPath"
-            }
-          }
-
-          $entry = Get-ItemProperty -LiteralPath $uninstallKey
-          if ($entry.DisplayName -ne "FOSSEverything") {
-            throw "Unexpected DisplayName: $($entry.DisplayName)"
-          }
-          if ([string]::IsNullOrWhiteSpace($entry.UninstallString) -or [string]::IsNullOrWhiteSpace($entry.QuietUninstallString)) {
-            throw "UninstallString or QuietUninstallString is empty"
-          }
-
-          # Simulate runtime bytecode cache and HKCU file-association capabilities created by the app.
-          $pycacheDir = Join-Path $installDir "_internal\__pycache__"
-          New-Item -ItemType Directory -Path $pycacheDir -Force | Out-Null
-          Set-Content -LiteralPath (Join-Path $pycacheDir "dummy.pyc") -Value "debris"
-          New-Item -Path "HKCU:\Software\FOSSEverything\Capabilities" -Force | Out-Null
-          New-Item -Path "HKCU:\Software\RegisteredApplications" -Force | Out-Null
-          Set-ItemProperty -LiteralPath "HKCU:\Software\RegisteredApplications" -Name "FOSSEverything" -Value "Software\FOSSEverything\Capabilities"
-          New-Item -Path "HKCU:\Software\Classes\FOSSEverything.pdf" -Force | Out-Null
-          New-Item -Path "HKCU:\Software\Classes\.pdf\OpenWithProgids" -Force | Out-Null
-          Set-ItemProperty -LiteralPath "HKCU:\Software\Classes\.pdf\OpenWithProgids" -Name "FOSSEverything.pdf" -Value ""
-
-          $rawUninstall = ([string]$entry.UninstallString).Trim()
-          if ($rawUninstall -match '^"([^"]+)"(?:\s+(.*))?$') {
-            $uninsExe = $Matches[1]
-            $extraArgs = if ($Matches[2]) { @($Matches[2] -split '\s+' | Where-Object { $_ }) } else { @() }
-          } else {
-            $parts = @($rawUninstall -split '\s+' | Where-Object { $_ })
-            $uninsExe = $parts[0]
-            $extraArgs = if ($parts.Count -gt 1) { $parts[1..($parts.Count - 1)] } else { @() }
-          }
-          $mappedArgs = @()
-          foreach ($arg in $extraArgs) {
-            if ($arg -ieq "/LOG") {
-              $mappedArgs += "/LOG=$uninsLog"
-            } else {
-              $mappedArgs += $arg
-            }
-          }
-          if (-not ($mappedArgs | Where-Object { $_ -ilike "/LOG=*" })) {
-            $mappedArgs += "/LOG=$uninsLog"
-          }
-          $uninsArgs = @($mappedArgs + @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"))
-
-          Write-Output "[$(Get-Date -Format o)] Starting uninstaller: $uninsExe $($uninsArgs -join ' ')"
-          $uninsProc = Start-Process -FilePath $uninsExe -ArgumentList $uninsArgs -PassThru
-          $exited = $uninsProc.WaitForExit(120000)
-          if (-not $exited) {
-            Write-UninstallDiagnostics -LogPath $uninsLog
-            Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(_?unins)' } | Stop-Process -Force -ErrorAction SilentlyContinue
-            throw "Uninstaller did not exit within 120 seconds"
-          }
-          if ($uninsProc.ExitCode -ne 0) {
-            Write-UninstallDiagnostics -LogPath $uninsLog
-            throw "Uninstaller failed with exit code $($uninsProc.ExitCode)"
-          }
-          Write-Output "[$(Get-Date -Format o)] Uninstaller process exited cleanly; waiting for async cleanup"
-
-          $deadline = (Get-Date).AddSeconds(45)
-          while ((Get-Date) -lt $deadline) {
-            $stillHasKey = Test-Path -LiteralPath $uninstallKey
-            $stillHasDir = Test-Path -LiteralPath $installDir
-            $stillHasLnk = Test-Path -LiteralPath $startMenuLnk
-            if (-not $stillHasKey -and -not $stillHasDir -and -not $stillHasLnk) {
-              break
-            }
-            Start-Sleep -Milliseconds 500
-          }
-
-          $leftovers = @(
-            $uninstallKey,
-            $installDir,
-            $startMenuLnk,
-            $starShellKey,
-            $dirShellKey,
-            $appPathsKey,
-            "HKCU:\Software\Classes\Applications\FOSSEverything.exe",
-            "HKCU:\Software\Classes\FOSSEverything.File",
-            "HKCU:\Software\FOSSEverything",
-            "HKCU:\Software\Classes\FOSSEverything.pdf"
-          )
-          foreach ($item in $leftovers) {
-            if (Test-Path -LiteralPath $item) {
-              Write-UninstallDiagnostics -LogPath $uninsLog
-              throw "Uninstaller left behind: $item"
-            }
-          }
-
-          $regApps = Get-ItemProperty -LiteralPath "HKCU:\Software\RegisteredApplications" -ErrorAction SilentlyContinue
-          if ($null -ne $regApps -and ($regApps.PSObject.Properties.Name -contains "FOSSEverything")) {
-            Write-UninstallDiagnostics -LogPath $uninsLog
-            throw "Uninstaller left behind RegisteredApplications\FOSSEverything"
-          }
-          $openWith = Get-ItemProperty -LiteralPath "HKCU:\Software\Classes\.pdf\OpenWithProgids" -ErrorAction SilentlyContinue
-          if ($null -ne $openWith -and ($openWith.PSObject.Properties.Name -contains "FOSSEverything.pdf")) {
-            Write-UninstallDiagnostics -LogPath $uninsLog
-            throw "Uninstaller left behind .pdf\OpenWithProgids\FOSSEverything.pdf"
-          }
-          Write-Output "[$(Get-Date -Format o)] Verified clean install and complete uninstall from UninstallString."
-
+          Copy-Item target\release\FOSSEverything.exe release-assets\FOSSEverything-Windows.exe
+          Compress-Archive -Path release-assets\FOSSEverything-Windows.exe -DestinationPath release-assets\FOSSEverything-Windows-Portable.zip -Force
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v7
         with:
           name: windows-package
-          path: |
-            release-assets/FOSSEverything-Windows-Installer.exe
-            release-assets/FOSSEverything-Windows-Portable.zip
+          path: release-assets/FOSSEverything-Windows-Portable.zip
 
   build-macos:
-    needs: version
+    needs: [version, lint-and-test]
     runs-on: macos-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v7
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo Build
+        uses: Swatinem/rust-cache@v2
+      - name: Download Web Dist
+        uses: actions/download-artifact@v8
         with:
-          python-version: "3.13"
-          enable-cache: true
-
-      - name: Install Dependencies
-        run: uv sync --locked --dev
-
-      - name: Run Unit Tests
-        run: uv run pytest --ignore=tests/ui -q
-
-      - name: Build macOS App and DMG
+          name: web-dist
+          path: ui/dist
+      - name: Build macOS Binary and Self-Test
         run: |
-          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.version.outputs.version }}
-          ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --verify-api
-          ./dist/FOSSEverything.app/Contents/MacOS/FOSSEverything --self-test
-          mkdir -p release-assets
-          hdiutil create -volname "FOSSEverything" -srcfolder dist/FOSSEverything.app -ov -format UDZO release-assets/FOSSEverything-macOS.dmg
-
+          cargo build --release -p fosseverything_desktop
+          ./target/release/FOSSEverything --self-test
+          mkdir -p release-assets stage
+          cp target/release/FOSSEverything stage/FOSSEverything
+          tar -czf release-assets/FOSSEverything-macOS.tar.gz -C stage .
       - name: Upload macOS Artifact
         uses: actions/upload-artifact@v7
         with:
           name: macos-package
-          path: release-assets/FOSSEverything-macOS.dmg
+          path: release-assets/FOSSEverything-macOS.tar.gz
 
   build-linux:
-    needs: version
+    needs: [version, lint-and-test]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          python-version: "3.13"
-          enable-cache: true
-
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo Build
+        uses: Swatinem/rust-cache@v2
       - name: Install System WebKit Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 xvfb pkg-config libcairo2-dev libgirepository1.0-dev gcc
-          if apt-cache show libgirepository-2.0-dev >/dev/null 2>&1; then
-            sudo apt-get install -y --no-install-recommends libgirepository-2.0-dev
-          fi
-
-      - name: Install Dependencies
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev pkg-config
+      - name: Download Web Dist
+        uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: ui/dist
+      - name: Build Linux Binary and Self-Test
         run: |
-          uv sync --locked --dev
-          uv pip install PyGObject
-
-      - name: Run Unit Tests
-        run: uv run pytest --ignore=tests/ui -q
-
-      - name: Build Linux Package and Self-Test
-        run: |
-          uv run python scripts/build_executable.py --skip-tests --version=${{ needs.version.outputs.version }}
-          ./dist/FOSSEverything/FOSSEverything --verify-api
-          WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 xvfb-run -a ./dist/FOSSEverything/FOSSEverything --self-test
+          cargo build --release -p fosseverything_desktop
+          ./target/release/FOSSEverything --self-test
           mkdir -p release-assets stage/FOSSEverything
-          cp -r dist/FOSSEverything/* stage/FOSSEverything/
+          cp target/release/FOSSEverything stage/FOSSEverything/FOSSEverything
           cp installer/install-linux.sh stage/install.sh
           chmod +x stage/install.sh stage/FOSSEverything/FOSSEverything
           tar -czf release-assets/FOSSEverything-Linux.tar.gz -C stage .
-          uv run python scripts/build_appimage.py dist/FOSSEverything release-assets
-
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v7
         with:
           name: linux-package
-          path: |
-            release-assets/FOSSEverything-Linux.tar.gz
-            release-assets/FOSSEverything-Linux-AppDir.tar.gz
-
-  ui-tests:
-    name: UI Tests (${{ matrix.shard }})
-    runs-on: windows-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - shard: min
-            expr: "min"
-          - shard: hd720
-            expr: "hd720 and not min"
-          - shard: rest
-            expr: "not min and not hd720"
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          python-version: "3.13"
-          enable-cache: true
-      - name: Install Dependencies
-        run: uv sync --locked --dev
-      - name: Run UI Tests
-        run: uv run pytest tests/ui/test_ui_shell.py tests/ui/test_ui_tools.py tests/ui/scenarios/test_layout_and_new_tools.py tests/ui/scenarios/test_tool_defaults_settings.py -q -k "${{ matrix.expr }}"
+          path: release-assets/FOSSEverything-Linux.tar.gz
 
   build-android:
+    needs: lint-and-test
     name: Build Android APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
-
       - name: Setup Java 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.9.4"
-
-      - name: Bundle Web App into Android Assets
+      - name: Download Web Dist
+        uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: ui/dist
+      - name: Bundle UI Dist into Android Assets
         run: |
           rm -rf android/app/src/main/assets
           mkdir -p android/app/src/main/assets
-          cp -r app/web/* android/app/src/main/assets/
-
+          cp -r ui/dist/* android/app/src/main/assets/
       - name: Build Signed Release APK
         env:
           SIGNING_KEY_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -442,7 +273,6 @@ jobs:
           mkdir -p ../release-assets
           APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           cp "$APK_SRC" ../release-assets/FOSSEverything-Android.apk
-
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v7
         with:
@@ -450,6 +280,7 @@ jobs:
           path: release-assets/FOSSEverything-Android.apk
 
   deploy-pages:
+    needs: lint-and-test
     name: Deploy Live Web App to GitHub Pages
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -460,26 +291,21 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
-
-      - name: Prepare Pages Bundle
-        run: |
-          mkdir -p dist-pages
-          cp -r app/web/* dist-pages/
-          cp assets/icon.png dist-pages/icon.png
-          touch dist-pages/.nojekyll
-
+      - name: Download Web Dist
+        uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: dist-pages
+      - name: Prepare NoJekyll
+        run: touch dist-pages/.nojekyll
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
         with:
           enablement: true
-
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist-pages
-
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
@@ -495,47 +321,19 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
-      - name: Generate SBOM
-        uses: anchore/sbom-action@v0
-        with:
-          path: .
-          format: spdx-json
-          output-file: FOSSEverything-sbom.spdx.json
-          upload-artifact: false
-          upload-release-assets: false
       - name: Download Release Artifacts
         uses: actions/download-artifact@v8
         with:
           path: artifacts
-
       - name: Collect Release Assets
         run: |
           mkdir -p dist-release
-          cp artifacts/windows-package/FOSSEverything-Windows-Installer.exe dist-release/
           cp artifacts/windows-package/FOSSEverything-Windows-Portable.zip dist-release/
-          cp artifacts/macos-package/FOSSEverything-macOS.dmg dist-release/
+          cp artifacts/macos-package/FOSSEverything-macOS.tar.gz dist-release/
           cp artifacts/linux-package/FOSSEverything-Linux.tar.gz dist-release/
-          cp artifacts/linux-package/FOSSEverything-Linux-AppDir.tar.gz dist-release/
           cp artifacts/android-package/FOSSEverything-Android.apk dist-release/
-
-      - name: Write Checksums
-        run: |
-          cp FOSSEverything-sbom.spdx.json dist-release/
           cd dist-release
           sha256sum FOSSEverything-* > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - name: Attest Build Provenance
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: |
-            dist-release/FOSSEverything-Windows-Installer.exe
-            dist-release/FOSSEverything-Windows-Portable.zip
-            dist-release/FOSSEverything-macOS.dmg
-            dist-release/FOSSEverything-Linux.tar.gz
-            dist-release/FOSSEverything-Linux-AppDir.tar.gz
-            dist-release/FOSSEverything-Android.apk
-
       - name: Tag Commit on Main
         if: github.ref == 'refs/heads/main'
         run: |
@@ -543,7 +341,6 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag -f "${{ needs.version.outputs.tag }}"
           git push origin "refs/tags/${{ needs.version.outputs.tag }}" --force
-
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -553,58 +350,8 @@ jobs:
           make_latest: "true"
           generate_release_notes: true
           files: |
-            dist-release/FOSSEverything-Windows-Installer.exe
             dist-release/FOSSEverything-Windows-Portable.zip
-            dist-release/FOSSEverything-macOS.dmg
+            dist-release/FOSSEverything-macOS.tar.gz
             dist-release/FOSSEverything-Linux.tar.gz
-            dist-release/FOSSEverything-Linux-AppDir.tar.gz
             dist-release/FOSSEverything-Android.apk
             dist-release/SHA256SUMS.txt
-            dist-release/FOSSEverything-sbom.spdx.json
-
-  update-screenshots:
-    name: Refresh Out-of-Sync Screenshots
-    needs: lint-and-test
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor != 'github-actions[bot]' && !contains(github.event.head_commit.message, '[skip ci]')) || github.event_name == 'workflow_dispatch'
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
-        with:
-          ref: main
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          python-version: "3.13"
-          enable-cache: true
-
-      - name: Cache Playwright Chromium
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-
-      - name: Clone ai-dev-tools
-        shell: bash
-        run: |
-          git clone --depth 1 --no-checkout https://github.com/DontKwo/ai-dev-tools.git "${{ runner.temp }}/_aitools"
-          git -C "${{ runner.temp }}/_aitools" checkout main
-
-      - name: Capture and Sync Screenshots
-        run: |
-          sudo apt-get update && sudo apt-get install -y fonts-inter
-          uv sync --locked --dev
-          uv run --with playwright --with pillow python -m playwright install --with-deps chromium
-          uv run --with playwright --with pillow python scripts/capture_screenshots.py --out-dir /tmp/foss-shots
-          uv run --no-project --with pillow python "${{ runner.temp }}/_aitools/scripts/capture_screenshots.py" --sync-dir /tmp/foss-shots assets/screenshots --threshold 2.0
-          if [ -n "$(git status --porcelain assets/screenshots)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add assets/screenshots
-            git commit -m "chore(screenshots): refresh app screenshots [skip ci]"
-            git pull --rebase origin main || true
-            git push origin HEAD:main
-          fi

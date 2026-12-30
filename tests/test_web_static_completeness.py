@@ -1,35 +1,37 @@
+"""Contract tests for pure-Rust + Astryx React/TS + Tauri v2 workspace completeness."""
+from __future__ import annotations
+
 from pathlib import Path
 
 
 def test_web_static_completeness() -> None:
-    # Assert all required files exist and are valid UTF-8.
-    expected_tools = [
-        "archive.js", "collage.js", "compressor.js", "converter.js",
-        "data.js", "data_brokers.js", "encoding.js", "images.js", "markdown.js",
-        "media.js", "metadata.js", "model3d.js", "network_monitor.js",
-        "ocr.js", "palette.js", "pdf.js",
-        "qr.js", "renamer.js", "resume.js", "sherlock.js", "svg_converter.js",
-        "text_tools.js", "unit_converter.js"
+    """Assert all Rust engine modules, Tauri host, UI studios, and Astryx primitives exist and decode as UTF-8."""
+    required_files = [
+        "crates/foss-core/src/lib.rs",
+        "crates/foss-wasm/src/lib.rs",
+        "src-tauri/src/main.rs",
+        "app/worker.py",
+        "ui/index.html",
+        "ui/src/main.tsx",
+        "ui/src/App.tsx",
+        "ui/src/astryx/MotionPrimitives.tsx",
+        "ui/src/astryx/themeTokens.css",
+        "ui/src/lib/bridge.ts",
+        "ui/src/lib/catalog.ts",
+        "ui/src/lib/store.ts",
+        "ui/src/lib/themes.ts",
+        "ui/src/components/CommandPalette.tsx",
+        "ui/src/components/CustomizeModal.tsx",
+        "ui/src/components/ThreeViewport.tsx",
+        "ui/src/components/ToolHeader.tsx",
+        "ui/src/studios/HomeHub.tsx",
+        "ui/src/studios/DocumentStudios.tsx",
+        "ui/src/studios/VisualStudios.tsx",
+        "ui/src/studios/FileMediaStudios.tsx",
+        "ui/src/studios/DataTextStudios.tsx",
+        "ui/src/studios/SecurityQrStudios.tsx",
     ]
-    expected_css = [
-        "tokens.css", "themes.css", "base.css",
-        "layout.css", "components.css", "tools.css"
-    ]
-
-    web_dir = Path("app/web")
-    assert (web_dir / "js" / "core" / "offline_bridge_tools.js").is_file()
-    assert (web_dir / "data" / "web_catalog.json").is_file()
-
-    for tool in expected_tools:
-        p = web_dir / "js" / "tools" / tool
-        assert p.exists(), f"Tool JS missing: {p}"
+    for rel in required_files:
+        p = Path(rel)
+        assert p.is_file(), f"Missing v2 workspace file: {rel}"
         p.read_text(encoding="utf-8")
-
-    for css in expected_css:
-        p = web_dir / "css" / css
-        assert p.exists(), f"CSS missing: {p}"
-        p.read_text(encoding="utf-8")
-
-    icons_p = web_dir / "js" / "core" / "icons.js"
-    assert icons_p.exists(), f"Icons missing: {icons_p}"
-    icons_p.read_text(encoding="utf-8")

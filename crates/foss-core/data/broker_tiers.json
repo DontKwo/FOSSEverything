@@ -1,0 +1,130 @@
+{
+  "last_verified": "2026-12-25",
+  "major_rules": [
+    {
+      "id": "ftc-2014-acxiom",
+      "match_terms": ["acxiom"],
+      "tier": "Major",
+      "rank": 1,
+      "reason": "FTC May 2014 Data Brokers report subject (global consumer data and marketing analytics).",
+      "source_url": "https://www.ftc.gov/system/files/documents/reports/data-brokers-call-transparency-accountability-report-federal-trade-commission-may-2014/140527databrokerreport.pdf",
+      "last_verified": "2026-12-25"
+    },
+    {
+      "id": "ftc-2014-corelogic",
+      "match_terms": ["corelogic", "cotality"],
+      "tier": "Major",
+      "rank": 1,
+      "reason": "FTC May 2014 Data Brokers report subject (residential property, mortgage, and consumer risk records).",
+      "source_url": "https://www.ftc.gov/system/files/documents/reports/data-brokers-call-transparency-accountability-report-federal-trade-commission-may-2014/140527databrokerreport.pdf",
+      "last_verified": "2026-12-25"
+    },
+    {
+      "id": "ftc-2014-intelius",
+      "match_terms": ["intelius"],
+      "tier": "Major",
+      "rank": 1,
+      "reason": "FTC May 2014 Data Brokers report subject (people-search and background dossier aggregator).",
+      "source_url": "https://www.ftc.gov/system/files/documents/reports/data-brokers-call-transparency-accountability-report-federal-trade-commission-may-2014/140527databrokerreport.pdf",
+      "last_verified": "2026-12-25"
+    },
+    {
+      "id": "ftc-2014-peekyou",
+      "match_terms": ["peekyou"],
+      "tier": "Major",
+      "rank": 1,
+      "reason": "FTC May 2014 Data Brokers report subject (public-profile and social-data people-search aggregator).",
+      "source_url": "https://www.ftc.gov/system/files/documents/reports/data-brokers-call-transparency-accountability-report-federal-trade-commission-may-2014/140527databrokerreport.pdf",
+      "last_verified": "2026-12-25"
+    },
+    {
+      "id": "ftc-2014-id-analytics",
+      "match_terms": ["id analytics"],
+      "tier": "Major",
+      "rank": 1,
+      "reason": "FTC May 2014 Data Brokers report subject (identity risk and financial-account intelligence).",
+      "source_url": "https://www.ftc.gov/system/files/documents/reports/data-brokers-call-transparency-accountability-report-federal-trade-commission-may-2014/140527databrokerreport.pdf",
+      "last_verified": "2026-12-25"
+    },
+    {
+      "id": "ftc-case-spokeo",
+      "match_terms": ["spokeo"],
+      "tier": "Major",
+      "rank": 1,
+      "reason": "FTC federal civil enforcement subject (United States v. Spokeo, Inc.) for FCRA people-search profiles.",
+      "source_url": "https://www.ftc.gov/legal-library/browse/cases-proceedings/1023163-spokeo-inc",
+      "last_verified": "2026-12-25"
+    },
+    {
+      "id": "cfpb-equifax",
+      "match_terms": ["equifax"],
+      "tier": "Major",
+      "rank": 1,
+      "reason": "CFPB Nationwide Consumer Reporting Company holding national credit and consumer data files.",
+      "source_url": "https://www.consumerfinance.gov/consumer-tools/credit-reports-and-scores/consumer-reporting-companies/",
+      "last_verified": "2026-12-25"
+    },
+    {
+      "id": "cfpb-experian",
+      "match_terms": ["experian"],
+      "tier": "Major",
+      "rank": 1,
+      "reason": "CFPB Nationwide Consumer Reporting Company holding national credit and consumer data files.",
+      "source_url": "https://www.consumerfinance.gov/consumer-tools/credit-reports-and-scores/consumer-reporting-companies/",
+      "last_verified": "2026-12-25"
+    },
+    {
+      "id": "cfpb-transunion",
+      "match_terms": ["transunion"],
+      "tier": "Major",
+      "rank": 1,
+      "reason": "CFPB Nationwide Consumer Reporting Company holding national credit and consumer data files.",
+      "source_url": "https://www.consumerfinance.gov/consumer-tools/credit-reports-and-scores/consumer-reporting-companies/",
+      "last_verified": "2026-12-25"
+    }
+  ],
+  "source_tiers": {
+    "multi_registry": {
+      "tier": "Large",
+      "rank": 2,
+      "reason": "Registered simultaneously across multiple official US state data-broker registries.",
+      "source_url": "https://cppa.ca.gov/data_broker_registry/",
+      "last_verified": "2026-12-25"
+    },
+    "california registry": {
+      "tier": "Standard",
+      "rank": 3,
+      "reason": "Registered on the official California CPPA Data Broker Registry.",
+      "source_url": "https://cppa.ca.gov/data_broker_registry/",
+      "last_verified": "2026-12-25"
+    },
+    "oregon registry": {
+      "tier": "Standard",
+      "rank": 3,
+      "reason": "Registered on the official Oregon Division of Financial Regulation Data Broker Registry.",
+      "source_url": "https://dfr.oregon.gov/business/licensing/data-broker-registry/Pages/index.aspx",
+      "last_verified": "2026-12-25"
+    },
+    "texas registry": {
+      "tier": "Standard",
+      "rank": 3,
+      "reason": "Registered on the official Texas Secretary of State Data Broker Registry.",
+      "source_url": "https://texas-sos.appianportalsgov.com/data-broker-registry",
+      "last_verified": "2026-12-25"
+    },
+    "reported, with evidence": {
+      "tier": "Standard",
+      "rank": 3,
+      "reason": "Documented regional data broker backed by primary company privacy/data-sale disclosure URL.",
+      "source_url": "https://cppa.ca.gov/data_broker_registry/",
+      "last_verified": "2026-12-25"
+    },
+    "platform, read on its own pages": {
+      "tier": "Standard",
+      "rank": 3,
+      "reason": "First-party consumer platform with published direct privacy request page.",
+      "source_url": "https://cppa.ca.gov/data_broker_registry/",
+      "last_verified": "2026-12-25"
+    }
+  }
+}

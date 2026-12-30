@@ -281,7 +281,7 @@ def inspect_install_location(path: str) -> dict[str, Any]:
             "reason": "Linux binary installation detected.",
         }
 
-    if (resolved / ".git").exists() and (resolved / "main.py").is_file():
+    if (resolved / ".git").exists() and ((resolved / "src-tauri" / "Cargo.toml").is_file() or (resolved / "main.py").is_file()):
         return {
             "valid": True,
             "kind": "git",
@@ -290,7 +290,7 @@ def inspect_install_location(path: str) -> dict[str, Any]:
             "reason": "Git source checkout detected.",
         }
 
-    if (resolved / "main.py").is_file() and (resolved / "app").is_dir():
+    if ((resolved / "src-tauri" / "Cargo.toml").is_file() or (resolved / "main.py").is_file()) and (resolved / "app").is_dir():
         return {
             "valid": True,
             "kind": "source",
@@ -413,7 +413,7 @@ def find_installations_in_path(search_path: str, max_depth: int = 4) -> list[dic
         rel_depth = len(Path(dir_path).relative_to(root).parts)
         if rel_depth >= max_depth:
             dirs[:] = []
-        if any(name in files for name in ("FOSSEverything.exe", "FOSSEverything", "main.py")):
+        if any(name in files for name in ("FOSSEverything.exe", "FOSSEverything", "main.py", "worker.py")):
             info = inspect_install_location(dir_path)
             if info.get("valid"):
                 norm = os.path.normcase(os.path.abspath(info["path"]))

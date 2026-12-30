@@ -6,11 +6,10 @@ evidence_path = "ui_evidence.json"
 
 [ui]
 frameworks = ["web"]
-ui_globs = ["app/web/**/*.js", "app/web/**/*.css", "app/web/**/*.html"]
+ui_globs = ["ui/src/**/*.tsx", "ui/src/**/*.ts", "ui/src/**/*.css", "ui/index.html"]
 evidence_path = "ui_evidence.json"
 theme_files = [
-  "app/web/css/tokens.css",
-  "app/web/css/themes.css",
-  "app/core/theme.py",
+  "ui/src/astryx/themeTokens.css",
+  "ui/src/lib/themes.ts",
 ]
 id_pattern = "^[a-z0-9_.-]+$"

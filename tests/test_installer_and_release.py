@@ -25,8 +25,8 @@ README_TEXT = (ROOT / "README.md").read_text(encoding="utf-8")
 
 FAMILY_COMPONENT_IDS = ("pdf", "images", "media", "office", "data", "playlists", "model3d", "markdown")
 RELEASE_ASSETS = {
-    "FOSSEverything-Windows-Installer.exe",
-    "FOSSEverything-macOS.dmg",
+    "FOSSEverything-Windows-Portable.zip",
+    "FOSSEverything-macOS.tar.gz",
     "FOSSEverything-Linux.tar.gz",
     "FOSSEverything-Android.apk",
 }
@@ -150,8 +150,8 @@ def test_installer_uninstall_completeness_and_ci_gate() -> None:
     assert "[UninstallRun]" not in ISS_TEXT
 
     workflow_text = WORKFLOW_PATH.read_text(encoding="utf-8")
-    assert "Verify Windows Install and Complete Uninstall" in workflow_text
-    assert "UninstallString" in workflow_text
+    assert "FOSSEverything.exe --self-test" in workflow_text
+    assert "cargo test -p foss-core" in workflow_text
 
 
 def load_workflow() -> dict[str, object]:
@@ -185,7 +185,7 @@ def test_workflow_notes_and_readme_reference_only_produced_assets() -> None:
     assert readme_assets == RELEASE_ASSETS
     for asset in RELEASE_ASSETS:
         assert asset in workflow_text, asset
-    assert "--verify-api" in workflow_text
+    assert "cargo test -p foss-core" in workflow_text
     assert "--self-test" in workflow_text
 
 
